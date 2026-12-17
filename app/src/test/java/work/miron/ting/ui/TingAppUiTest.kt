@@ -839,7 +839,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("mark_all_read_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_2"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Cron Job", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
+        composeRule.onNodeWithText("Cron Complete", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
         assertEquals(1, presenter.cancelAllCalls)
     }
 
