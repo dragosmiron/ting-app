@@ -2,6 +2,7 @@ package work.miron.ting.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,25 +25,53 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.loadAlertBitmap
+
+val LocalAlertImageLoader = staticCompositionLocalOf<suspend (String) -> ImageBitmap?> {
+    { url ->
+        withContext(Dispatchers.IO) {
+            loadAlertBitmap(url)?.asImageBitmap()
+        }
+    }
+}
+
+private sealed interface AlertImageState {
+    data object Loading : AlertImageState
+    data class Loaded(val bitmap: ImageBitmap) : AlertImageState
+    data object Error : AlertImageState
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,6 +227,58 @@ fun DetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.testTag("detail_body")
                 )
+            }
+
+            if (alert.imageUrl.isNotBlank()) {
+                val imageLoader = LocalAlertImageLoader.current
+                var imageState by remember(alert.imageUrl) {
+                    mutableStateOf<AlertImageState>(AlertImageState.Loading)
+                }
+                LaunchedEffect(alert.imageUrl) {
+                    imageState = AlertImageState.Loading
+                    val loaded = runCatching { imageLoader(alert.imageUrl) }.getOrNull()
+                    imageState = if (loaded != null) {
+                        AlertImageState.Loaded(loaded)
+                    } else {
+                        AlertImageState.Error
+                    }
+                }
+                when (val state = imageState) {
+                    AlertImageState.Loading -> {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_image_loading")
+                        )
+                    }
+                    is AlertImageState.Loaded -> {
+                        Image(
+                            bitmap = state.bitmap,
+                            contentDescription = "Alert image preview",
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .testTag("detail_image_preview")
+                        )
+                    }
+                    AlertImageState.Error -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_image_error")
+                        ) {
+                            Text(
+                                text = "Image preview unavailable",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (alert.url.isNotBlank()) {

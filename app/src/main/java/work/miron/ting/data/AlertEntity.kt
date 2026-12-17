@@ -13,7 +13,8 @@ data class AlertEntity(
     val source: String,
     val url: String,
     val receivedAtEpochMs: Long,
-    val isRead: Boolean = false
+    val isRead: Boolean = false,
+    val imageUrl: String = ""
 ) {
     val alertPriority: AlertPriority
         get() = AlertPriority.fromWire(priority)

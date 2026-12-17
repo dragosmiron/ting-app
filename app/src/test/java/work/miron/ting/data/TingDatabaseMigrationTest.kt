@@ -73,7 +73,7 @@ class TingDatabaseMigrationTest {
         helper.close()
 
         val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
-            .addMigrations(TingDatabase.MIGRATION_1_2)
+            .addMigrations(TingDatabase.MIGRATION_1_2, TingDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
@@ -87,6 +87,81 @@ class TingDatabaseMigrationTest {
             migratedDb.alertDao().markRead(1L)
             assertTrue(migratedDb.alertDao().getById(1L)!!.isRead)
             assertEquals(0, migratedDb.alertDao().observeUnreadCount().first())
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrates v2 alerts to v3 preserving existing rows with empty imageUrl`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `alerts` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `body` TEXT NOT NULL,
+                                `priority` TEXT NOT NULL,
+                                `source` TEXT NOT NULL,
+                                `url` TEXT NOT NULL,
+                                `receivedAtEpochMs` INTEGER NOT NULL,
+                                `isRead` INTEGER NOT NULL DEFAULT 0
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(
+                        db: SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { v2Db ->
+            v2Db.execSQL(
+                """
+                INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`)
+                VALUES (1, 'Snapshot', 'Camera alert', 'normal', 'frigate', 'https://frigate.example.com', 1700000000000, 1)
+                """.trimIndent()
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
+            .addMigrations(TingDatabase.MIGRATION_1_2, TingDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val alert = migratedDb.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Snapshot", alert!!.title)
+            assertTrue(alert.isRead)
+            assertEquals("", alert.imageUrl)
+
+            val insertedId = migratedDb.alertDao().insert(
+                AlertEntity(
+                    title = "Front Door",
+                    body = "Person detected",
+                    priority = "high",
+                    source = "frigate",
+                    url = "https://frigate.example.com/events/1",
+                    receivedAtEpochMs = 1700000005000L,
+                    imageUrl = "https://frigate.example.com/events/1/snapshot.jpg"
+                )
+            )
+            val withImage = migratedDb.alertDao().getById(insertedId)
+            assertEquals("https://frigate.example.com/events/1/snapshot.jpg", withImage?.imageUrl)
         } finally {
             migratedDb.close()
         }
