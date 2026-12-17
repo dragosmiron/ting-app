@@ -17,16 +17,22 @@ import kotlinx.coroutines.launch
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.NoOpNotificationPresenter
+import work.miron.ting.fcm.NotificationPresenter
 
 @Composable
 fun TingAppRoot(
     alertDao: AlertDao,
     configRepository: FirebaseConfigRepository,
     firebaseInitializer: FirebaseInitializer,
+    notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
     deepLinkAlertId: Long? = null,
-    onDeepLinkConsumed: () -> Unit = {}
+    onDeepLinkConsumed: () -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -43,13 +49,29 @@ fun TingAppRoot(
     }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
+    val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
+    val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
 
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
+    val clearInbox: () -> Unit = {
+        scope.launch {
+            alertDao.deleteAll()
+            notificationPresenter.cancelAll()
+            selectedSource = null
+        }
+    }
 
     LaunchedEffect(deepLinkAlertId, currentConfig) {
-        if (deepLinkAlertId != null && currentConfig != null) {
-            navController.navigate("detail/$deepLinkAlertId") {
-                launchSingleTop = true
+        val targetId = deepLinkAlertId
+        if (targetId != null && currentConfig != null) {
+            val existing = alertDao.getById(targetId)
+            if (existing != null) {
+                navController.navigate("detail/$targetId") {
+                    popUpTo(ROUTE_INBOX) { inclusive = false }
+                    launchSingleTop = true
+                }
+            } else {
+                navController.popBackStack(ROUTE_INBOX, inclusive = false)
             }
             onDeepLinkConsumed()
         }
@@ -65,6 +87,7 @@ fun TingAppRoot(
                     configRepository.save(config)
                     firebaseInitializer.reinitialize(config)
                     currentConfig = config
+                    onRequestNotificationPermission()
                     navController.navigate(ROUTE_INBOX) {
                         popUpTo(ROUTE_ONBOARDING) { inclusive = true }
                     }
@@ -77,18 +100,32 @@ fun TingAppRoot(
                 alerts = alerts,
                 sources = sources,
                 selectedSource = selectedSource,
+                unreadCount = unreadCount,
                 onSelectSource = { selectedSource = it },
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
-                onDeleteAlert = { id ->
-                    scope.launch { alertDao.deleteById(id) }
-                },
-                onClearAll = {
+                onMarkAllRead = {
                     scope.launch {
-                        alertDao.deleteAll()
-                        selectedSource = null
+                        alertDao.markAllRead()
+                        notificationPresenter.cancelAll()
                     }
                 },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                onDeleteAlert = { id ->
+                    scope.launch {
+                        alertDao.deleteById(id)
+                        notificationPresenter.cancel(id)
+                    }
+                },
+                onRestoreAlert = { alert ->
+                    scope.launch {
+                        alertDao.insert(alert)
+                    }
+                },
+                onClearAll = clearInbox,
+                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                hasNotificationPermission = hasNotificationPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                subscriptionState = subscriptionState,
+                onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() }
             )
         }
 
@@ -98,16 +135,32 @@ fun TingAppRoot(
         ) { backStackEntry ->
             val alertId = backStackEntry.arguments?.getLong("alertId") ?: -1L
             var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
+            var isDeleting by remember(alertId) { mutableStateOf(false) }
             LaunchedEffect(alertId) {
-                alert = alertDao.getById(alertId)
+                val loaded = alertDao.getById(alertId)
+                alert = loaded
+                if (loaded != null) {
+                    if (!loaded.isRead) {
+                        alertDao.markRead(alertId)
+                    }
+                    notificationPresenter.cancel(alertId)
+                } else if (!isDeleting && navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                    navController.popBackStack(ROUTE_INBOX, inclusive = false)
+                }
             }
             DetailScreen(
                 alert = alert,
                 onBack = { navController.popBackStack() },
                 onDelete = { id ->
-                    scope.launch {
-                        alertDao.deleteById(id)
-                        navController.popBackStack()
+                    if (!isDeleting) {
+                        isDeleting = true
+                        scope.launch {
+                            alertDao.deleteById(id)
+                            notificationPresenter.cancel(id)
+                            if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                                navController.popBackStack()
+                            }
+                        }
                     }
                 }
             )
@@ -116,11 +169,14 @@ fun TingAppRoot(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
+                subscriptionState = subscriptionState,
+                onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 onSwapConfig = { newConfig: FirebaseConfig ->
                     configRepository.save(newConfig)
                     firebaseInitializer.reinitialize(newConfig)
                     currentConfig = newConfig
                 },
+                onClearInbox = clearInbox,
                 onBack = { navController.popBackStack() }
             )
         }
