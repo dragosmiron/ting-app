@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -382,6 +385,188 @@ class TingAppUiTest {
         composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_body").assertDoesNotExist()
         composeRule.onNodeWithText("Alert not found").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings displays active project id topic and subscription status with retry on failure`() {
+        initializer.state.value = TopicSubscriptionState.SUBSCRIBED
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Project ID: proj-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic: alerts").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_status").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic status: Subscribed").assertIsDisplayed()
+
+        initializer.state.value = TopicSubscriptionState.FAILED
+        composeRule.waitUntilExactlyOneExists(hasText("Topic status: Failed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_retry_subscribe_button").performClick()
+        assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `replace firebase config prompts to keep existing alerts and preserves inbox when kept`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+
+        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-2")
+        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("swap_clear_alerts_button").assertIsDisplayed()
+        assertEquals(1, initializer.reinitCalls)
+        assertEquals("proj-2", configRepo.load()?.projectId)
+
+        composeRule.onNodeWithTag("swap_keep_alerts_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Project ID: proj-2").assertIsDisplayed()
+        assertEquals(0, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `replace firebase config prompts to clear existing alerts and clears inbox and tray when cleared`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+
+        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-3")
+        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("swap_clear_alerts_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
+        assertEquals(1, initializer.reinitCalls)
+        assertEquals("proj-3", configRepo.load()?.projectId)
+        assertEquals(1, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings notification channels button launches system notification settings`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_notification_channels_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_notification_channels_button").performClick()
+
+        val startedIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedIntent.action)
+        assertEquals(app.packageName, startedIntent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings clear inbox prompts for confirmation and clears alerts and tray notifications`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+
+        // Cancel leaves alerts and tray intact
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_cancel_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_cancel_clear_inbox_button").performClick()
+        composeRule.waitUntilDoesNotExist(
+            hasTestTag("settings_cancel_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        assertEquals(0, presenter.cancelAllCalls)
+
+        // Confirm clears stored alerts and OS tray notifications
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_confirm_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_confirm_clear_inbox_button").performClick()
+        composeRule.waitUntilDoesNotExist(
+            hasTestTag("settings_confirm_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        assertEquals(1, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -962,6 +1147,188 @@ class TingAppUiTest {
         composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_body").assertDoesNotExist()
         composeRule.onNodeWithText("Alert not found").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings displays active project id topic and subscription status with retry on failure`() {
+        initializer.state.value = TopicSubscriptionState.SUBSCRIBED
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Project ID: proj-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic: alerts").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_status").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic status: Subscribed").assertIsDisplayed()
+
+        initializer.state.value = TopicSubscriptionState.FAILED
+        composeRule.waitUntilExactlyOneExists(hasText("Topic status: Failed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_retry_subscribe_button").performClick()
+        assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `replace firebase config prompts to keep existing alerts and preserves inbox when kept`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+
+        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-2")
+        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("swap_clear_alerts_button").assertIsDisplayed()
+        assertEquals(1, initializer.reinitCalls)
+        assertEquals("proj-2", configRepo.load()?.projectId)
+
+        composeRule.onNodeWithTag("swap_keep_alerts_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Project ID: proj-2").assertIsDisplayed()
+        assertEquals(0, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `replace firebase config prompts to clear existing alerts and clears inbox and tray when cleared`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+
+        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-3")
+        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("swap_clear_alerts_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
+        assertEquals(1, initializer.reinitCalls)
+        assertEquals("proj-3", configRepo.load()?.projectId)
+        assertEquals(1, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings notification channels button launches system notification settings`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_notification_channels_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_notification_channels_button").performClick()
+
+        val startedIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedIntent.action)
+        assertEquals(app.packageName, startedIntent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings clear inbox prompts for confirmation and clears alerts and tray notifications`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+
+        // Cancel leaves alerts and tray intact
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_cancel_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_cancel_clear_inbox_button").performClick()
+        composeRule.waitUntilDoesNotExist(
+            hasTestTag("settings_cancel_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        assertEquals(0, presenter.cancelAllCalls)
+
+        // Confirm clears stored alerts and OS tray notifications
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_confirm_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        composeRule.onNodeWithTag("settings_confirm_clear_inbox_button").performClick()
+        composeRule.waitUntilDoesNotExist(
+            hasTestTag("settings_confirm_clear_inbox_button"),
+            timeoutMillis = 5_000
+        )
+        assertEquals(1, presenter.cancelAllCalls)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
