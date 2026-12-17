@@ -33,7 +33,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.IntentCompat
 import androidx.room.Room
@@ -782,12 +784,20 @@ class TingAppUiTest {
         composeRule.onAllNodesWithTag("jump_to_newest_pill").assertCountEquals(0)
     }
 
-    private fun SemanticsNodeInteraction.assertMonospaceFont() {
+    private fun SemanticsNodeInteraction.firstTextStyle(): TextStyle {
         val results = mutableListOf<TextLayoutResult>()
         val action = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
         requireNotNull(action) { "Node does not expose GetTextLayoutResult" }
         action.invoke(results)
-        assertEquals(FontFamily.Monospace, results.first().layoutInput.style.fontFamily)
+        return results.first().layoutInput.style
+    }
+
+    private fun SemanticsNodeInteraction.assertMonospaceFont() {
+        assertEquals(FontFamily.Monospace, firstTextStyle().fontFamily)
+    }
+
+    private fun SemanticsNodeInteraction.assertFontWeight(expected: FontWeight) {
+        assertEquals(expected, firstTextStyle().fontWeight)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -810,6 +820,8 @@ class TingAppUiTest {
         composeRule.onNodeWithText("2").assertIsDisplayed()
         composeRule.onNodeWithTag("unread_dot_1", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("unread_dot_2", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Gatus Down", useUnmergedTree = true).assertFontWeight(FontWeight.Bold)
+        composeRule.onNodeWithText("HIGH", useUnmergedTree = true).assertIsDisplayed()
 
         // Opening Alert 1 marks it read and cancels its OS tray notification
         composeRule.onNodeWithText("Gatus Down").performClick()
@@ -818,6 +830,8 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("detail_back_button").performClick()
 
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
+        composeRule.onNodeWithText("HIGH", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("unread_dot_2", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("1").assertIsDisplayed()
 
@@ -825,6 +839,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("mark_all_read_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_2"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Cron Job", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
         assertEquals(1, presenter.cancelAllCalls)
     }
 
