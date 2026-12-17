@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [AlertEntity::class, MutedSourceEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TingDatabase : RoomDatabase() {
@@ -44,6 +44,15 @@ abstract class TingDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alerts ADD COLUMN dedupeKey TEXT")
+                db.execSQL("ALTER TABLE alerts ADD COLUMN updateCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE alerts ADD COLUMN updatedAtEpochMs INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)")
+            }
+        }
+
         @Volatile
         private var instance: TingDatabase? = null
 
@@ -54,7 +63,7 @@ abstract class TingDatabase : RoomDatabase() {
                     TingDatabase::class.java,
                     "ting_alerts.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

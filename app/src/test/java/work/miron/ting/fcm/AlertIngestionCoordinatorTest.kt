@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,7 +93,7 @@ class AlertIngestionCoordinatorTest {
             )
         )
 
-        assertEquals(AlertPriority.NORMAL, saved.alertPriority)
+        assertEquals(AlertPriority.NORMAL, saved!!.alertPriority)
         assertEquals(1_767_225_600_000L, saved.receivedAtEpochMs)
     }
 
@@ -272,18 +276,192 @@ class AlertIngestionCoordinatorTest {
             )
         )
 
-        assertEquals("https://cam.example.com/snap.jpg", saved.imageUrl)
+        assertEquals("https://cam.example.com/snap.jpg", saved!!.imageUrl)
         assertEquals(1, dbSnapshotBeforePresent.size)
         assertEquals("https://cam.example.com/snap.jpg", dbSnapshotBeforePresent[0].imageUrl)
     }
 
+    @Test
+    fun `updates existing alert in-place on matching dedupe_key, increments updateCount, marks unread, and re-presents`() = runTest {
+        var now = 1_700_000_000_000L
+        val fakeScheduler = FakeSnoozeScheduler()
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            snoozeScheduler = fakeScheduler,
+            clockEpochMs = { now }
+        )
+
+        val initial = coordinator.ingest(
+            mapOf(
+                "title" to "Disk 90%",
+                "body" to "Warning on neo2",
+                "priority" to "normal",
+                "source" to "gatus",
+                "url" to "https://gatus.miron.work/1",
+                "dedupe_key" to "disk-neo2"
+            )
+        )!!
+        db.alertDao().markRead(initial.id)
+        db.alertDao().setSnoozedUntil(initial.id, now + 60_000L)
+
+        now = 1_700_000_120_000L
+        val updated = coordinator.ingest(
+            mapOf(
+                "title" to "Disk 98%",
+                "body" to "Critical on neo2",
+                "priority" to "high",
+                "source" to "gatus",
+                "url" to "https://gatus.miron.work/2",
+                "image" to "https://gatus.miron.work/graph.png",
+                "dedupe_key" to "disk-neo2"
+            )
+        )!!
+
+        val all = db.alertDao().observeAllNewestFirst().first()
+        assertEquals(1, all.size)
+        val stored = all[0]
+        assertEquals(initial.id, stored.id)
+        assertEquals(initial.id, updated.id)
+        assertEquals("Disk 98%", stored.title)
+        assertEquals("Critical on neo2", stored.body)
+        assertEquals("high", stored.priority)
+        assertEquals("https://gatus.miron.work/2", stored.url)
+        assertEquals("https://gatus.miron.work/graph.png", stored.imageUrl)
+        assertEquals(1_700_000_120_000L, stored.receivedAtEpochMs)
+        assertFalse(stored.isRead)
+        assertNull(stored.snoozedUntilEpochMs)
+        assertEquals("disk-neo2", stored.dedupeKey)
+        assertEquals(1, stored.updateCount)
+        assertEquals(1_700_000_120_000L, stored.updatedAtEpochMs)
+
+        assertEquals(listOf(initial.id), fakeScheduler.cancelled)
+        assertEquals(listOf(initial, stored), fakePresenter.presented)
+    }
+
+    @Test
+    fun `respects source mute when re-evaluating notification presentation on dedupe update`() = runTest {
+        var now = 1_700_000_000_000L
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            mutedSourceDao = db.mutedSourceDao(),
+            clockEpochMs = { now }
+        )
+
+        val initial = coordinator.ingest(
+            mapOf(
+                "title" to "CPU 85%",
+                "source" to "gatus",
+                "dedupe_key" to "cpu-neo2"
+            )
+        )!!
+        db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
+
+        now += 60_000L
+        coordinator.ingest(
+            mapOf(
+                "title" to "CPU 99%",
+                "source" to "gatus",
+                "dedupe_key" to "cpu-neo2"
+            )
+        )
+
+        val all = db.alertDao().observeAllNewestFirst().first()
+        assertEquals(1, all.size)
+        assertEquals("CPU 99%", all[0].title)
+        assertEquals(1, all[0].updateCount)
+        assertFalse(all[0].isRead)
+        assertEquals(listOf(initial), fakePresenter.presented)
+    }
+
+    @Test
+    fun `clear=true with matching dedupe_key marks alert read, records updatedAtEpochMs, cancels snooze, and dismisses notification`() = runTest {
+        var now = 1_700_000_000_000L
+        val fakeScheduler = FakeSnoozeScheduler()
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            snoozeScheduler = fakeScheduler,
+            clockEpochMs = { now }
+        )
+
+        val initial = coordinator.ingest(
+            mapOf(
+                "title" to "Disk 95%",
+                "body" to "Warning",
+                "source" to "gatus",
+                "dedupe_key" to "disk-neo2"
+            )
+        )!!
+        db.alertDao().setSnoozedUntil(initial.id, now + 300_000L)
+
+        now = 1_700_000_180_000L
+        val cleared = coordinator.ingest(
+            mapOf(
+                "dedupe_key" to "disk-neo2",
+                "clear" to "true"
+            )
+        )
+
+        assertNotNull(cleared)
+        val all = db.alertDao().observeAllNewestFirst().first()
+        assertEquals(1, all.size)
+        val stored = all[0]
+        assertEquals(initial.id, stored.id)
+        assertTrue(stored.isRead)
+        assertNull(stored.snoozedUntilEpochMs)
+        assertEquals(1_700_000_180_000L, stored.updatedAtEpochMs)
+        assertEquals(0, stored.updateCount)
+
+        assertEquals(listOf(initial.id), fakePresenter.cancelled)
+        assertEquals(listOf(initial.id), fakeScheduler.cancelled)
+        assertEquals(listOf(initial), fakePresenter.presented)
+    }
+
+    @Test
+    fun `clear=true with no matching dedupe_key is ignored without creating stray alert`() = runTest {
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            clockEpochMs = { 1_700_000_000_000L }
+        )
+
+        val result = coordinator.ingest(
+            mapOf(
+                "title" to "Resolved",
+                "dedupe_key" to "missing-key",
+                "clear" to "true"
+            )
+        )
+
+        assertNull(result)
+        assertEquals(0, db.alertDao().observeAllNewestFirst().first().size)
+        assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
+        assertEquals(emptyList<Long>(), fakePresenter.cancelled)
+    }
+
+    private class FakeSnoozeScheduler : SnoozeScheduler {
+        val scheduled = mutableListOf<Pair<Long, Long>>()
+        val cancelled = mutableListOf<Long>()
+        override fun schedule(alertId: Long, triggerAtEpochMs: Long) {
+            scheduled.add(alertId to triggerAtEpochMs)
+        }
+        override fun cancel(alertId: Long) {
+            cancelled.add(alertId)
+        }
+    }
+
     private class FakeNotificationPresenter : NotificationPresenter {
         val presented = mutableListOf<AlertEntity>()
+        val cancelled = mutableListOf<Long>()
         override fun ensureChannels() {}
         override fun present(alert: AlertEntity) {
             presented.add(alert)
         }
-        override fun cancel(alertId: Long) {}
+        override fun cancel(alertId: Long) {
+            cancelled.add(alertId)
+        }
         override fun cancelAll() {}
     }
 }
