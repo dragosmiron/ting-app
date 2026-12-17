@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -42,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.TopicSubscriptionState
@@ -62,6 +66,8 @@ fun InboxScreen(
     onDeleteAlert: (Long) -> Unit,
     onClearAll: () -> Unit,
     onOpenSettings: () -> Unit,
+    unreadCount: Int = 0,
+    onMarkAllRead: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
@@ -96,8 +102,36 @@ fun InboxScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ting") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Ting")
+                        if (unreadCount > 0) {
+                            Badge(
+                                modifier = Modifier.testTag("unread_count_pill")
+                            ) {
+                                Text(
+                                    text = unreadCount.toString(),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                },
                 actions = {
+                    if (unreadCount > 0) {
+                        IconButton(
+                            onClick = onMarkAllRead,
+                            modifier = Modifier.testTag("mark_all_read_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DoneAll,
+                                contentDescription = "Mark all read"
+                            )
+                        }
+                    }
                     if (alerts.isNotEmpty()) {
                         IconButton(
                             onClick = { showClearConfirm = true },
@@ -259,9 +293,22 @@ private fun AlertRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (!alert.isRead) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(8.dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = CircleShape
+                                )
+                                .testTag("unread_dot_${alert.id}")
+                        )
+                    }
                     Text(
                         text = alert.title,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (!alert.isRead) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)

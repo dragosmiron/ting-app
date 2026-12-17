@@ -19,8 +19,17 @@ interface AlertDao {
     @Query("SELECT DISTINCT source FROM alerts WHERE source != '' ORDER BY source ASC")
     fun observeDistinctSources(): Flow<List<String>>
 
+    @Query("SELECT COUNT(*) FROM alerts WHERE isRead = 0")
+    fun observeUnreadCount(): Flow<Int>
+
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
+
+    @Query("UPDATE alerts SET isRead = 1 WHERE id = :id")
+    suspend fun markRead(id: Long)
+
+    @Query("UPDATE alerts SET isRead = 1 WHERE isRead = 0")
+    suspend fun markAllRead()
 
     @Query("DELETE FROM alerts WHERE id = :id")
     suspend fun deleteById(id: Long)

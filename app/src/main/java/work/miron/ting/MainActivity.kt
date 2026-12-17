@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
                     alertDao = app.database.alertDao(),
                     configRepository = app.configRepository,
                     firebaseInitializer = app.firebaseInitializer,
+                    notificationPresenter = app.notificationPresenter,
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
                     hasNotificationPermission = hasNotificationPermission,
