@@ -1,5 +1,7 @@
 # ting-app
 
+> **Work in progress:** This project is under active early development.
+
 Native Android push Alert inbox for homelab and server monitoring, built with Kotlin, Jetpack Compose, Room, and **Bring-Your-Own-Firebase (BYOF)**.
 
 Pair with [ting-server](https://github.com/dragosmiron/ting-server) to receive reliable, near-zero-battery push Alerts that survive Android Doze mode without disabling battery optimization, while keeping full Alert history locally on your device.
