@@ -55,9 +55,16 @@ fun TingAppRoot(
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
 
     LaunchedEffect(deepLinkAlertId, currentConfig) {
-        if (deepLinkAlertId != null && currentConfig != null) {
-            navController.navigate("detail/$deepLinkAlertId") {
-                launchSingleTop = true
+        val targetId = deepLinkAlertId
+        if (targetId != null && currentConfig != null) {
+            val existing = alertDao.getById(targetId)
+            if (existing != null) {
+                navController.navigate("detail/$targetId") {
+                    popUpTo(ROUTE_INBOX) { inclusive = false }
+                    launchSingleTop = true
+                }
+            } else {
+                navController.popBackStack(ROUTE_INBOX, inclusive = false)
             }
             onDeepLinkConsumed()
         }
@@ -131,6 +138,8 @@ fun TingAppRoot(
                         alertDao.markRead(alertId)
                     }
                     notificationPresenter.cancel(alertId)
+                } else if (!isDeleting && navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                    navController.popBackStack(ROUTE_INBOX, inclusive = false)
                 }
             }
             DetailScreen(

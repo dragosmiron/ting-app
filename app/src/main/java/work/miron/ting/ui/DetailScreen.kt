@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -22,15 +25,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import work.miron.ting.data.AlertEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,8 +51,12 @@ fun DetailScreen(
     onDelete: (Long) -> Unit
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Alert Detail") },
@@ -59,6 +73,38 @@ fun DetailScreen(
                 },
                 actions = {
                     if (alert != null) {
+                        IconButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(formatAlertShareText(alert)))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Copied to clipboard")
+                                }
+                            },
+                            modifier = Modifier.testTag("detail_copy_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Copy alert"
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                runCatching {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, alert.title)
+                                        putExtra(Intent.EXTRA_TEXT, formatAlertShareText(alert))
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share alert"))
+                                }
+                            },
+                            modifier = Modifier.testTag("detail_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share alert"
+                            )
+                        }
                         IconButton(
                             onClick = { onDelete(alert.id) },
                             modifier = Modifier.testTag("detail_delete_button")
@@ -101,14 +147,19 @@ fun DetailScreen(
                 Text(
                     text = alert.title,
                     style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("detail_title")
                 )
-                PriorityBadge(priority = alert.alertPriority)
+                Box(modifier = Modifier.testTag("detail_priority_badge")) {
+                    PriorityBadge(priority = alert.alertPriority)
+                }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
                 Text(
                     text = "Source: ${alert.source.ifBlank { "unknown" }}",
@@ -118,23 +169,35 @@ fun DetailScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.testTag("detail_source")
                 )
-                Text(
-                    text = formatTimestamp(alert.receivedAtEpochMs),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("detail_timestamp")
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatTimestamp(alert.receivedAtEpochMs),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("detail_timestamp")
+                    )
+                    Text(
+                        text = formatRelativeTimestamp(alert.receivedAtEpochMs),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("detail_relative_timestamp")
+                    )
+                }
             }
 
             HorizontalDivider()
 
-            Text(
-                text = alert.body.ifBlank { "(No body)" },
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.testTag("detail_body")
-            )
+            SelectionContainer {
+                Text(
+                    text = alert.body.ifBlank { "(No body)" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag("detail_body")
+                )
+            }
 
             if (alert.url.isNotBlank()) {
                 Button(
@@ -157,5 +220,32 @@ fun DetailScreen(
                 }
             }
         }
+    }
+}
+
+fun formatAlertShareText(alert: AlertEntity): String = buildString {
+    append(alert.title)
+    if (alert.source.isNotBlank()) {
+        append("\nSource: ").append(alert.source)
+    }
+    append("\nPriority: ").append(alert.alertPriority.wireValue)
+    if (alert.body.isNotBlank()) {
+        append("\n\n").append(alert.body)
+    }
+    if (alert.url.isNotBlank()) {
+        append("\n\n").append(alert.url)
+    }
+}
+
+fun formatRelativeTimestamp(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val diffMs = (nowMs - epochMs).coerceAtLeast(0L)
+    val minutes = diffMs / 60_000L
+    val hours = diffMs / 3_600_000L
+    val days = diffMs / 86_400_000L
+    return when {
+        minutes < 1L -> "just now"
+        hours < 1L -> "${minutes}m ago"
+        days < 1L -> "${hours}h ago"
+        else -> "${days}d ago"
     }
 }

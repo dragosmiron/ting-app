@@ -1,12 +1,18 @@
 package work.miron.ting.ui
 
+import android.app.Application
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.IntentCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import java.io.File
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
@@ -198,6 +206,176 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Retry").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail screen displays priority source exact and relative timestamp full title and hides open url when blank`() {
+        val fiveMinutesAgo = System.currentTimeMillis() - 5 * 60_000L
+        val insertedId = runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Backup Disk Almost Full on Proxmox Node",
+                    body = "Pool tank reached 91% capacity",
+                    priority = "normal",
+                    source = "proxmox",
+                    url = "",
+                    receivedAtEpochMs = fiveMinutesAgo
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Backup Disk Almost Full on Proxmox Node"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_$insertedId").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_title").assertIsDisplayed()
+        composeRule.onNodeWithText("Backup Disk Almost Full on Proxmox Node").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_priority_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("NORMAL").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_source").assertMonospaceFont()
+        composeRule.onNodeWithText("Source: proxmox").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_timestamp").assertMonospaceFont()
+        composeRule.onNodeWithTag("detail_relative_timestamp").assertMonospaceFont()
+        composeRule.onNodeWithText("5m ago", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Pool tank reached 91% capacity").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_open_url_button").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail top bar copy share and delete actions work and delete returns to inbox`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_copy_button"), timeoutMillis = 5_000)
+
+        // Copy alert to clipboard
+        composeRule.onNodeWithTag("detail_copy_button").performClick()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        assertTrue(copied.contains("Gatus Down"))
+        assertTrue(copied.contains("Service unreachable"))
+        assertTrue(copied.contains("https://gatus.miron.work"))
+
+        // Share alert via ACTION_SEND chooser
+        composeRule.onNodeWithTag("detail_share_button").performClick()
+        val startedIntent = Shadows.shadowOf(context).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, startedIntent?.action)
+        val shareIntent = startedIntent?.let {
+            IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java)
+        }
+        assertEquals(Intent.ACTION_SEND, shareIntent?.action)
+        assertTrue(shareIntent?.getStringExtra(Intent.EXTRA_TEXT)?.contains("Gatus Down") == true)
+
+        // Delete alert returns to Inbox
+        composeRule.onNodeWithTag("detail_delete_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `deep link navigates directly to detail and back returns to inbox`() {
+        var deepLinkId by mutableStateOf<Long?>(1L)
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    deepLinkAlertId = deepLinkId,
+                    onDeepLinkConsumed = { deepLinkId = null }
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Service unreachable").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.contains(1L) }
+
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_1"), timeoutMillis = 5_000)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `resuming with new deep link navigates to new detail and back returns to inbox`() {
+        var deepLinkId by mutableStateOf<Long?>(1L)
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    deepLinkAlertId = deepLinkId,
+                    onDeepLinkConsumed = { deepLinkId = null }
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+
+        // Simulate onNewIntent with another alert ID while Detail 1 is open
+        composeRule.runOnIdle {
+            deepLinkId = 2L
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Cron Complete"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Nightly sync ok").assertIsDisplayed()
+
+        // Back should return directly to Inbox, not Detail 1
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `deep link to missing alert id falls back silently to inbox`() {
+        var deepLinkId by mutableStateOf<Long?>(999L)
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    deepLinkAlertId = deepLinkId,
+                    onDeepLinkConsumed = { deepLinkId = null }
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_body").assertDoesNotExist()
+        composeRule.onNodeWithText("Alert not found").assertDoesNotExist()
     }
 
     private fun SemanticsNodeInteraction.assertMonospaceFont() {
