@@ -34,6 +34,7 @@ fun FirebaseConfigEditor(
     initialConfig: FirebaseConfig?,
     importButtonLabel: String,
     importButtonTag: String,
+    manualToggleLabel: String = "Enter manually",
     manualToggleTag: String?,
     manualSaveLabel: String,
     manualSaveTag: String,
@@ -124,7 +125,7 @@ fun FirebaseConfigEditor(
                 .fillMaxWidth()
                 .let { if (manualToggleTag != null) it.testTag(manualToggleTag) else it }
         ) {
-            Text(if (showManualForm) "Hide manual entry" else "Enter Firebase fields manually")
+            Text(if (showManualForm) "Hide manual entry" else manualToggleLabel)
         }
 
         if (showManualForm) {
