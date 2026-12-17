@@ -101,6 +101,11 @@ fun TingAppRoot(
                         notificationPresenter.cancel(id)
                     }
                 },
+                onRestoreAlert = { alert ->
+                    scope.launch {
+                        alertDao.insert(alert)
+                    }
+                },
                 onClearAll = {
                     scope.launch {
                         alertDao.deleteAll()

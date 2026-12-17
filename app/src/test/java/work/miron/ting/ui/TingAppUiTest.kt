@@ -10,14 +10,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.core.app.ActivityOptionsCompat
@@ -172,8 +177,9 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_back_button").performClick()
 
-        // Clear all with confirmation
-        composeRule.waitUntilExactlyOneExists(hasTestTag("clear_all_button"), timeoutMillis = 5_000)
+        // Clear all via overflow menu with confirmation
+        composeRule.waitUntilExactlyOneExists(hasTestTag("inbox_overflow_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
         composeRule.onNodeWithTag("clear_all_button").performClick()
         composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
@@ -198,6 +204,173 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Retry").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `compact row shows link icon only when url is present and relative timestamp`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_link_icon_1").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("alert_link_icon_2").assertCountEquals(0)
+        composeRule.onNodeWithTag("alert_timestamp_1").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `hides source filter chips when no alerts have a source`() {
+        runBlocking {
+            db.alertDao().deleteAll()
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Sourceless Alert",
+                    body = "Body",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs = 3_000L
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Sourceless Alert"), timeoutMillis = 5_000)
+        composeRule.onAllNodesWithTag("source_chip_all").assertCountEquals(0)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `shows tailored empty states for no alerts yet and no alerts for selected source`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        // Filter to gatus, then delete the only gatus alert -> filtered empty state
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
+        runBlocking { db.alertDao().deleteById(1L) }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_filtered_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("No alerts for gatus", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("empty_state_clear_filter_button").performClick()
+
+        // Back to All -> Cron Complete is visible; clear all -> global empty state with test POST prompt
+        composeRule.waitUntilExactlyOneExists(hasText("Cron Complete"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
+        composeRule.onNodeWithTag("clear_all_button").performClick()
+        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("POST", substring = true).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `swipe to delete removes alert immediately and undo snackbar restores it`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { swipeLeft() }
+
+        composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        assertTrue(presenter.cancelledIds.contains(1L))
+
+        composeRule.waitUntilExactlyOneExists(hasText("Undo"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Undo").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `preserves scroll position and shows jump to newest pill when new alert arrives while scrolled`() {
+        runBlocking {
+            db.alertDao().deleteAll()
+            for (i in 1..25) {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Alert $i",
+                        body = "Body $i",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = i * 1_000L
+                    )
+                )
+            }
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 25"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alerts_list").performScrollToIndex(15)
+        composeRule.waitUntilDoesNotExist(hasText("Alert 25"), timeoutMillis = 5_000)
+
+        // Insert a brand-new alert at the top while scrolled down
+        runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Alert 26 Newest",
+                    body = "Just arrived",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 26_000L
+                )
+            )
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("jump_to_newest_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("jump_to_newest_pill").assertIsDisplayed()
+        // Scroll position was preserved so newest alert is not yet visible
+        composeRule.onAllNodesWithTag("alert_item_26").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("jump_to_newest_pill").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 26 Newest"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("jump_to_newest_pill"), timeoutMillis = 5_000)
     }
 
     private fun SemanticsNodeInteraction.assertMonospaceFont() {
@@ -268,6 +441,7 @@ class TingAppUiTest {
         composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
         assertEquals(true, presenter.cancelledIds.contains(1L))
 
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
         composeRule.onNodeWithTag("clear_all_button").performClick()
         composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
@@ -440,6 +614,173 @@ class TingAppUiTest {
 
         composeRule.onNodeWithText("Retry").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `compact row shows link icon only when url is present and relative timestamp`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_link_icon_1").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("alert_link_icon_2").assertCountEquals(0)
+        composeRule.onNodeWithTag("alert_timestamp_1").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `hides source filter chips when no alerts have a source`() {
+        runBlocking {
+            db.alertDao().deleteAll()
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Sourceless Alert",
+                    body = "Body",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs = 3_000L
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Sourceless Alert"), timeoutMillis = 5_000)
+        composeRule.onAllNodesWithTag("source_chip_all").assertCountEquals(0)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `shows tailored empty states for no alerts yet and no alerts for selected source`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        // Filter to gatus, then delete the only gatus alert -> filtered empty state
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
+        runBlocking { db.alertDao().deleteById(1L) }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_filtered_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("No alerts for gatus", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("empty_state_clear_filter_button").performClick()
+
+        // Back to All -> Cron Complete is visible; clear all -> global empty state with test POST prompt
+        composeRule.waitUntilExactlyOneExists(hasText("Cron Complete"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
+        composeRule.onNodeWithTag("clear_all_button").performClick()
+        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("POST", substring = true).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `swipe to delete removes alert immediately and undo snackbar restores it`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { swipeLeft() }
+
+        composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        assertTrue(presenter.cancelledIds.contains(1L))
+
+        composeRule.waitUntilExactlyOneExists(hasText("Undo"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Undo").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `preserves scroll position and shows jump to newest pill when new alert arrives while scrolled`() {
+        runBlocking {
+            db.alertDao().deleteAll()
+            for (i in 1..25) {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Alert $i",
+                        body = "Body $i",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = i * 1_000L
+                    )
+                )
+            }
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 25"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alerts_list").performScrollToIndex(15)
+        composeRule.waitUntilDoesNotExist(hasText("Alert 25"), timeoutMillis = 5_000)
+
+        // Insert a brand-new alert at the top while scrolled down
+        runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Alert 26 Newest",
+                    body = "Just arrived",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 26_000L
+                )
+            )
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("jump_to_newest_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("jump_to_newest_pill").assertIsDisplayed()
+        // Scroll position was preserved so newest alert is not yet visible
+        composeRule.onAllNodesWithTag("alert_item_26").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("jump_to_newest_pill").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 26 Newest"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("jump_to_newest_pill"), timeoutMillis = 5_000)
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {

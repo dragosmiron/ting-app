@@ -18,23 +18,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -42,17 +52,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
@@ -70,6 +84,7 @@ fun InboxScreen(
     onSelectSource: (String?) -> Unit,
     onOpenAlert: (Long) -> Unit,
     onDeleteAlert: (Long) -> Unit,
+    onRestoreAlert: (AlertEntity) -> Unit = {},
     onClearAll: () -> Unit,
     onOpenSettings: () -> Unit,
     unreadCount: Int = 0,
@@ -80,6 +95,28 @@ fun InboxScreen(
     onRetryTopicSubscription: () -> Unit = {}
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var previousTopAlertId by remember(selectedSource) { mutableStateOf(alerts.firstOrNull()?.id) }
+    var showJumpToNewest by remember(selectedSource) { mutableStateOf(false) }
+
+    LaunchedEffect(alerts.firstOrNull()?.id) {
+        val newestId = alerts.firstOrNull()?.id
+        if (newestId != null && previousTopAlertId != null && newestId != previousTopAlertId) {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                showJumpToNewest = true
+            }
+        }
+        previousTopAlertId = newestId
+    }
+
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            showJumpToNewest = false
+        }
+    }
 
     if (showClearConfirm) {
         AlertDialog(
@@ -106,6 +143,7 @@ fun InboxScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -138,17 +176,6 @@ fun InboxScreen(
                             )
                         }
                     }
-                    if (alerts.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showClearConfirm = true },
-                            modifier = Modifier.testTag("clear_all_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = "Clear all alerts"
-                            )
-                        }
-                    }
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier.testTag("settings_button")
@@ -157,6 +184,32 @@ fun InboxScreen(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Settings"
                         )
+                    }
+                    if (alerts.isNotEmpty()) {
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier.testTag("inbox_overflow_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "More options"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear all") },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showClearConfirm = true
+                                    },
+                                    modifier = Modifier.testTag("clear_all_button")
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -219,32 +272,113 @@ fun InboxScreen(
             }
 
             if (alerts.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("empty_inbox"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No alerts yet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                val activeSource = selectedSource
+                if (activeSource != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp)
+                            .testTag("empty_filtered_inbox"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "No alerts for $activeSource",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            TextButton(
+                                onClick = { onSelectSource(null) },
+                                modifier = Modifier.testTag("empty_state_clear_filter_button")
+                            ) {
+                                Text("Show all alerts")
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp)
+                            .testTag("empty_inbox"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "No alerts yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Send a test POST to your ting-server /notify endpoint to see alerts here.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("alerts_list"),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(alerts, key = { it.id }) { alert ->
-                        AlertRow(
-                            alert = alert,
-                            onClick = { onOpenAlert(alert.id) },
-                            onDismiss = { onDeleteAlert(alert.id) }
-                        )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("alerts_list"),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(alerts, key = { it.id }) { alert ->
+                            AlertRow(
+                                alert = alert,
+                                onClick = { onOpenAlert(alert.id) },
+                                onDismiss = {
+                                    onDeleteAlert(alert.id)
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "Alert deleted",
+                                            actionLabel = "Undo",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            onRestoreAlert(alert)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (showJumpToNewest) {
+                        FilledTonalButton(
+                            onClick = {
+                                showJumpToNewest = false
+                                scope.launch {
+                                    listState.animateScrollToItem(0)
+                                }
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 12.dp)
+                                .testTag("jump_to_newest_pill")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(16.dp)
+                            )
+                            Text("Jump to newest")
+                        }
                     }
                 }
             }
@@ -356,7 +490,8 @@ private fun AlertRow(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = alert.source.ifBlank { "unknown" },
@@ -366,14 +501,29 @@ private fun AlertRow(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.testTag("alert_source_${alert.id}")
                         )
-                        Text(
-                            text = formatTimestamp(alert.receivedAtEpochMs),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("alert_timestamp_${alert.id}")
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (alert.url.isNotBlank()) {
+                                Icon(
+                                    imageVector = Icons.Default.Link,
+                                    contentDescription = "Has link",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .testTag("alert_link_icon_${alert.id}")
+                                )
+                            }
+                            Text(
+                                text = formatRelativeTimestamp(alert.receivedAtEpochMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("alert_timestamp_${alert.id}")
+                            )
+                        }
                     }
                 }
             }
@@ -436,4 +586,17 @@ private val timestampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
 
 fun formatTimestamp(epochMs: Long): String {
     return timestampFormatter.format(Instant.ofEpochMilli(epochMs))
+}
+
+fun formatRelativeTimestamp(
+    epochMs: Long,
+    nowEpochMs: Long = System.currentTimeMillis()
+): String {
+    val diffMs = (nowEpochMs - epochMs).coerceAtLeast(0L)
+    return when {
+        diffMs < 60_000L -> "just now"
+        diffMs < 3_600_000L -> "${diffMs / 60_000L}m ago"
+        diffMs < 86_400_000L -> "${diffMs / 3_600_000L}h ago"
+        else -> "${diffMs / 86_400_000L}d ago"
+    }
 }
