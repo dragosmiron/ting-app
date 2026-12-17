@@ -1,7 +1,10 @@
 package work.miron.ting.ui
 
 import android.content.Context
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,6 +76,7 @@ class TingAppUiTest {
         db.close()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun `filters by source opens detail and clears all alerts`() {
         composeRule.setContent {
@@ -85,33 +89,40 @@ class TingAppUiTest {
             }
         }
 
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
         composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
 
         // Filter to gatus
         composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
-        composeRule.onNodeWithText("Cron Complete").assertDoesNotExist()
 
         // Reset filter to All
         composeRule.onNodeWithTag("source_chip_all").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Cron Complete"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
 
         // Open detail for Gatus Down
         composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("detail_body").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_open_url_button").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_back_button").performClick()
 
         // Open Settings and verify project ID and topic
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_project_id").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_back_button").performClick()
 
         // Clear all with confirmation
+        composeRule.waitUntilExactlyOneExists(hasTestTag("clear_all_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("clear_all_button").performClick()
         composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
         assertEquals(0, initializer.reinitCalls)
     }
