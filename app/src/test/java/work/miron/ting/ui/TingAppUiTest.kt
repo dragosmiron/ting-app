@@ -57,6 +57,8 @@ import java.io.File
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.QuietHoursConfig
+import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
@@ -1038,6 +1040,96 @@ class TingAppUiTest {
 
         composeRule.onNodeWithText("Retry subscribe").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `mutes source from inbox and unmutes from settings`() {
+        val quietRepo = InMemoryQuietHoursRepository()
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    mutedSourceDao = db.mutedSourceDao(),
+                    quietHoursRepository = quietRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.onNodeWithTag("mute_source_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("mute_duration_1h"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("mute_duration_8h").assertIsDisplayed()
+        composeRule.onNodeWithTag("mute_duration_indefinite").assertIsDisplayed()
+        composeRule.onNodeWithTag("mute_duration_1h").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("unmute_source_button"), timeoutMillis = 5_000)
+        runBlocking {
+            assertNotNull(db.mutedSourceDao().getBySource("gatus"))
+        }
+
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_muted_sources_section"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_unmute_gatus").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_no_muted_sources"), timeoutMillis = 5_000)
+        runBlocking {
+            assertEquals(null, db.mutedSourceDao().getBySource("gatus"))
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `configures quiet hours schedule and high priority bypass in settings`() {
+        val quietRepo = InMemoryQuietHoursRepository()
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    mutedSourceDao = db.mutedSourceDao(),
+                    quietHoursRepository = quietRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_quiet_hours_section"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("settings_quiet_hours_switch").performScrollTo().performClick()
+        assertTrue(quietRepo.load().enabled)
+
+        composeRule.onNodeWithTag("settings_quiet_hours_start_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quiet_hours_time_input").performTextReplacement("23:15")
+        composeRule.onNodeWithTag("quiet_hours_time_confirm").performClick()
+        assertEquals(23 * 60 + 15, quietRepo.load().startMinuteOfDay)
+
+        composeRule.onNodeWithTag("settings_quiet_hours_end_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quiet_hours_time_input").performTextReplacement("06:45")
+        composeRule.onNodeWithTag("quiet_hours_time_confirm").performClick()
+        assertEquals(6 * 60 + 45, quietRepo.load().endMinuteOfDay)
+
+        composeRule.onNodeWithTag("settings_quiet_hours_bypass_switch").performScrollTo().performClick()
+        assertEquals(false, quietRepo.load().allowHighPriorityBypass)
+    }
+
+    private class InMemoryQuietHoursRepository(
+        initial: QuietHoursConfig = QuietHoursConfig()
+    ) : QuietHoursRepository {
+        private val state = MutableStateFlow(initial)
+        override val config: StateFlow<QuietHoursConfig> = state
+        override fun load(): QuietHoursConfig = state.value
+        override fun save(config: QuietHoursConfig) {
+            state.value = config
+        }
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
