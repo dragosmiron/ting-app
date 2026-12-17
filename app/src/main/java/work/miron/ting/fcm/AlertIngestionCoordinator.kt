@@ -20,23 +20,64 @@ class AlertIngestionCoordinator(
     private val quietHoursRepository: QuietHoursRepository? = null,
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
-    private val autoPruner: AutoPruner? = null
+    private val autoPruner: AutoPruner? = null,
+    private val snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler
 ) {
-    suspend fun ingest(data: Map<String, String>): AlertEntity {
+    suspend fun ingest(data: Map<String, String>): AlertEntity? {
         val nowEpochMs = clockEpochMs()
+        val dedupeKey = data["dedupe_key"]?.trim()?.takeIf { it.isNotEmpty() }
+        val isClear = data["clear"]?.trim()?.equals("true", ignoreCase = true) == true
+
+        if (isClear) {
+            val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) } ?: return null
+            val cleared = existing.copy(
+                isRead = true,
+                snoozedUntilEpochMs = null,
+                updatedAtEpochMs = nowEpochMs
+            )
+            alertDao.update(cleared)
+            snoozeScheduler.cancel(existing.id)
+            notificationPresenter.cancel(existing.id)
+            return cleared
+        }
+
         val priority = AlertPriority.fromWire(data["priority"])
         val receivedAt = parseTimestamp(data["timestamp"]) ?: nowEpochMs
-        val draft = AlertEntity(
-            title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
-            body = data["body"]?.trim().orEmpty(),
-            priority = priority.wireValue,
-            source = data["source"]?.trim().orEmpty(),
-            url = data["url"]?.trim().orEmpty(),
-            receivedAtEpochMs = receivedAt,
-            imageUrl = data["image"]?.trim().orEmpty()
-        )
-        val insertedId = alertDao.insert(draft)
-        val persisted = draft.copy(id = insertedId)
+        val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
+        val persisted = if (existing != null) {
+            val updated = existing.copy(
+                title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
+                body = data["body"]?.trim().orEmpty(),
+                priority = priority.wireValue,
+                source = data["source"]?.trim().orEmpty(),
+                url = data["url"]?.trim().orEmpty(),
+                receivedAtEpochMs = receivedAt,
+                isRead = false,
+                imageUrl = data["image"]?.trim().orEmpty(),
+                snoozedUntilEpochMs = null,
+                updateCount = existing.updateCount + 1,
+                updatedAtEpochMs = nowEpochMs
+            )
+            alertDao.update(updated)
+            if (existing.snoozedUntilEpochMs != null) {
+                snoozeScheduler.cancel(existing.id)
+            }
+            updated
+        } else {
+            val draft = AlertEntity(
+                title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
+                body = data["body"]?.trim().orEmpty(),
+                priority = priority.wireValue,
+                source = data["source"]?.trim().orEmpty(),
+                url = data["url"]?.trim().orEmpty(),
+                receivedAtEpochMs = receivedAt,
+                imageUrl = data["image"]?.trim().orEmpty(),
+                dedupeKey = dedupeKey
+            )
+            val insertedId = alertDao.insert(draft)
+            draft.copy(id = insertedId)
+        }
+
         if (!shouldSuppressNotification(persisted, nowEpochMs)) {
             notificationPresenter.present(persisted)
         }

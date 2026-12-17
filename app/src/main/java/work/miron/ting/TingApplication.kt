@@ -66,7 +66,8 @@ class TingApplication : Application() {
             notificationPresenter = notificationPresenter,
             autoPruner = autoPruner,
             mutedSourceDao = database.mutedSourceDao(),
-            quietHoursRepository = quietHoursRepository
+            quietHoursRepository = quietHoursRepository,
+            snoozeScheduler = snoozeScheduler
         )
     }
 
