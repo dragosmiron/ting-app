@@ -2,7 +2,10 @@ package work.miron.ting.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,12 +46,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.RetentionPreferences
+import work.miron.ting.config.SettingsBackup
+import work.miron.ting.config.SettingsBackupManager
 import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.config.isValidFcmTopic
+import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertExporter
 import work.miron.ting.data.MutedSourceEntity
 import java.util.Locale
 
@@ -74,9 +84,12 @@ fun SettingsScreen(
     mutedSources: List<MutedSourceEntity> = emptyList(),
     onUnmuteSource: (String) -> Unit = {},
     quietHoursConfig: QuietHoursConfig = QuietHoursConfig(),
-    onUpdateQuietHours: (QuietHoursConfig) -> Unit = {}
+    onUpdateQuietHours: (QuietHoursConfig) -> Unit = {},
+    onLoadAllAlerts: suspend () -> List<AlertEntity> = { emptyList() },
+    onRestoreSettingsBackup: (SettingsBackup) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showKeepOrClearDialog by remember { mutableStateOf(false) }
     var showClearInboxConfirm by remember { mutableStateOf(false) }
@@ -91,6 +104,112 @@ fun SettingsScreen(
     var topicInput by remember(topicName) { mutableStateOf(topicName) }
     var topicError by remember { mutableStateOf<String?>(null) }
     var editingQuietTimeField by remember { mutableStateOf<QuietTimeField?>(null) }
+    var includeFirebaseInBackup by remember { mutableStateOf(false) }
+    var exportBackupStatus by remember { mutableStateOf<String?>(null) }
+    var exportBackupError by remember { mutableStateOf<String?>(null) }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val alerts = onLoadAllAlerts()
+                val content = AlertExporter.toJson(alerts)
+                writeTextToUri(context, uri, content)
+                alerts.size
+            }.onSuccess { count ->
+                exportBackupError = null
+                exportBackupStatus = "Exported $count alert(s) as JSON."
+            }.onFailure { err ->
+                exportBackupStatus = null
+                exportBackupError = err.message ?: "Failed to export alerts as JSON."
+            }
+        }
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val alerts = onLoadAllAlerts()
+                val content = AlertExporter.toCsv(alerts)
+                writeTextToUri(context, uri, content)
+                alerts.size
+            }.onSuccess { count ->
+                exportBackupError = null
+                exportBackupStatus = "Exported $count alert(s) as CSV."
+            }.onFailure { err ->
+                exportBackupStatus = null
+                exportBackupError = err.message ?: "Failed to export alerts as CSV."
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val backup = SettingsBackup(
+                preferences = TingPreferences(
+                    topicName = topicName,
+                    redactLockScreen = redactLockScreen
+                ),
+                retention = retentionPreferences,
+                quietHours = quietHoursConfig,
+                mutedSources = mutedSources,
+                firebaseConfig = currentConfig
+            )
+            val content = SettingsBackupManager.toJson(
+                backup = backup,
+                includeFirebaseConfig = includeFirebaseInBackup
+            )
+            writeTextToUri(context, uri, content)
+        }.onSuccess {
+            exportBackupError = null
+            exportBackupStatus = if (includeFirebaseInBackup && currentConfig != null) {
+                "Settings backup exported (including Firebase Config)."
+            } else {
+                "Settings backup exported (Firebase Config excluded)."
+            }
+        }.onFailure { err ->
+            exportBackupStatus = null
+            exportBackupError = err.message ?: "Failed to export settings backup."
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val rawJson = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+
+        if (rawJson == null) {
+            exportBackupStatus = null
+            exportBackupError = "Unable to read the selected backup file."
+            return@rememberLauncherForActivityResult
+        }
+
+        SettingsBackupManager.parse(rawJson)
+            .onSuccess { backup ->
+                onRestoreSettingsBackup(backup)
+                exportBackupError = null
+                exportBackupStatus = if (backup.firebaseConfig != null) {
+                    "Settings and Firebase Config restored from backup."
+                } else {
+                    "Settings restored from backup."
+                }
+            }
+            .onFailure { err ->
+                exportBackupStatus = null
+                exportBackupError = err.message ?: "Invalid settings backup file."
+            }
+    }
 
     editingQuietTimeField?.let { field ->
         val initialMinutes = when (field) {
@@ -643,6 +762,125 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_export_backup_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Export & Backup",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Export Alert history or back up and restore app settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    exportBackupError?.let { err ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_export_backup_error")
+                        ) {
+                            Text(
+                                text = err,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    exportBackupStatus?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("settings_export_backup_status")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { exportJsonLauncher.launch("ting-alerts.json") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_export_alerts_json_button")
+                        ) {
+                            Text("Export JSON")
+                        }
+                        OutlinedButton(
+                            onClick = { exportCsvLauncher.launch("ting-alerts.csv") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_export_alerts_csv_button")
+                        ) {
+                            Text("Export CSV")
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Include Firebase Config (sensitive)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Excludes API key & Firebase project credentials by default.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = includeFirebaseInBackup,
+                            onCheckedChange = { includeFirebaseInBackup = it },
+                            modifier = Modifier.testTag("settings_backup_include_firebase_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { exportBackupLauncher.launch("ting-settings-backup.json") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_export_backup_button")
+                        ) {
+                            Text("Backup Settings")
+                        }
+                        OutlinedButton(
+                            onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_restore_backup_button")
+                        ) {
+                            Text("Restore Settings")
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
             SetupHealthChecklist(
                 hasFirebaseConfig = currentConfig != null,
                 hasNotificationPermission = hasNotificationPermission,
@@ -764,4 +1002,12 @@ private fun parseMinuteOfDay(raw: String): Int? {
     val minute = parts[1].toIntOrNull() ?: return null
     if (hour !in 0..23 || minute !in 0..59) return null
     return hour * 60 + minute
+}
+
+private fun writeTextToUri(context: android.content.Context, uri: Uri, content: String) {
+    val stream = context.contentResolver.openOutputStream(uri)
+        ?: error("Unable to open destination file for writing.")
+    stream.bufferedWriter().use { writer ->
+        writer.write(content)
+    }
 }
