@@ -1,0 +1,47 @@
+package work.miron.ting.fcm
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val IMAGE_TIMEOUT_MS = 3_000
+private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+/**
+ * Downloads and decodes an HTTP/HTTPS image URL into a [Bitmap], returning null on
+ * invalid schemes, timeouts, HTTP errors, or decode failures.
+ */
+fun loadAlertBitmap(rawUrl: String): Bitmap? = runCatching {
+    val trimmed = rawUrl.trim()
+    val url = URL(trimmed)
+    val protocol = url.protocol.lowercase()
+    if (protocol != "http" && protocol != "https") return null
+
+    val conn = (url.openConnection() as HttpURLConnection).apply {
+        connectTimeout = IMAGE_TIMEOUT_MS
+        readTimeout = IMAGE_TIMEOUT_MS
+        instanceFollowRedirects = true
+        requestMethod = "GET"
+    }
+    try {
+        if (conn.responseCode !in 200..299) return null
+        val bytes = conn.inputStream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > MAX_IMAGE_BYTES) return null
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } finally {
+        conn.disconnect()
+    }
+}.getOrNull()
