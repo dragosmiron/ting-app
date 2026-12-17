@@ -73,7 +73,7 @@ class TingDatabaseMigrationTest {
         helper.close()
 
         val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
-            .addMigrations(TingDatabase.MIGRATION_1_2)
+            .addMigrations(TingDatabase.MIGRATION_1_2, TingDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
@@ -87,6 +87,74 @@ class TingDatabaseMigrationTest {
             migratedDb.alertDao().markRead(1L)
             assertTrue(migratedDb.alertDao().getById(1L)!!.isRead)
             assertEquals(0, migratedDb.alertDao().observeUnreadCount().first())
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrates v2 alerts to v3 preserving existing rows and enabling muted_sources table`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `alerts` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `body` TEXT NOT NULL,
+                                `priority` TEXT NOT NULL,
+                                `source` TEXT NOT NULL,
+                                `url` TEXT NOT NULL,
+                                `receivedAtEpochMs` INTEGER NOT NULL,
+                                `isRead` INTEGER NOT NULL DEFAULT 0
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(
+                        db: SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { v2Db ->
+            v2Db.execSQL(
+                """
+                INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`)
+                VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 1)
+                """.trimIndent()
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
+            .addMigrations(TingDatabase.MIGRATION_1_2, TingDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val alert = migratedDb.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertTrue(alert.isRead)
+
+            val mutedSource = MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null)
+            migratedDb.mutedSourceDao().upsert(mutedSource)
+            assertEquals(mutedSource, migratedDb.mutedSourceDao().getBySource("gatus"))
+            assertEquals(listOf(mutedSource), migratedDb.mutedSourceDao().observeAll().first())
+
+            migratedDb.mutedSourceDao().deleteBySource("gatus")
+            assertEquals(emptyList<MutedSourceEntity>(), migratedDb.mutedSourceDao().observeAll().first())
         } finally {
             migratedDb.close()
         }

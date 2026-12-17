@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -115,13 +116,17 @@ fun InboxScreen(
     onToggleUnreadOnly: () -> Unit = {},
     selectedPriority: AlertPriority? = null,
     onSelectPriority: (AlertPriority?) -> Unit = {},
-    onClearFilters: () -> Unit = { onSelectSource(null) }
+    onClearFilters: () -> Unit = { onSelectSource(null) },
+    mutedSources: Set<String> = emptySet(),
+    onMuteSource: (source: String, durationMs: Long?) -> Unit = { _, _ -> },
+    onUnmuteSource: (String) -> Unit = {}
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val isMultiSelect = selectedIds.isNotEmpty()
     var searchExpanded by remember { mutableStateOf(false) }
+    var muteDialogSource by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -151,6 +156,17 @@ fun InboxScreen(
 
     LaunchedEffect(searchQuery, unreadOnly, selectedPriority, selectedSource) {
         listState.scrollToItem(0)
+    }
+
+    muteDialogSource?.let { sourceToMute ->
+        MuteDurationDialog(
+            source = sourceToMute,
+            onDismiss = { muteDialogSource = null },
+            onSelectDuration = { durationMs ->
+                onMuteSource(sourceToMute, durationMs)
+                muteDialogSource = null
+            }
+        )
     }
 
     if (showClearConfirm) {
@@ -397,6 +413,7 @@ fun InboxScreen(
                         modifier = Modifier.testTag("source_chip_all")
                     )
                     sources.forEach { source ->
+                        val isMuted = source in mutedSources
                         FilterChip(
                             selected = selectedSource == source,
                             onClick = {
@@ -410,8 +427,45 @@ fun InboxScreen(
                                     )
                                 )
                             },
+                            trailingIcon = if (isMuted) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsOff,
+                                        contentDescription = "Muted",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             modifier = Modifier.testTag("source_chip_$source")
                         )
+                    }
+                }
+                val activeSource = selectedSource
+                if (activeSource != null) {
+                    val isSelectedMuted = activeSource in mutedSources
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        if (isSelectedMuted) {
+                            TextButton(
+                                onClick = { onUnmuteSource(activeSource) },
+                                modifier = Modifier.testTag("unmute_source_button")
+                            ) {
+                                Text("Unmute $activeSource")
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { muteDialogSource = activeSource },
+                                modifier = Modifier.testTag("mute_source_button")
+                            ) {
+                                Text("Mute $activeSource")
+                            }
+                        }
                     }
                 }
             }

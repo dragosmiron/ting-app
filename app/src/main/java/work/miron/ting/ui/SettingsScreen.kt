@@ -38,13 +38,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.FirebaseConfig
+import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.config.isValidFcmTopic
+import work.miron.ting.data.MutedSourceEntity
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +70,11 @@ fun SettingsScreen(
     retentionPreferences: RetentionPreferences = RetentionPreferences(),
     onSaveRetentionPreferences: (RetentionPreferences) -> Unit = {},
     retentionStatusMessage: String? = null,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    mutedSources: List<MutedSourceEntity> = emptyList(),
+    onUnmuteSource: (String) -> Unit = {},
+    quietHoursConfig: QuietHoursConfig = QuietHoursConfig(),
+    onUpdateQuietHours: (QuietHoursConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -82,6 +90,27 @@ fun SettingsScreen(
     var retentionError by remember { mutableStateOf<String?>(null) }
     var topicInput by remember(topicName) { mutableStateOf(topicName) }
     var topicError by remember { mutableStateOf<String?>(null) }
+    var editingQuietTimeField by remember { mutableStateOf<QuietTimeField?>(null) }
+
+    editingQuietTimeField?.let { field ->
+        val initialMinutes = when (field) {
+            QuietTimeField.START -> quietHoursConfig.startMinuteOfDay
+            QuietTimeField.END -> quietHoursConfig.endMinuteOfDay
+        }
+        QuietHoursTimeDialog(
+            title = if (field == QuietTimeField.START) "Quiet Hours Start (HH:MM)" else "Quiet Hours End (HH:MM)",
+            initialMinuteOfDay = initialMinutes,
+            onDismiss = { editingQuietTimeField = null },
+            onConfirm = { newMinuteOfDay ->
+                val updated = when (field) {
+                    QuietTimeField.START -> quietHoursConfig.copy(startMinuteOfDay = newMinuteOfDay)
+                    QuietTimeField.END -> quietHoursConfig.copy(endMinuteOfDay = newMinuteOfDay)
+                }
+                onUpdateQuietHours(updated)
+                editingQuietTimeField = null
+            }
+        )
+    }
 
     if (showKeepOrClearDialog) {
         AlertDialog(
@@ -470,6 +499,150 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_quiet_hours_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Quiet Hours",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Suppress notifications daily while saving alerts",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = quietHoursConfig.enabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateQuietHours(quietHoursConfig.copy(enabled = enabled))
+                            },
+                            modifier = Modifier.testTag("settings_quiet_hours_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { editingQuietTimeField = QuietTimeField.START },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_quiet_hours_start_button")
+                        ) {
+                            Text("Start: ${formatMinuteOfDay(quietHoursConfig.startMinuteOfDay)}")
+                        }
+                        OutlinedButton(
+                            onClick = { editingQuietTimeField = QuietTimeField.END },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_quiet_hours_end_button")
+                        ) {
+                            Text("End: ${formatMinuteOfDay(quietHoursConfig.endMinuteOfDay)}")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Allow high priority bypass",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "High priority alerts still notify during Quiet Hours",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = quietHoursConfig.allowHighPriorityBypass,
+                            onCheckedChange = { bypass ->
+                                onUpdateQuietHours(
+                                    quietHoursConfig.copy(allowHighPriorityBypass = bypass)
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_quiet_hours_bypass_switch")
+                        )
+                    }
+                }
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_muted_sources_section")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Muted Sources",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    if (mutedSources.isEmpty()) {
+                        Text(
+                            text = "No muted sources",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_no_muted_sources")
+                        )
+                    } else {
+                        mutedSources.forEach { muted ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = muted.source,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    )
+                                    val until = muted.mutedUntilEpochMs
+                                    Text(
+                                        text = if (until == null) {
+                                            "Until unmuted"
+                                        } else {
+                                            "Until ${formatTimestamp(until)}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { onUnmuteSource(muted.source) },
+                                    modifier = Modifier.testTag("settings_unmute_${muted.source}")
+                                ) {
+                                    Text("Unmute")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
             SetupHealthChecklist(
                 hasFirebaseConfig = currentConfig != null,
                 hasNotificationPermission = hasNotificationPermission,
@@ -480,7 +653,6 @@ fun SettingsScreen(
                 onRetryTopicSubscription = onRetryTopicSubscription,
                 onRequestExactAlarmPermission = onRequestExactAlarmPermission
             )
-
             OutlinedButton(
                 onClick = {
                     runCatching {
@@ -513,4 +685,83 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private enum class QuietTimeField {
+    START,
+    END
+}
+
+@Composable
+private fun QuietHoursTimeDialog(
+    title: String,
+    initialMinuteOfDay: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var text by remember(initialMinuteOfDay) { mutableStateOf(formatMinuteOfDay(initialMinuteOfDay)) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        error = null
+                    },
+                    label = { Text("24-hour time (HH:MM)") },
+                    singleLine = true,
+                    isError = error != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quiet_hours_time_input")
+                )
+                error?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = parseMinuteOfDay(text)
+                    if (parsed == null) {
+                        error = "Enter a valid time between 00:00 and 23:59"
+                    } else {
+                        onConfirm(parsed)
+                    }
+                },
+                modifier = Modifier.testTag("quiet_hours_time_confirm")
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+private fun formatMinuteOfDay(minuteOfDay: Int): String {
+    val clamped = minuteOfDay.coerceIn(0, 24 * 60 - 1)
+    return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
+}
+
+private fun parseMinuteOfDay(raw: String): Int? {
+    val parts = raw.trim().split(":")
+    if (parts.size != 2) return null
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
 }

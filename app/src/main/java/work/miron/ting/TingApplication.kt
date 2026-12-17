@@ -4,8 +4,10 @@ import android.app.Application
 import work.miron.ting.config.AndroidFirebaseInitializer
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesFirebaseConfigRepository
+import work.miron.ting.config.SharedPreferencesQuietHoursRepository
 import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesTingPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
@@ -27,6 +29,10 @@ class TingApplication : Application() {
 
     val preferencesRepository: TingPreferencesRepository by lazy {
         SharedPreferencesTingPreferencesRepository(this)
+    }
+
+    val quietHoursRepository: QuietHoursRepository by lazy {
+        SharedPreferencesQuietHoursRepository(this)
     }
 
     val firebaseInitializer: FirebaseInitializer by lazy {
@@ -52,7 +58,9 @@ class TingApplication : Application() {
         AlertIngestionCoordinator(
             alertDao = database.alertDao(),
             notificationPresenter = notificationPresenter,
-            autoPruner = autoPruner
+            autoPruner = autoPruner,
+            mutedSourceDao = database.mutedSourceDao(),
+            quietHoursRepository = quietHoursRepository
         )
     }
 
