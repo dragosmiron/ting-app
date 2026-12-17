@@ -19,10 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -36,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -87,10 +90,18 @@ fun InboxScreen(
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
-    onRetryTopicSubscription: () -> Unit = {}
+    onRetryTopicSubscription: () -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    unreadOnly: Boolean = false,
+    onToggleUnreadOnly: () -> Unit = {},
+    selectedPriority: AlertPriority? = null,
+    onSelectPriority: (AlertPriority?) -> Unit = {},
+    onClearFilters: () -> Unit = { onSelectSource(null) }
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
+    var searchExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -112,6 +123,10 @@ fun InboxScreen(
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             showJumpToNewest = false
         }
+    }
+
+    LaunchedEffect(searchQuery, unreadOnly, selectedPriority, selectedSource) {
+        listState.scrollToItem(0)
     }
 
     if (showClearConfirm) {
@@ -161,6 +176,22 @@ fun InboxScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            if (searchExpanded) {
+                                searchExpanded = false
+                                onSearchQueryChange("")
+                            } else {
+                                searchExpanded = true
+                            }
+                        },
+                        modifier = Modifier.testTag("inbox_search_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search alerts"
+                        )
+                    }
                     if (unreadCount > 0) {
                         IconButton(
                             onClick = onMarkAllRead,
@@ -233,12 +264,65 @@ fun InboxScreen(
                 )
             }
 
+            if (searchExpanded || searchQuery.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Search title, body, or source") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                onSearchQueryChange("")
+                                searchExpanded = false
+                            },
+                            modifier = Modifier.testTag("inbox_search_clear_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search"
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("inbox_search_input")
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = unreadOnly,
+                    onClick = onToggleUnreadOnly,
+                    label = { Text("Unread") },
+                    modifier = Modifier.testTag("filter_chip_unread")
+                )
+                AlertPriority.entries.forEach { priority ->
+                    val label = priority.wireValue.replaceFirstChar { it.uppercase() }
+                    FilterChip(
+                        selected = selectedPriority == priority,
+                        onClick = {
+                            onSelectPriority(if (selectedPriority == priority) null else priority)
+                        },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("filter_chip_priority_${priority.wireValue}")
+                    )
+                }
+            }
+
             if (sources.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
@@ -267,27 +351,41 @@ fun InboxScreen(
                 }
             }
 
+            val hasActiveFilters = searchQuery.isNotBlank() ||
+                unreadOnly ||
+                selectedPriority != null ||
+                selectedSource != null
+
             if (alerts.isEmpty()) {
                 val activeSource = selectedSource
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(24.dp)
-                        .testTag(if (activeSource != null) "empty_filtered_inbox" else "empty_inbox"),
+                        .testTag(if (hasActiveFilters) "empty_filtered_inbox" else "empty_inbox"),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val emptyTitle = when {
+                            !hasActiveFilters -> "No alerts yet"
+                            activeSource != null && !unreadOnly && selectedPriority == null && searchQuery.isBlank() ->
+                                "No alerts for $activeSource"
+                            else -> "No matching alerts"
+                        }
                         Text(
-                            text = if (activeSource != null) "No alerts for $activeSource" else "No alerts yet",
+                            text = emptyTitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (activeSource != null) {
+                        if (hasActiveFilters) {
                             TextButton(
-                                onClick = { onSelectSource(null) },
+                                onClick = {
+                                    searchExpanded = false
+                                    onClearFilters()
+                                },
                                 modifier = Modifier.testTag("empty_state_clear_filter_button")
                             ) {
                                 Text("Show all alerts")

@@ -3,6 +3,7 @@ package work.miron.ting.fcm
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
+import work.miron.ting.data.AutoPruner
 import java.time.Instant
 
 /**
@@ -11,7 +12,8 @@ import java.time.Instant
 class AlertIngestionCoordinator(
     private val alertDao: AlertDao,
     private val notificationPresenter: NotificationPresenter,
-    private val clockEpochMs: () -> Long = { System.currentTimeMillis() }
+    private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
+    private val autoPruner: AutoPruner? = null
 ) {
     suspend fun ingest(data: Map<String, String>): AlertEntity {
         val priority = AlertPriority.fromWire(data["priority"])
@@ -27,6 +29,7 @@ class AlertIngestionCoordinator(
         val insertedId = alertDao.insert(draft)
         val persisted = draft.copy(id = insertedId)
         notificationPresenter.present(persisted)
+        autoPruner?.pruneIfEnabled()
         return persisted
     }
 

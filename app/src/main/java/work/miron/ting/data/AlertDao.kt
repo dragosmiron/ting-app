@@ -17,6 +17,25 @@ interface AlertDao {
     @Query("SELECT * FROM alerts WHERE source = :source ORDER BY receivedAtEpochMs DESC, id DESC")
     fun observeBySourceNewestFirst(source: String): Flow<List<AlertEntity>>
 
+    @Query(
+        """
+        SELECT * FROM alerts
+        WHERE (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0
+               OR INSTR(LOWER(body), LOWER(:query)) > 0
+               OR INSTR(LOWER(source), LOWER(:query)) > 0)
+          AND (:unreadOnly = 0 OR isRead = 0)
+          AND (:priority IS NULL OR priority = :priority)
+          AND (:source IS NULL OR source = :source)
+        ORDER BY receivedAtEpochMs DESC, id DESC
+        """
+    )
+    fun observeFilteredNewestFirst(
+        query: String,
+        unreadOnly: Boolean,
+        priority: String?,
+        source: String?
+    ): Flow<List<AlertEntity>>
+
     @Query("SELECT DISTINCT source FROM alerts WHERE source != '' ORDER BY source ASC")
     fun observeDistinctSources(): Flow<List<String>>
 
@@ -34,6 +53,23 @@ interface AlertDao {
 
     @Query("DELETE FROM alerts WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM alerts WHERE isRead = 1 AND receivedAtEpochMs < :cutoffEpochMs")
+    suspend fun pruneReadOlderThan(cutoffEpochMs: Long): Int
+
+    @Query(
+        """
+        DELETE FROM alerts
+        WHERE isRead = 1
+          AND id NOT IN (
+              SELECT id FROM alerts
+              WHERE isRead = 1
+              ORDER BY receivedAtEpochMs DESC, id DESC
+              LIMIT MAX(0, :maxTotalCount - (SELECT COUNT(*) FROM alerts WHERE isRead = 0))
+          )
+        """
+    )
+    suspend fun pruneReadExceedingTotalCount(maxTotalCount: Int): Int
 
     @Query("DELETE FROM alerts")
     suspend fun deleteAll()
