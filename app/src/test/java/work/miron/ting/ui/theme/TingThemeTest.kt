@@ -113,7 +113,7 @@ class TingThemeTest {
             assertEquals(colorScheme.onPrimaryContainer, normalColors.onContainer)
 
             assertEquals(colorScheme.outline, lowColors.accent)
-            assertEquals(colorScheme.surfaceVariant, lowColors.container)
+            assertEquals(colorScheme.onSurface.copy(alpha = 0.14f), lowColors.container)
             assertEquals(colorScheme.onSurfaceVariant, lowColors.onContainer)
 
             assertNotEquals(highColors.accent, normalColors.accent)
