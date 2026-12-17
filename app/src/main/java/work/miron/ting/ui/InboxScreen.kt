@@ -71,9 +71,6 @@ import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.ui.theme.priorityColors
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,17 +96,18 @@ fun InboxScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var previousTopAlertId by remember(selectedSource) { mutableStateOf(alerts.firstOrNull()?.id) }
+    var knownAlertIds by remember(selectedSource) { mutableStateOf(alerts.map { it.id }.toSet()) }
     var showJumpToNewest by remember(selectedSource) { mutableStateOf(false) }
 
-    LaunchedEffect(alerts.firstOrNull()?.id) {
+    LaunchedEffect(alerts) {
+        val currentIds = alerts.map { it.id }.toSet()
         val newestId = alerts.firstOrNull()?.id
-        if (newestId != null && previousTopAlertId != null && newestId != previousTopAlertId) {
+        if (newestId != null && knownAlertIds.isNotEmpty() && newestId !in knownAlertIds) {
             if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
                 showJumpToNewest = true
             }
         }
-        previousTopAlertId = newestId
+        knownAlertIds = knownAlertIds + currentIds
     }
 
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
@@ -223,7 +221,7 @@ fun InboxScreen(
             if (!hasNotificationPermission) {
                 InboxWarningBanner(
                     message = "Notifications are disabled. Grant permission to receive alert popups.",
-                    actionLabel = "Grant",
+                    actionLabel = "Grant permission",
                     onAction = onRequestNotificationPermission,
                     testTag = "permission_warning_banner"
                 )
@@ -231,7 +229,7 @@ fun InboxScreen(
             if (subscriptionState == TopicSubscriptionState.FAILED) {
                 InboxWarningBanner(
                     message = "Failed to subscribe to 'alerts' topic. Check network and retry.",
-                    actionLabel = "Retry",
+                    actionLabel = "Retry subscribe",
                     onAction = onRetryTopicSubscription,
                     testTag = "subscription_warning_banner"
                 )
@@ -273,48 +271,30 @@ fun InboxScreen(
 
             if (alerts.isEmpty()) {
                 val activeSource = selectedSource
-                if (activeSource != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp)
-                            .testTag("empty_filtered_inbox"),
-                        contentAlignment = Alignment.Center
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                        .testTag(if (activeSource != null) "empty_filtered_inbox" else "empty_inbox"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "No alerts for $activeSource",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        Text(
+                            text = if (activeSource != null) "No alerts for $activeSource" else "No alerts yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (activeSource != null) {
                             TextButton(
                                 onClick = { onSelectSource(null) },
                                 modifier = Modifier.testTag("empty_state_clear_filter_button")
                             ) {
                                 Text("Show all alerts")
                             }
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp)
-                            .testTag("empty_inbox"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "No alerts yet",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        } else {
                             Text(
                                 text = "Send a test POST to your ting-server /notify endpoint to see alerts here.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -578,25 +558,5 @@ private fun InboxWarningBanner(
                 Text(actionLabel)
             }
         }
-    }
-}
-
-private val timestampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-    .withZone(ZoneId.systemDefault())
-
-fun formatTimestamp(epochMs: Long): String {
-    return timestampFormatter.format(Instant.ofEpochMilli(epochMs))
-}
-
-fun formatRelativeTimestamp(
-    epochMs: Long,
-    nowEpochMs: Long = System.currentTimeMillis()
-): String {
-    val diffMs = (nowEpochMs - epochMs).coerceAtLeast(0L)
-    return when {
-        diffMs < 60_000L -> "just now"
-        diffMs < 3_600_000L -> "${diffMs / 60_000L}m ago"
-        diffMs < 86_400_000L -> "${diffMs / 3_600_000L}h ago"
-        else -> "${diffMs / 86_400_000L}d ago"
     }
 }

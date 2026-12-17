@@ -213,7 +213,7 @@ class TingAppUiTest {
         }
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Retry").performClick()
+        composeRule.onNodeWithText("Retry subscribe").performClick()
         assertEquals(1, initializer.retryCalls)
     }
 
@@ -736,6 +736,51 @@ class TingAppUiTest {
         composeRule.waitUntilDoesNotExist(hasTestTag("jump_to_newest_pill"), timeoutMillis = 5_000)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `deleting top alert while scrolled down does not show jump to newest pill`() {
+        var topAlertId = 0L
+        runBlocking {
+            db.alertDao().deleteAll()
+            for (i in 1..25) {
+                val id = db.alertDao().insert(
+                    AlertEntity(
+                        title = "Alert $i",
+                        body = "Body $i",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = i * 1_000L
+                    )
+                )
+                if (i == 25) {
+                    topAlertId = id
+                }
+            }
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 25"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alerts_list").performScrollToIndex(15)
+        composeRule.waitUntilDoesNotExist(hasText("Alert 25"), timeoutMillis = 5_000)
+
+        runBlocking {
+            db.alertDao().deleteById(topAlertId)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("jump_to_newest_pill").assertCountEquals(0)
+    }
+
     private fun SemanticsNodeInteraction.assertMonospaceFont() {
         val results = mutableListOf<TextLayoutResult>()
         val action = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
@@ -972,10 +1017,10 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("subscription_warning_banner").assertIsDisplayed()
         assertEquals(1, permissionRequestCount)
 
-        composeRule.onNodeWithText("Grant").performClick()
+        composeRule.onNodeWithText("Grant permission").performClick()
         assertEquals(2, permissionRequestCount)
 
-        composeRule.onNodeWithText("Retry").performClick()
+        composeRule.onNodeWithText("Retry subscribe").performClick()
         assertEquals(1, initializer.retryCalls)
     }
 
