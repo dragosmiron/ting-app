@@ -1,7 +1,9 @@
 package work.miron.ting.ui
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -9,6 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,9 +85,43 @@ class TingAppUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `filters by source opens detail and clears all alerts`() {
+    fun `filters by source opens detail and clears all alerts in light theme`() {
+        verifyInboxDetailSettingsFlow(darkTheme = false)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `filters by source opens detail and clears all alerts in dark theme`() {
+        verifyInboxDetailSettingsFlow(darkTheme = true)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `renders source labels and timestamps in monospace across inbox and detail`() {
         composeRule.setContent {
-            TingTheme {
+            TingTheme(darkTheme = false, dynamicColor = false) {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_source_1").assertMonospaceFont()
+        composeRule.onNodeWithTag("alert_timestamp_1").assertMonospaceFont()
+
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_source").assertMonospaceFont()
+        composeRule.onNodeWithTag("detail_timestamp").assertMonospaceFont()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun verifyInboxDetailSettingsFlow(darkTheme: Boolean) {
+        composeRule.setContent {
+            TingTheme(darkTheme = darkTheme, dynamicColor = false) {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
@@ -147,6 +185,14 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Retry").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    private fun SemanticsNodeInteraction.assertMonospaceFont() {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        requireNotNull(action) { "Node does not expose GetTextLayoutResult" }
+        action.invoke(results)
+        assertEquals(FontFamily.Monospace, results.first().layoutInput.style.fontFamily)
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
