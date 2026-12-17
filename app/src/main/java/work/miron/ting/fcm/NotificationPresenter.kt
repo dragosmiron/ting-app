@@ -19,6 +19,7 @@ import work.miron.ting.data.AlertPriority
 interface NotificationPresenter {
     fun ensureChannels()
     fun present(alert: AlertEntity)
+    fun presentTestNotification() {}
     fun cancel(alertId: Long)
     fun cancelAll()
 }
@@ -26,12 +27,14 @@ interface NotificationPresenter {
 object NoOpNotificationPresenter : NotificationPresenter {
     override fun ensureChannels() = Unit
     override fun present(alert: AlertEntity) = Unit
+    override fun presentTestNotification() = Unit
     override fun cancel(alertId: Long) = Unit
     override fun cancelAll() = Unit
 }
 
 class AndroidNotificationPresenter(
-    private val context: Context
+    private val context: Context,
+    private val redactLockScreenProvider: () -> Boolean = { false }
 ) : NotificationPresenter {
 
     private val notificationManager: NotificationManager
@@ -88,7 +91,7 @@ class AndroidNotificationPresenter(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(alert.title.ifBlank { "Ting Alert" })
             .setContentText(alert.body)
@@ -97,13 +100,42 @@ class AndroidNotificationPresenter(
             .setSubText(alert.source.takeIf { it.isNotBlank() })
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .build()
+
+        if (redactLockScreenProvider()) {
+            val publicVersion = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Ting")
+                .setContentText("New alert received")
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .build()
+            builder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+
+        val notification = builder.build()
 
         try {
             NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
         } catch (_: SecurityException) {
             // Permission revoked concurrently; ignore gracefully.
         }
+    }
+
+    override fun presentTestNotification() {
+        present(
+            AlertEntity(
+                id = TEST_NOTIFICATION_ID,
+                title = "Ting Test Notification",
+                body = "Local test notification. Tap to open Ting.",
+                priority = AlertPriority.HIGH.wireValue,
+                source = "diagnostics",
+                url = "",
+                receivedAtEpochMs = System.currentTimeMillis()
+            )
+        )
     }
 
     override fun cancel(alertId: Long) {
@@ -118,6 +150,7 @@ class AndroidNotificationPresenter(
         const val CHANNEL_LOW = "ting_alerts_low"
         const val CHANNEL_NORMAL = "ting_alerts_normal"
         const val CHANNEL_HIGH = "ting_alerts_high"
+        const val TEST_NOTIFICATION_ID = -100L
 
         fun channelIdFor(priority: AlertPriority): String = when (priority) {
             AlertPriority.LOW -> CHANNEL_LOW

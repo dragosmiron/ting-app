@@ -5,6 +5,8 @@ import work.miron.ting.config.AndroidFirebaseInitializer
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.SharedPreferencesFirebaseConfigRepository
+import work.miron.ting.config.SharedPreferencesTingPreferencesRepository
+import work.miron.ting.config.TingPreferencesRepository
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.AlertIngestionCoordinator
 import work.miron.ting.fcm.AndroidNotificationPresenter
@@ -16,8 +18,12 @@ class TingApplication : Application() {
         SharedPreferencesFirebaseConfigRepository(this)
     }
 
+    val preferencesRepository: TingPreferencesRepository by lazy {
+        SharedPreferencesTingPreferencesRepository(this)
+    }
+
     val firebaseInitializer: FirebaseInitializer by lazy {
-        AndroidFirebaseInitializer(this)
+        AndroidFirebaseInitializer(this) { preferencesRepository.load().topicName }
     }
 
     val database: TingDatabase by lazy {
@@ -25,7 +31,7 @@ class TingApplication : Application() {
     }
 
     val notificationPresenter: NotificationPresenter by lazy {
-        AndroidNotificationPresenter(this)
+        AndroidNotificationPresenter(this) { preferencesRepository.load().redactLockScreen }
     }
 
     val ingestionCoordinator: AlertIngestionCoordinator by lazy {

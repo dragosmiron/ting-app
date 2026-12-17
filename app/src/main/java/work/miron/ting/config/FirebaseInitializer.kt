@@ -20,6 +20,7 @@ interface FirebaseInitializer {
     fun initialize(config: FirebaseConfig)
     fun reinitialize(config: FirebaseConfig)
     fun retryTopicSubscription()
+    fun updateTopic(newTopic: String) {}
 }
 
 /**
@@ -27,11 +28,13 @@ interface FirebaseInitializer {
  * then subscribes to the single canonical FCM topic.
  */
 class AndroidFirebaseInitializer(
-    private val context: Context
+    private val context: Context,
+    private val topicProvider: () -> String = { TingPreferences.DEFAULT_TOPIC }
 ) : FirebaseInitializer {
 
     private val _subscriptionState = MutableStateFlow(TopicSubscriptionState.PENDING)
     override val subscriptionState: StateFlow<TopicSubscriptionState> = _subscriptionState.asStateFlow()
+    private var activeTopic: String? = null
 
     override fun initialize(config: FirebaseConfig) {
         val options = FirebaseOptions.Builder()
@@ -44,31 +47,47 @@ class AndroidFirebaseInitializer(
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context, options)
         }
-        subscribeToAlertsTopic()
+        subscribeToTopic(topicProvider())
     }
 
     override fun reinitialize(config: FirebaseConfig) {
         FirebaseApp.getApps(context).forEach { app ->
             app.delete()
         }
+        activeTopic = null
         initialize(config)
     }
 
     override fun retryTopicSubscription() {
         if (FirebaseApp.getApps(context).isNotEmpty()) {
-            subscribeToAlertsTopic()
+            subscribeToTopic(topicProvider())
         }
     }
 
-    private fun subscribeToAlertsTopic() {
+    override fun updateTopic(newTopic: String) {
+        val trimmed = newTopic.trim()
+        if (!isValidFcmTopic(trimmed)) return
+        val previous = activeTopic
+        if (FirebaseApp.getApps(context).isNotEmpty()) {
+            if (previous != null && previous != trimmed) {
+                runCatching {
+                    FirebaseMessaging.getInstance().unsubscribeFromTopic(previous)
+                }
+            }
+            subscribeToTopic(trimmed)
+        }
+    }
+
+    private fun subscribeToTopic(topic: String) {
         _subscriptionState.value = TopicSubscriptionState.PENDING
         runCatching {
-            FirebaseMessaging.getInstance().subscribeToTopic(ALERTS_TOPIC)
+            FirebaseMessaging.getInstance().subscribeToTopic(topic)
                 .addOnSuccessListener {
+                    activeTopic = topic
                     _subscriptionState.value = TopicSubscriptionState.SUBSCRIBED
                 }
                 .addOnFailureListener { e ->
-                    Log.w(TAG, "Failed to subscribe to topic '$ALERTS_TOPIC'", e)
+                    Log.w(TAG, "Failed to subscribe to topic '$topic'", e)
                     _subscriptionState.value = TopicSubscriptionState.FAILED
                 }
         }.onFailure { e ->
@@ -78,7 +97,7 @@ class AndroidFirebaseInitializer(
     }
 
     companion object {
-        const val ALERTS_TOPIC = "alerts"
+        const val ALERTS_TOPIC = TingPreferences.DEFAULT_TOPIC
         private const val TAG = "TingFirebaseInit"
     }
 }
