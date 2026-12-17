@@ -13,24 +13,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.ui.TingAppRoot
 import work.miron.ting.ui.theme.TingTheme
 
 class MainActivity : ComponentActivity() {
 
     private var deepLinkAlertId by mutableStateOf<Long?>(null)
+    private var hasNotificationPermission by mutableStateOf(true)
 
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        // Permission result handled; AndroidNotificationPresenter checks permission before notify().
+    ) { granted ->
+        hasNotificationPermission = granted || checkNotificationPermission()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLinkAlertId = extractAlertId(intent)
-        requestNotificationPermissionIfNeeded()
+        hasNotificationPermission = checkNotificationPermission()
 
         val app = application as TingApplication
         setContent {
@@ -40,9 +42,22 @@ class MainActivity : ComponentActivity() {
                     configRepository = app.configRepository,
                     firebaseInitializer = app.firebaseInitializer,
                     deepLinkAlertId = deepLinkAlertId,
-                    onDeepLinkConsumed = { deepLinkAlertId = null }
+                    onDeepLinkConsumed = { deepLinkAlertId = null },
+                    hasNotificationPermission = hasNotificationPermission,
+                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() }
                 )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hasNotificationPermission = checkNotificationPermission()
+        val app = application as TingApplication
+        if (app.configRepository.load() != null &&
+            app.firebaseInitializer.subscriptionState.value == TopicSubscriptionState.FAILED
+        ) {
+            app.firebaseInitializer.retryTopicSubscription()
         }
     }
 
@@ -58,13 +73,16 @@ class MainActivity : ComponentActivity() {
         return id.takeIf { it > 0L }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val granted = ContextCompat.checkSelfPermission(
+    private fun checkNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (!checkNotificationPermission()) {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

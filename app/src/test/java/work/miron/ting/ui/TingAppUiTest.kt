@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.ui.theme.TingTheme
@@ -127,6 +130,25 @@ class TingAppUiTest {
         assertEquals(0, initializer.reinitCalls)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `shows subscription retry banner when topic subscription fails`() {
+        initializer.state.value = TopicSubscriptionState.FAILED
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Retry").performClick()
+        assertEquals(1, initializer.retryCalls)
+    }
+
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
         override fun load(): FirebaseConfig? = config
         override fun save(config: FirebaseConfig) {
@@ -138,10 +160,16 @@ class TingAppUiTest {
     }
 
     private class FakeFirebaseInitializer : FirebaseInitializer {
+        val state = MutableStateFlow(TopicSubscriptionState.SUBSCRIBED)
+        override val subscriptionState: StateFlow<TopicSubscriptionState> = state
         var reinitCalls = 0
+        var retryCalls = 0
         override fun initialize(config: FirebaseConfig) {}
         override fun reinitialize(config: FirebaseConfig) {
             reinitCalls++
+        }
+        override fun retryTopicSubscription() {
+            retryCalls++
         }
     }
 }

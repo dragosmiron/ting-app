@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 
@@ -26,7 +27,9 @@ fun TingAppRoot(
     configRepository: FirebaseConfigRepository,
     firebaseInitializer: FirebaseInitializer,
     deepLinkAlertId: Long? = null,
-    onDeepLinkConsumed: () -> Unit = {}
+    onDeepLinkConsumed: () -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -43,6 +46,7 @@ fun TingAppRoot(
     }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
+    val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
 
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
 
@@ -65,6 +69,7 @@ fun TingAppRoot(
                     configRepository.save(config)
                     firebaseInitializer.reinitialize(config)
                     currentConfig = config
+                    onRequestNotificationPermission()
                     navController.navigate(ROUTE_INBOX) {
                         popUpTo(ROUTE_ONBOARDING) { inclusive = true }
                     }
@@ -88,7 +93,11 @@ fun TingAppRoot(
                         selectedSource = null
                     }
                 },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                hasNotificationPermission = hasNotificationPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                subscriptionState = subscriptionState,
+                onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() }
             )
         }
 
@@ -98,6 +107,7 @@ fun TingAppRoot(
         ) { backStackEntry ->
             val alertId = backStackEntry.arguments?.getLong("alertId") ?: -1L
             var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
+            var isDeleting by remember(alertId) { mutableStateOf(false) }
             LaunchedEffect(alertId) {
                 alert = alertDao.getById(alertId)
             }
@@ -105,9 +115,14 @@ fun TingAppRoot(
                 alert = alert,
                 onBack = { navController.popBackStack() },
                 onDelete = { id ->
-                    scope.launch {
-                        alertDao.deleteById(id)
-                        navController.popBackStack()
+                    if (!isDeleting) {
+                        isDeleting = true
+                        scope.launch {
+                            alertDao.deleteById(id)
+                            if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                                navController.popBackStack()
+                            }
+                        }
                     }
                 }
             )

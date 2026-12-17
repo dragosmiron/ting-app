@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import java.time.Instant
@@ -59,7 +61,11 @@ fun InboxScreen(
     onOpenAlert: (Long) -> Unit,
     onDeleteAlert: (Long) -> Unit,
     onClearAll: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
+    onRetryTopicSubscription: () -> Unit = {}
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -121,6 +127,22 @@ fun InboxScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if (!hasNotificationPermission) {
+                InboxWarningBanner(
+                    message = "Notifications are disabled. Grant permission to receive alert popups.",
+                    actionLabel = "Grant",
+                    onAction = onRequestNotificationPermission,
+                    testTag = "permission_warning_banner"
+                )
+            } else if (subscriptionState == TopicSubscriptionState.FAILED) {
+                InboxWarningBanner(
+                    message = "Failed to subscribe to 'alerts' topic. Check network and retry.",
+                    actionLabel = "Retry",
+                    onAction = onRetryTopicSubscription,
+                    testTag = "subscription_warning_banner"
+                )
+            }
+
             if (sources.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -298,8 +320,45 @@ fun PriorityBadge(priority: AlertPriority) {
     }
 }
 
+@Composable
+private fun InboxWarningBanner(
+    message: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    testTag: String
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+private val timestampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    .withZone(ZoneId.systemDefault())
+
 fun formatTimestamp(epochMs: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        .withZone(ZoneId.systemDefault())
-    return formatter.format(Instant.ofEpochMilli(epochMs))
+    return timestampFormatter.format(Instant.ofEpochMilli(epochMs))
 }
