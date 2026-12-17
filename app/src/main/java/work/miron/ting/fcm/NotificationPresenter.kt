@@ -19,6 +19,15 @@ import work.miron.ting.data.AlertPriority
 interface NotificationPresenter {
     fun ensureChannels()
     fun present(alert: AlertEntity)
+    fun cancel(alertId: Long)
+    fun cancelAll()
+}
+
+object NoOpNotificationPresenter : NotificationPresenter {
+    override fun ensureChannels() = Unit
+    override fun present(alert: AlertEntity) = Unit
+    override fun cancel(alertId: Long) = Unit
+    override fun cancelAll() = Unit
 }
 
 class AndroidNotificationPresenter(
@@ -86,6 +95,14 @@ class AndroidNotificationPresenter(
             .build()
 
         NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
+    }
+
+    override fun cancel(alertId: Long) {
+        NotificationManagerCompat.from(context).cancel(alertId.toInt())
+    }
+
+    override fun cancelAll() {
+        NotificationManagerCompat.from(context).cancelAll()
     }
 
     private fun hasPostNotificationPermission(): Boolean {

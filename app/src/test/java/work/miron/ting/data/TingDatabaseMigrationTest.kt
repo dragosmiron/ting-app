@@ -1,0 +1,94 @@
+package work.miron.ting.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class TingDatabaseMigrationTest {
+
+    private val dbName = "ting_migration_test.db"
+
+    @After
+    fun tearDown() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun `migrates v1 alerts to v2 preserving existing rows as unread`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `alerts` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `body` TEXT NOT NULL,
+                                `priority` TEXT NOT NULL,
+                                `source` TEXT NOT NULL,
+                                `url` TEXT NOT NULL,
+                                `receivedAtEpochMs` INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(
+                        db: SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { v1Db ->
+            v1Db.execSQL(
+                """
+                INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`)
+                VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000)
+                """.trimIndent()
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
+            .addMigrations(TingDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val alert = migratedDb.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertFalse(alert.isRead)
+            assertEquals(1, migratedDb.alertDao().observeUnreadCount().first())
+
+            migratedDb.alertDao().markRead(1L)
+            assertTrue(migratedDb.alertDao().getById(1L)!!.isRead)
+            assertEquals(0, migratedDb.alertDao().observeUnreadCount().first())
+        } finally {
+            migratedDb.close()
+        }
+    }
+}

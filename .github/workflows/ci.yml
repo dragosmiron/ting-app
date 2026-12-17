@@ -24,6 +24,9 @@ jobs:
       - name: Run unit and Compose UI tests
         run: gradle testDebugUnitTest --no-daemon
 
+      - name: Run Android Lint
+        run: gradle lintDebug --no-daemon
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 

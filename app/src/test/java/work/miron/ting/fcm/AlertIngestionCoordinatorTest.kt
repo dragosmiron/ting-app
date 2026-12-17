@@ -92,5 +92,7 @@ class AlertIngestionCoordinatorTest {
         override fun present(alert: AlertEntity) {
             presented.add(alert)
         }
+        override fun cancel(alertId: Long) {}
+        override fun cancelAll() {}
     }
 }
