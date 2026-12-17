@@ -1186,6 +1186,165 @@ class TingAppUiTest {
         composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `inbox search and unread and priority chips compose with source chips`() {
+        runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Proxmox Backup",
+                    body = "Pool tank synced on neo2",
+                    priority = "normal",
+                    source = "proxmox",
+                    url = "",
+                    receivedAtEpochMs = 3_000L,
+                    isRead = true
+                )
+            )
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "High CPU",
+                    body = "Load spike",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 2_500L,
+                    isRead = true
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Proxmox Backup"), timeoutMillis = 5_000)
+
+        // Filter by Unread chip -> hides read "Proxmox Backup" and "High CPU"
+        composeRule.onNodeWithTag("filter_chip_unread").performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Proxmox Backup"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("High CPU").assertDoesNotExist()
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
+
+        // Compose with Priority HIGH chip -> only "Gatus Down" remains
+        composeRule.onNodeWithTag("filter_chip_priority_high").performScrollTo().performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+
+        // Toggle Unread off -> both HIGH alerts ("Gatus Down" and "High CPU") appear
+        composeRule.onNodeWithTag("filter_chip_unread").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("High CPU"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+
+        // Toggle Priority HIGH off -> all 4 alerts appear
+        composeRule.onNodeWithTag("filter_chip_priority_high").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Proxmox Backup"), timeoutMillis = 5_000)
+
+        // Open search and search case-insensitively by body ("NEO2")
+        composeRule.onNodeWithTag("inbox_search_button").performClick()
+        composeRule.onNodeWithTag("inbox_search_input").performTextInput("NEO2")
+        composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Proxmox Backup").assertIsDisplayed()
+
+        // Search by source ("GATUS") + Priority HIGH -> "Gatus Down" and "High CPU"
+        composeRule.onNodeWithTag("inbox_search_input").performTextReplacement("GATUS")
+        composeRule.onNodeWithTag("filter_chip_priority_high").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("High CPU").assertIsDisplayed()
+        composeRule.onNodeWithText("Proxmox Backup").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings auto-prune retention prunes read alerts only and preserves unread alerts`() {
+        val nowMs = System.currentTimeMillis()
+        val tenDaysAgo = nowMs - 10L * 24 * 60 * 60 * 1000
+        runBlocking {
+            db.alertDao().deleteAll()
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Old Read Alert",
+                    body = "Already seen",
+                    priority = "normal",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = tenDaysAgo,
+                    isRead = true
+                )
+            )
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Old Unread Alert",
+                    body = "Still needs attention",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = tenDaysAgo,
+                    isRead = false
+                )
+            )
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Recent Read Alert",
+                    body = "Just read",
+                    priority = "low",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = nowMs - 1_000L,
+                    isRead = true
+                )
+            )
+        }
+
+        val retentionRepo = InMemoryRetentionRepo()
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    retentionPreferencesRepository = retentionRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Recent Read Alert"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_switch"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("settings_autoprune_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_autoprune_max_age_input").performScrollTo().performTextReplacement("7")
+        composeRule.onNodeWithTag("settings_autoprune_max_count_input").performScrollTo().performTextReplacement("50")
+        composeRule.onNodeWithTag("settings_autoprune_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_status"), timeoutMillis = 5_000)
+        assertEquals(true, retentionRepo.load().enabled)
+        assertEquals(7, retentionRepo.load().maxAgeDays)
+        assertEquals(50, retentionRepo.load().maxCount)
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Old Unread Alert"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Recent Read Alert").assertIsDisplayed()
+        composeRule.onNodeWithText("Old Read Alert").assertDoesNotExist()
+    }
+
+    private class InMemoryRetentionRepo(
+        private var prefs: work.miron.ting.config.RetentionPreferences = work.miron.ting.config.RetentionPreferences()
+    ) : work.miron.ting.config.RetentionPreferencesRepository {
+        override fun load() = prefs
+        override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
+            prefs = preferences
+        }
+    }
+
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
         override fun load(): FirebaseConfig? = config
         override fun save(config: FirebaseConfig) {
