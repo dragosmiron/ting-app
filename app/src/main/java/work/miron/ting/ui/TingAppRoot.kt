@@ -346,6 +346,10 @@ fun TingAppRoot(
                 onToggleRedactLockScreen = { redact ->
                     preferencesRepository.setRedactLockScreen(redact)
                 },
+                insistentHighPriority = preferences.insistentHighPriority,
+                onToggleInsistentHighPriority = { enabled ->
+                    preferencesRepository.setInsistentHighPriority(enabled)
+                },
                 onSendTestNotification = {
                     notificationPresenter.presentTestNotification()
                 },

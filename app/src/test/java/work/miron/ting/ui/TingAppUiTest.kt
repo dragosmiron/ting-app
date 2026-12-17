@@ -1567,6 +1567,9 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_redact_lock_screen_switch").performScrollTo().performClick()
         assertTrue(prefsRepo.load().redactLockScreen)
 
+        composeRule.onNodeWithTag("settings_insistent_high_priority_switch").performScrollTo().performClick()
+        assertTrue(prefsRepo.load().insistentHighPriority)
+
         composeRule.onNodeWithTag("settings_send_test_notification_button").performScrollTo().performClick()
         assertEquals(1, presenter.testNotificationCalls)
     }

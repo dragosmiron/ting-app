@@ -1,6 +1,7 @@
 package work.miron.ting.fcm
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -36,6 +38,7 @@ object NoOpNotificationPresenter : NotificationPresenter {
 class AndroidNotificationPresenter(
     private val context: Context,
     private val redactLockScreenProvider: () -> Boolean = { false },
+    private val insistentHighPriorityProvider: () -> Boolean = { false },
     private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap
 ) : NotificationPresenter {
 
@@ -112,6 +115,9 @@ class AndroidNotificationPresenter(
             NotificationCompat.BigTextStyle().bigText(alert.body)
         }
 
+        val groupName = groupNameFor(alert.source)
+        val groupKey = groupKeyFor(alert.source)
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -120,9 +126,41 @@ class AndroidNotificationPresenter(
             .setPriority(compatPriorityFor(alert.alertPriority))
             .setSubText(alert.source.takeIf { it.isNotBlank() })
             .setContentIntent(pendingIntent)
+            .setGroup(groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
+            .addAction(
+                0,
+                "Mark Read",
+                actionBroadcastPendingIntent(
+                    alertId = alert.id,
+                    action = NotificationActionReceiver.ACTION_MARK_READ,
+                    requestCodeOffset = REQUEST_OFFSET_MARK_READ
+                )
+            )
+            .addAction(
+                0,
+                "Snooze",
+                actionBroadcastPendingIntent(
+                    alertId = alert.id,
+                    action = NotificationActionReceiver.ACTION_SNOOZE,
+                    requestCodeOffset = REQUEST_OFFSET_SNOOZE
+                )
+            )
 
-        if (redactLockScreenProvider()) {
+        if (alert.url.isNotBlank()) {
+            val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url))
+            val openUrlPendingIntent = PendingIntent.getActivity(
+                context,
+                requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
+                openUrlIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "Open URL", openUrlPendingIntent)
+        }
+
+        val redactLockScreen = redactLockScreenProvider()
+        if (redactLockScreen) {
             val publicVersion = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Ting")
@@ -136,10 +174,41 @@ class AndroidNotificationPresenter(
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         }
 
-        val notification = builder.build()
+        val notification = builder.build().apply {
+            if (alert.alertPriority == AlertPriority.HIGH && insistentHighPriorityProvider()) {
+                flags = flags or Notification.FLAG_INSISTENT
+            }
+        }
+
+        val summaryBuilder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(groupName)
+            .setContentText(title)
+            .setStyle(NotificationCompat.InboxStyle().setSummaryText(groupName))
+            .setGroup(groupKey)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setPriority(compatPriorityFor(alert.alertPriority))
+            .setAutoCancel(true)
+
+        if (redactLockScreen) {
+            val publicSummary = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Ting")
+                .setContentText("New alert received")
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .build()
+            summaryBuilder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicSummary)
+        } else {
+            summaryBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
 
         try {
-            NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
+            val compat = NotificationManagerCompat.from(context)
+            compat.notify(summaryIdFor(groupKey), summaryBuilder.build())
+            compat.notify(alert.id.toInt(), notification)
         } catch (_: SecurityException) {
             // Permission revoked concurrently; ignore gracefully.
         }
@@ -160,11 +229,44 @@ class AndroidNotificationPresenter(
     }
 
     override fun cancel(alertId: Long) {
-        NotificationManagerCompat.from(context).cancel(alertId.toInt())
+        val compat = NotificationManagerCompat.from(context)
+        val manager = notificationManager
+        val cancelledGroup = manager?.activeNotifications
+            ?.firstOrNull { it.id == alertId.toInt() }
+            ?.notification
+            ?.group
+        compat.cancel(alertId.toInt())
+        if (cancelledGroup != null) {
+            val hasRemainingChildren = manager.activeNotifications.any { sbn ->
+                sbn.id != alertId.toInt() &&
+                    sbn.notification.group == cancelledGroup &&
+                    (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+            }
+            if (!hasRemainingChildren) {
+                compat.cancel(summaryIdFor(cancelledGroup))
+            }
+        }
     }
 
     override fun cancelAll() {
         NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    private fun actionBroadcastPendingIntent(
+        alertId: Long,
+        action: String,
+        requestCodeOffset: Int
+    ): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(NotificationActionReceiver.EXTRA_ALERT_ID, alertId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCodeFor(alertId, requestCodeOffset),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     companion object {
@@ -172,6 +274,24 @@ class AndroidNotificationPresenter(
         const val CHANNEL_NORMAL = "ting_alerts_normal"
         const val CHANNEL_HIGH = "ting_alerts_high"
         const val TEST_NOTIFICATION_ID = -100L
+        const val DEFAULT_GROUP_NAME = "Alerts"
+        private const val GROUP_KEY_PREFIX = "ting_source_"
+        private const val SUMMARY_ID_BASE = -1_000_000
+        private const val REQUEST_OFFSET_MARK_READ = 1
+        private const val REQUEST_OFFSET_SNOOZE = 2
+        private const val REQUEST_OFFSET_OPEN_URL = 3
+
+        fun groupNameFor(source: String): String =
+            source.trim().ifBlank { DEFAULT_GROUP_NAME }
+
+        fun groupKeyFor(source: String): String =
+            "$GROUP_KEY_PREFIX${groupNameFor(source)}"
+
+        fun summaryIdFor(groupKey: String): Int =
+            SUMMARY_ID_BASE - (groupKey.hashCode() and 0x00FFFFFF)
+
+        private fun requestCodeFor(alertId: Long, offset: Int): Int =
+            (alertId.toInt() * 4) + offset
 
         fun channelIdFor(priority: AlertPriority): String = when (priority) {
             AlertPriority.LOW -> CHANNEL_LOW

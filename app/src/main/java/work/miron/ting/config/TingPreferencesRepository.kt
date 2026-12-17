@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class TingPreferences(
     val topicName: String = DEFAULT_TOPIC,
-    val redactLockScreen: Boolean = false
+    val redactLockScreen: Boolean = false,
+    val insistentHighPriority: Boolean = false
 ) {
     companion object {
         const val DEFAULT_TOPIC = "alerts"
@@ -20,6 +21,7 @@ interface TingPreferencesRepository {
     fun load(): TingPreferences
     fun setTopicName(topicName: String)
     fun setRedactLockScreen(redact: Boolean)
+    fun setInsistentHighPriority(enabled: Boolean)
 }
 
 private val FCM_TOPIC_REGEX = Regex("""^[a-zA-Z0-9\-_.~%]{1,900}$""")
@@ -57,6 +59,11 @@ class SharedPreferencesTingPreferencesRepository(
         _preferences.value = readFromPrefs()
     }
 
+    override fun setInsistentHighPriority(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INSISTENT_HIGH_PRIORITY, enabled).commit()
+        _preferences.value = readFromPrefs()
+    }
+
     private fun readFromPrefs(): TingPreferences {
         val storedTopic = prefs.getString(KEY_TOPIC_NAME, null)?.trim()
         val topic = if (storedTopic != null && isValidFcmTopic(storedTopic)) {
@@ -65,9 +72,11 @@ class SharedPreferencesTingPreferencesRepository(
             TingPreferences.DEFAULT_TOPIC
         }
         val redact = prefs.getBoolean(KEY_REDACT_LOCK_SCREEN, false)
+        val insistent = prefs.getBoolean(KEY_INSISTENT_HIGH_PRIORITY, false)
         return TingPreferences(
             topicName = topic,
-            redactLockScreen = redact
+            redactLockScreen = redact,
+            insistentHighPriority = insistent
         )
     }
 
@@ -75,6 +84,7 @@ class SharedPreferencesTingPreferencesRepository(
         private const val PREFS_NAME = "ting_preferences"
         private const val KEY_TOPIC_NAME = "topic_name"
         private const val KEY_REDACT_LOCK_SCREEN = "redact_lock_screen"
+        private const val KEY_INSISTENT_HIGH_PRIORITY = "insistent_high_priority"
     }
 }
 
@@ -96,5 +106,9 @@ class InMemoryTingPreferencesRepository(
 
     override fun setRedactLockScreen(redact: Boolean) {
         _preferences.value = _preferences.value.copy(redactLockScreen = redact)
+    }
+
+    override fun setInsistentHighPriority(enabled: Boolean) {
+        _preferences.value = _preferences.value.copy(insistentHighPriority = enabled)
     }
 }

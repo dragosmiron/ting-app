@@ -21,15 +21,18 @@ class TingPreferencesRepositoryTest {
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals("alerts", repo.load().topicName)
         assertFalse(repo.load().redactLockScreen)
-        assertEquals(TingPreferences("alerts", false), repo.preferences.value)
+        assertFalse(repo.load().insistentHighPriority)
+        assertEquals(TingPreferences("alerts", false, false), repo.preferences.value)
 
         repo.setTopicName("homelab-prod")
         repo.setRedactLockScreen(true)
+        repo.setInsistentHighPriority(true)
 
         val reloaded = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals("homelab-prod", reloaded.load().topicName)
         assertTrue(reloaded.load().redactLockScreen)
-        assertEquals(TingPreferences("homelab-prod", true), repo.preferences.value)
+        assertTrue(reloaded.load().insistentHighPriority)
+        assertEquals(TingPreferences("homelab-prod", true, true), repo.preferences.value)
     }
 
     @Test(expected = IllegalArgumentException::class)

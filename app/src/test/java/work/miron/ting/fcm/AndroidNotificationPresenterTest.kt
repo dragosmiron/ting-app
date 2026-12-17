@@ -4,8 +4,11 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -88,5 +91,188 @@ class AndroidNotificationPresenterTest {
         val posted = all.last()
         assertEquals(Notification.VISIBILITY_PRIVATE, posted.visibility)
         assertNotNull(posted.publicVersion)
+    }
+
+    @Test
+    fun `attaches Mark Read and Snooze actions and omits Open URL when url is blank`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.present(
+            AlertEntity(
+                id = 51L,
+                title = "Disk Full",
+                body = "/var/log at 98%",
+                priority = "normal",
+                source = "cron",
+                url = "",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+
+        val posted = shadowManager.getNotification(51)
+        assertNotNull(posted)
+        val actions = posted.actions ?: emptyArray()
+        assertEquals(listOf("Mark Read", "Snooze"), actions.map { it.title.toString() })
+
+        val markReadIntent = Shadows.shadowOf(actions[0].actionIntent).savedIntent
+        assertEquals(NotificationActionReceiver.ACTION_MARK_READ, markReadIntent.action)
+        assertEquals(51L, markReadIntent.getLongExtra(NotificationActionReceiver.EXTRA_ALERT_ID, -1L))
+
+        val snoozeIntent = Shadows.shadowOf(actions[1].actionIntent).savedIntent
+        assertEquals(NotificationActionReceiver.ACTION_SNOOZE, snoozeIntent.action)
+        assertEquals(51L, snoozeIntent.getLongExtra(NotificationActionReceiver.EXTRA_ALERT_ID, -1L))
+    }
+
+    @Test
+    fun `attaches Open URL action when url is present`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.present(
+            AlertEntity(
+                id = 52L,
+                title = "Build Failed",
+                body = "CI pipeline failed",
+                priority = "high",
+                source = "gatus",
+                url = "https://ci.homelab.local/job/42",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+
+        val posted = shadowManager.getNotification(52)
+        assertNotNull(posted)
+        val actions = posted.actions ?: emptyArray()
+        assertEquals(listOf("Mark Read", "Snooze", "Open URL"), actions.map { it.title.toString() })
+
+        val openUrlIntent = Shadows.shadowOf(actions[2].actionIntent).savedIntent
+        assertEquals(Intent.ACTION_VIEW, openUrlIntent.action)
+        assertEquals(Uri.parse("https://ci.homelab.local/job/42"), openUrlIntent.data)
+    }
+
+    @Test
+    fun `groups notifications by source with summary notification and defaults empty source to Alerts`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.present(
+            AlertEntity(
+                id = 60L,
+                title = "Service Down",
+                body = "caddy down",
+                priority = "high",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+        presenter.present(
+            AlertEntity(
+                id = 61L,
+                title = "Unscoped Alert",
+                body = "no source",
+                priority = "normal",
+                source = "",
+                url = "",
+                receivedAtEpochMs = 2_000L
+            )
+        )
+
+        val gatusChild = shadowManager.getNotification(60)
+        assertNotNull(gatusChild)
+        assertEquals(AndroidNotificationPresenter.groupKeyFor("gatus"), gatusChild.group)
+        assertEquals(0, gatusChild.flags and Notification.FLAG_GROUP_SUMMARY)
+
+        val gatusSummary = shadowManager.getNotification(
+            AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor("gatus"))
+        )
+        assertNotNull(gatusSummary)
+        assertEquals(AndroidNotificationPresenter.groupKeyFor("gatus"), gatusSummary.group)
+        assertTrue((gatusSummary.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+        assertEquals("gatus", gatusSummary.extras.getString(Notification.EXTRA_TITLE))
+
+        val alertsChild = shadowManager.getNotification(61)
+        assertNotNull(alertsChild)
+        assertEquals(AndroidNotificationPresenter.groupKeyFor(""), alertsChild.group)
+
+        val alertsSummary = shadowManager.getNotification(
+            AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor(""))
+        )
+        assertNotNull(alertsSummary)
+        assertEquals(AndroidNotificationPresenter.groupKeyFor(""), alertsSummary.group)
+        assertTrue((alertsSummary.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
+        assertEquals("Alerts", alertsSummary.extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    @Test
+    fun `applies FLAG_INSISTENT only to high priority notifications when enabled`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val enabledPresenter = AndroidNotificationPresenter(
+            app,
+            insistentHighPriorityProvider = { true }
+        )
+        enabledPresenter.present(
+            AlertEntity(
+                id = 70L,
+                title = "Critical",
+                body = "UPS on battery",
+                priority = "high",
+                source = "nut",
+                url = "",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+        enabledPresenter.present(
+            AlertEntity(
+                id = 71L,
+                title = "Normal",
+                body = "Routine check",
+                priority = "normal",
+                source = "nut",
+                url = "",
+                receivedAtEpochMs = 2_000L
+            )
+        )
+
+        val highPosted = shadowManager.getNotification(70)
+        assertNotNull(highPosted)
+        assertTrue((highPosted.flags and Notification.FLAG_INSISTENT) != 0)
+
+        val normalPosted = shadowManager.getNotification(71)
+        assertNotNull(normalPosted)
+        assertFalse((normalPosted.flags and Notification.FLAG_INSISTENT) != 0)
+
+        val disabledPresenter = AndroidNotificationPresenter(
+            app,
+            insistentHighPriorityProvider = { false }
+        )
+        disabledPresenter.present(
+            AlertEntity(
+                id = 72L,
+                title = "Critical Quiet",
+                body = "UPS on battery",
+                priority = "high",
+                source = "nut",
+                url = "",
+                receivedAtEpochMs = 3_000L
+            )
+        )
+        val highDisabledPosted = shadowManager.getNotification(72)
+        assertNotNull(highDisabledPosted)
+        assertFalse((highDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
     }
 }
