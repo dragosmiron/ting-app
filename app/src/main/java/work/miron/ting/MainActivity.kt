@@ -45,7 +45,8 @@ class MainActivity : ComponentActivity() {
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
                     hasNotificationPermission = hasNotificationPermission,
-                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() }
+                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
+                    retentionPreferencesRepository = app.retentionPreferencesRepository
                 )
             }
         }
