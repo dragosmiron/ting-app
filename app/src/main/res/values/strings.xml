@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ting</string>
+    <!-- Dummy placeholder to satisfy Firebase SDK checks before runtime BYOF init. -->
+    <string name="google_app_id" translatable="false">1:0000000000:android:00000000000000</string>
+</resources>

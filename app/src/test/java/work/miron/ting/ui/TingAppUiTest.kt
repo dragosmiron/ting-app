@@ -1,0 +1,136 @@
+package work.miron.ting.ui
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.FirebaseConfig
+import work.miron.ting.config.FirebaseConfigRepository
+import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.TingDatabase
+import work.miron.ting.ui.theme.TingTheme
+
+@RunWith(RobolectricTestRunner::class)
+class TingAppUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var db: TingDatabase
+    private lateinit var configRepo: InMemoryConfigRepo
+    private lateinit var initializer: FakeFirebaseInitializer
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, TingDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        configRepo = InMemoryConfigRepo(
+            FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1")
+        )
+        initializer = FakeFirebaseInitializer()
+
+        runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Gatus Down",
+                    body = "Service unreachable",
+                    priority = "high",
+                    source = "gatus",
+                    url = "https://gatus.miron.work",
+                    receivedAtEpochMs = 2_000L
+                )
+            )
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Cron Complete",
+                    body = "Nightly sync ok",
+                    priority = "low",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = 1_000L
+                )
+            )
+        }
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun `filters by source opens detail and clears all alerts`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
+
+        // Filter to gatus
+        composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.onNodeWithText("Gatus Down").assertIsDisplayed()
+        composeRule.onNodeWithText("Cron Complete").assertDoesNotExist()
+
+        // Reset filter to All
+        composeRule.onNodeWithTag("source_chip_all").performClick()
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
+
+        // Open detail for Gatus Down
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.onNodeWithTag("detail_body").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_open_url_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+
+        // Open Settings and verify project ID and topic
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.onNodeWithTag("settings_project_id").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+
+        // Clear all with confirmation
+        composeRule.onNodeWithTag("clear_all_button").performClick()
+        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
+        assertEquals(0, initializer.reinitCalls)
+    }
+
+    private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
+        override fun load(): FirebaseConfig? = config
+        override fun save(config: FirebaseConfig) {
+            this.config = config
+        }
+        override fun clear() {
+            config = null
+        }
+    }
+
+    private class FakeFirebaseInitializer : FirebaseInitializer {
+        var reinitCalls = 0
+        override fun initialize(config: FirebaseConfig) {}
+        override fun reinitialize(config: FirebaseConfig) {
+            reinitCalls++
+        }
+    }
+}

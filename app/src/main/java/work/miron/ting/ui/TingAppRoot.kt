@@ -1,0 +1,133 @@
+package work.miron.ting.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
+import work.miron.ting.config.FirebaseConfig
+import work.miron.ting.config.FirebaseConfigRepository
+import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.data.AlertDao
+import work.miron.ting.data.AlertEntity
+
+@Composable
+fun TingAppRoot(
+    alertDao: AlertDao,
+    configRepository: FirebaseConfigRepository,
+    firebaseInitializer: FirebaseInitializer,
+    deepLinkAlertId: Long? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+    var currentConfig by remember { mutableStateOf(configRepository.load()) }
+    var selectedSource by remember { mutableStateOf<String?>(null) }
+
+    val alertsFlow = remember(selectedSource) {
+        val source = selectedSource
+        if (source == null) {
+            alertDao.observeAllNewestFirst()
+        } else {
+            alertDao.observeBySourceNewestFirst(source)
+        }
+    }
+    val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
+
+    LaunchedEffect(deepLinkAlertId, currentConfig) {
+        if (deepLinkAlertId != null && currentConfig != null) {
+            navController.navigate("detail/$deepLinkAlertId") {
+                launchSingleTop = true
+            }
+            onDeepLinkConsumed()
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = startDestination
+    ) {
+        composable(ROUTE_ONBOARDING) {
+            OnboardingScreen(
+                onConfigSaved = { config ->
+                    configRepository.save(config)
+                    firebaseInitializer.reinitialize(config)
+                    currentConfig = config
+                    navController.navigate(ROUTE_INBOX) {
+                        popUpTo(ROUTE_ONBOARDING) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(ROUTE_INBOX) {
+            InboxScreen(
+                alerts = alerts,
+                sources = sources,
+                selectedSource = selectedSource,
+                onSelectSource = { selectedSource = it },
+                onOpenAlert = { id -> navController.navigate("detail/$id") },
+                onDeleteAlert = { id ->
+                    scope.launch { alertDao.deleteById(id) }
+                },
+                onClearAll = {
+                    scope.launch {
+                        alertDao.deleteAll()
+                        selectedSource = null
+                    }
+                },
+                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+            )
+        }
+
+        composable(
+            route = ROUTE_DETAIL,
+            arguments = listOf(navArgument("alertId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val alertId = backStackEntry.arguments?.getLong("alertId") ?: -1L
+            var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
+            LaunchedEffect(alertId) {
+                alert = alertDao.getById(alertId)
+            }
+            DetailScreen(
+                alert = alert,
+                onBack = { navController.popBackStack() },
+                onDelete = { id ->
+                    scope.launch {
+                        alertDao.deleteById(id)
+                        navController.popBackStack()
+                    }
+                }
+            )
+        }
+
+        composable(ROUTE_SETTINGS) {
+            SettingsScreen(
+                currentConfig = currentConfig,
+                onSwapConfig = { newConfig: FirebaseConfig ->
+                    configRepository.save(newConfig)
+                    firebaseInitializer.reinitialize(newConfig)
+                    currentConfig = newConfig
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+    }
+}
+
+private const val ROUTE_ONBOARDING = "onboarding"
+private const val ROUTE_INBOX = "inbox"
+private const val ROUTE_DETAIL = "detail/{alertId}"
+private const val ROUTE_SETTINGS = "settings"

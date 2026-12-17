@@ -1,0 +1,118 @@
+package work.miron.ting.fcm
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import work.miron.ting.MainActivity
+import work.miron.ting.R
+import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertPriority
+
+interface NotificationPresenter {
+    fun ensureChannels()
+    fun present(alert: AlertEntity)
+}
+
+class AndroidNotificationPresenter(
+    private val context: Context
+) : NotificationPresenter {
+
+    private val notificationManager: NotificationManager
+        get() = context.getSystemService(NotificationManager::class.java)
+
+    override fun ensureChannels() {
+        val manager = notificationManager ?: return
+        val channels = listOf(
+            NotificationChannel(
+                CHANNEL_LOW,
+                "Low Priority Alerts",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Quiet homelab alerts"
+            },
+            NotificationChannel(
+                CHANNEL_NORMAL,
+                "Normal Priority Alerts",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Standard homelab alerts"
+            },
+            NotificationChannel(
+                CHANNEL_HIGH,
+                "High Priority Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Urgent homelab alerts"
+            }
+        )
+        manager.createNotificationChannels(channels)
+    }
+
+    override fun present(alert: AlertEntity) {
+        ensureChannels()
+        if (!hasPostNotificationPermission()) {
+            return
+        }
+
+        val channelId = channelIdFor(alert.alertPriority)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_ALERT_ID, alert.id)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            alert.id.toInt(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(alert.title.ifBlank { "Ting Alert" })
+            .setContentText(alert.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.body))
+            .setPriority(compatPriorityFor(alert.alertPriority))
+            .setSubText(alert.source.takeIf { it.isNotBlank() })
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
+    }
+
+    private fun hasPostNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return true
+        }
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    companion object {
+        const val CHANNEL_LOW = "ting_alerts_low"
+        const val CHANNEL_NORMAL = "ting_alerts_normal"
+        const val CHANNEL_HIGH = "ting_alerts_high"
+
+        fun channelIdFor(priority: AlertPriority): String = when (priority) {
+            AlertPriority.LOW -> CHANNEL_LOW
+            AlertPriority.NORMAL -> CHANNEL_NORMAL
+            AlertPriority.HIGH -> CHANNEL_HIGH
+        }
+
+        private fun compatPriorityFor(priority: AlertPriority): Int = when (priority) {
+            AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
+            AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
+            AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
+        }
+    }
+}

@@ -1,0 +1,30 @@
+package work.miron.ting.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AlertDao {
+    @Insert
+    suspend fun insert(alert: AlertEntity): Long
+
+    @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
+    fun observeAllNewestFirst(): Flow<List<AlertEntity>>
+
+    @Query("SELECT * FROM alerts WHERE source = :source ORDER BY receivedAtEpochMs DESC, id DESC")
+    fun observeBySourceNewestFirst(source: String): Flow<List<AlertEntity>>
+
+    @Query("SELECT DISTINCT source FROM alerts WHERE source != '' ORDER BY source ASC")
+    fun observeDistinctSources(): Flow<List<String>>
+
+    @Query("SELECT * FROM alerts WHERE id = :id")
+    suspend fun getById(id: Long): AlertEntity?
+
+    @Query("DELETE FROM alerts WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM alerts")
+    suspend fun deleteAll()
+}
