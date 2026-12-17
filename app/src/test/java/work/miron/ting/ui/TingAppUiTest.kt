@@ -19,14 +19,18 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -57,6 +61,7 @@ import java.io.File
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
@@ -1040,6 +1045,165 @@ class TingAppUiTest {
         assertEquals(1, initializer.retryCalls)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `clicking embedded url in alert body opens browser from detail screen`() {
+        val body = "Inspect logs at https://nas.miron.work/logs/42."
+        runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Backup Failed",
+                    body = body,
+                    priority = "high",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = 3_000L
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Backup Failed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Backup Failed").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+
+        composeRule.onNode(
+            hasParent(hasTestTag("detail_body")) and hasClickAction(),
+            useUnmergedTree = true
+        ).performSemanticsAction(SemanticsActions.OnClick)
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val started = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals(Uri.parse("https://nas.miron.work/logs/42"), started.data)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings custom topic validates input persists and resubscribes`() {
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = prefsRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic: alerts").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("bad topic")
+        composeRule.onNodeWithTag("settings_save_topic_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_topic_error").assertIsDisplayed()
+        assertTrue(initializer.updatedTopics.isEmpty())
+        assertEquals("alerts", prefsRepo.load().topicName)
+
+        composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("homelab-prod")
+        composeRule.onNodeWithTag("settings_save_topic_button").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasText("Topic: homelab-prod"), timeoutMillis = 5_000)
+        assertEquals("homelab-prod", prefsRepo.load().topicName)
+        assertEquals(listOf("homelab-prod"), initializer.updatedTopics)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings lock screen redaction toggle persists and send test notification triggers presenter`() {
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    preferencesRepository = prefsRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag("settings_redact_lock_screen_switch"),
+            timeoutMillis = 5_000
+        )
+
+        composeRule.onNodeWithTag("settings_redact_lock_screen_switch").performScrollTo().performClick()
+        assertTrue(prefsRepo.load().redactLockScreen)
+
+        composeRule.onNodeWithTag("settings_send_test_notification_button").performScrollTo().performClick()
+        assertEquals(1, presenter.testNotificationCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `empty inbox state shows compact setup and health checklist`() {
+        runBlocking { db.alertDao().deleteAll() }
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    hasNotificationPermission = true,
+                    hasExactAlarmPermission = false
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("setup_health_checklist").assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_firebase_config").assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_post_notifications").assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_topic_subscription").assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_exact_alarm").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings shows compact setup and health checklist reflecting permission and subscription state`() {
+        initializer.state.value = TopicSubscriptionState.FAILED
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    hasNotificationPermission = false,
+                    hasExactAlarmPermission = false
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("setup_health_checklist"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("setup_health_checklist").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_firebase_config").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_post_notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_topic_subscription").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("health_item_exact_alarm").performScrollTo().assertIsDisplayed()
+    }
+
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
         override fun load(): FirebaseConfig? = config
         override fun save(config: FirebaseConfig) {
@@ -1055,6 +1219,7 @@ class TingAppUiTest {
         override val subscriptionState: StateFlow<TopicSubscriptionState> = state
         var reinitCalls = 0
         var retryCalls = 0
+        val updatedTopics = mutableListOf<String>()
         override fun initialize(config: FirebaseConfig) {}
         override fun reinitialize(config: FirebaseConfig) {
             reinitCalls++
@@ -1062,13 +1227,20 @@ class TingAppUiTest {
         override fun retryTopicSubscription() {
             retryCalls++
         }
+        override fun updateTopic(newTopic: String) {
+            updatedTopics.add(newTopic)
+        }
     }
 
     private class FakeNotificationPresenter : NotificationPresenter {
         val cancelledIds = mutableListOf<Long>()
         var cancelAllCalls = 0
+        var testNotificationCalls = 0
         override fun ensureChannels() {}
         override fun present(alert: AlertEntity) {}
+        override fun presentTestNotification() {
+            testNotificationCalls++
+        }
         override fun cancel(alertId: Long) {
             cancelledIds.add(alertId)
         }

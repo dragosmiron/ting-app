@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.InMemoryTingPreferencesRepository
+import work.miron.ting.config.TingPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
@@ -31,15 +33,19 @@ fun TingAppRoot(
     configRepository: FirebaseConfigRepository,
     firebaseInitializer: FirebaseInitializer,
     notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
+    preferencesRepository: TingPreferencesRepository = remember { InMemoryTingPreferencesRepository() },
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
-    onRequestNotificationPermission: () -> Unit = {}
+    onRequestNotificationPermission: () -> Unit = {},
+    hasExactAlarmPermission: Boolean = true,
+    onRequestExactAlarmPermission: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     var currentConfig by remember { mutableStateOf(configRepository.load()) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
+    val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
 
     val alertsFlow = remember(selectedSource) {
         val source = selectedSource
@@ -128,6 +134,10 @@ fun TingAppRoot(
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 hasNotificationPermission = hasNotificationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
+                hasExactAlarmPermission = hasExactAlarmPermission,
+                onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                hasFirebaseConfig = currentConfig != null,
+                topicName = preferences.topicName,
                 subscriptionState = subscriptionState,
                 onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() }
             )
@@ -179,6 +189,22 @@ fun TingAppRoot(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
+                topicName = preferences.topicName,
+                onUpdateTopic = { newTopic ->
+                    preferencesRepository.setTopicName(newTopic)
+                    firebaseInitializer.updateTopic(newTopic)
+                },
+                redactLockScreen = preferences.redactLockScreen,
+                onToggleRedactLockScreen = { redact ->
+                    preferencesRepository.setRedactLockScreen(redact)
+                },
+                onSendTestNotification = {
+                    notificationPresenter.presentTestNotification()
+                },
+                hasNotificationPermission = hasNotificationPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                hasExactAlarmPermission = hasExactAlarmPermission,
+                onRequestExactAlarmPermission = onRequestExactAlarmPermission,
                 subscriptionState = subscriptionState,
                 onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 onSwapConfig = { newConfig: FirebaseConfig ->
