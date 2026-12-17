@@ -300,6 +300,38 @@ fun DetailScreen(
 
             HorizontalDivider()
 
+            if (alert.isResolved || alert.updateCount > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (alert.isResolved) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("detail_resolved_badge")
+                        ) {
+                            Text(
+                                text = "Resolved",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (alert.updateCount > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.testTag("detail_updated_badge")
+                        ) {
+                            Text(
+                                text = "Updated ${alert.updateCount}x",
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (alert.snoozedUntilEpochMs != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

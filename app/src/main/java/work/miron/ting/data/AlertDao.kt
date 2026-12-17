@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -13,6 +14,9 @@ interface AlertDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(alerts: List<AlertEntity>)
+
+    @Update
+    suspend fun update(alert: AlertEntity)
 
     @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
     fun observeAllNewestFirst(): Flow<List<AlertEntity>>
@@ -47,6 +51,9 @@ interface AlertDao {
 
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
+
+    @Query("SELECT * FROM alerts WHERE dedupeKey = :dedupeKey ORDER BY id DESC LIMIT 1")
+    suspend fun getLatestByDedupeKey(dedupeKey: String): AlertEntity?
 
     @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id = :id")
     suspend fun markRead(id: Long)

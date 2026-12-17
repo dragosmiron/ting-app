@@ -1754,6 +1754,73 @@ class TingAppUiTest {
         assertTrue(scheduler.cancelled.contains(1L))
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `shows Updated Nx and Resolved indicators in inbox and detail screen`() {
+        val now = System.currentTimeMillis() + 60_000L
+        runBlocking {
+            db.alertDao().insertAll(
+                listOf(
+                    AlertEntity(
+                        id = 10L,
+                        title = "CPU High",
+                        body = "Load 9.5",
+                        priority = "high",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now + 1_000L,
+                        isRead = false,
+                        dedupeKey = "cpu-neo2",
+                        updateCount = 3,
+                        updatedAtEpochMs = now + 1_000L
+                    ),
+                    AlertEntity(
+                        id = 11L,
+                        title = "Disk OK",
+                        body = "Back to normal",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now + 2_000L,
+                        isRead = true,
+                        dedupeKey = "disk-neo2",
+                        updateCount = 1,
+                        updatedAtEpochMs = now + 2_000L
+                    )
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("alert_updated_badge_10", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("alert_updated_badge_10", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Updated 3x", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("alert_resolved_badge_10", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.onNodeWithTag("alert_resolved_badge_11", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("alert_updated_badge_11", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Resolved", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Updated 1x", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("alert_item_11").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_resolved_badge"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_resolved_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_updated_badge", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     private class FakeSnoozeScheduler : SnoozeScheduler {
         val scheduled = mutableListOf<Pair<Long, Long>>()
         val cancelled = mutableListOf<Long>()
