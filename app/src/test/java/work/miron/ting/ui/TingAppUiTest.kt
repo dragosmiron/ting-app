@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -1349,6 +1351,44 @@ class TingAppUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun `detail screen displays inline image preview when imageUrl loads`() {
+        val insertedId = runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Front Door Motion",
+                    body = "Person detected",
+                    priority = "normal",
+                    source = "frigate",
+                    url = "",
+                    receivedAtEpochMs = 5_000L,
+                    imageUrl = "https://cam.example.com/snap.jpg"
+                )
+            )
+        }
+        val sampleBitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap()
+
+        composeRule.setContent {
+            TingTheme {
+                CompositionLocalProvider(LocalAlertImageLoader provides { sampleBitmap }) {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alert_item_$insertedId"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_$insertedId").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_image_preview"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_image_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_image_error").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun `clicking embedded url in alert body opens browser from detail screen`() {
         val body = "Inspect logs at https://nas.miron.work/logs/42."
         runBlocking {
@@ -1599,6 +1639,43 @@ class TingAppUiTest {
         override fun save(config: QuietHoursConfig) {
             state.value = config
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail screen shows graceful error fallback when imageUrl fails to load`() {
+        val insertedId = runBlocking {
+            db.alertDao().insert(
+                AlertEntity(
+                    title = "Garage Motion",
+                    body = "Snapshot unreachable",
+                    priority = "low",
+                    source = "frigate",
+                    url = "",
+                    receivedAtEpochMs = 5_000L,
+                    imageUrl = "https://cam.example.com/broken.jpg"
+                )
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                CompositionLocalProvider(LocalAlertImageLoader provides { error("network failure") }) {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alert_item_$insertedId"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_$insertedId").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_image_error"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Image preview unavailable").assertIsDisplayed()
+        composeRule.onNodeWithTag("detail_image_preview").assertDoesNotExist()
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -34,7 +35,8 @@ object NoOpNotificationPresenter : NotificationPresenter {
 
 class AndroidNotificationPresenter(
     private val context: Context,
-    private val redactLockScreenProvider: () -> Boolean = { false }
+    private val redactLockScreenProvider: () -> Boolean = { false },
+    private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap
 ) : NotificationPresenter {
 
     private val notificationManager: NotificationManager
@@ -91,11 +93,30 @@ class AndroidNotificationPresenter(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val title = alert.title.ifBlank { "Ting Alert" }
+        val picture = alert.imageUrl
+            .takeIf { it.isNotBlank() }
+            ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
+        val style: NotificationCompat.Style = if (picture != null) {
+            NotificationCompat.BigPictureStyle()
+                .bigPicture(picture)
+                .setBigContentTitle(title)
+                .let { bigPicture ->
+                    if (alert.body.isNotBlank()) {
+                        bigPicture.setSummaryText(alert.body)
+                    } else {
+                        bigPicture
+                    }
+                }
+        } else {
+            NotificationCompat.BigTextStyle().bigText(alert.body)
+        }
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(alert.title.ifBlank { "Ting Alert" })
+            .setContentTitle(title)
             .setContentText(alert.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.body))
+            .setStyle(style)
             .setPriority(compatPriorityFor(alert.alertPriority))
             .setSubText(alert.source.takeIf { it.isNotBlank() })
             .setContentIntent(pendingIntent)

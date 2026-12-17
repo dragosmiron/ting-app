@@ -34,6 +34,7 @@ abstract class TingDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+                db.execSQL("ALTER TABLE alerts ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
             }
         }
 

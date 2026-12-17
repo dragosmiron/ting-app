@@ -32,7 +32,8 @@ class AlertIngestionCoordinator(
             priority = priority.wireValue,
             source = data["source"]?.trim().orEmpty(),
             url = data["url"]?.trim().orEmpty(),
-            receivedAtEpochMs = receivedAt
+            receivedAtEpochMs = receivedAt,
+            imageUrl = data["image"]?.trim().orEmpty()
         )
         val insertedId = alertDao.insert(draft)
         val persisted = draft.copy(id = insertedId)
