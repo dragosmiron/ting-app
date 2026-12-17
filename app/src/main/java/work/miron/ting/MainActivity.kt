@@ -45,7 +45,9 @@ class MainActivity : ComponentActivity() {
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
                     hasNotificationPermission = hasNotificationPermission,
-                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() }
+                    onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
+                    mutedSourceDao = app.database.mutedSourceDao(),
+                    quietHoursRepository = app.quietHoursRepository
                 )
             }
         }
