@@ -19,9 +19,13 @@ import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.RetentionPreferences
+import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertPriority
+import work.miron.ting.data.AutoPruner
 import work.miron.ting.fcm.NoOpNotificationPresenter
 import work.miron.ting.fcm.NotificationPresenter
 
@@ -34,20 +38,35 @@ fun TingAppRoot(
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
-    onRequestNotificationPermission: () -> Unit = {}
+    onRequestNotificationPermission: () -> Unit = {},
+    retentionPreferencesRepository: RetentionPreferencesRepository? = null
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     var currentConfig by remember { mutableStateOf(configRepository.load()) }
+    var retentionPrefs by remember(retentionPreferencesRepository) {
+        mutableStateOf(retentionPreferencesRepository?.load() ?: RetentionPreferences())
+    }
+    var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
+    val autoPruner = remember(alertDao, retentionPreferencesRepository) {
+        retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
+    }
+
+    LaunchedEffect(autoPruner) {
+        autoPruner?.pruneIfEnabled()
+    }
+    var searchQuery by remember { mutableStateOf("") }
+    var unreadOnly by remember { mutableStateOf(false) }
+    var selectedPriority by remember { mutableStateOf<AlertPriority?>(null) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
 
-    val alertsFlow = remember(selectedSource) {
-        val source = selectedSource
-        if (source == null) {
-            alertDao.observeAllNewestFirst()
-        } else {
-            alertDao.observeBySourceNewestFirst(source)
-        }
+    val alertsFlow = remember(searchQuery, unreadOnly, selectedPriority, selectedSource) {
+        alertDao.observeFilteredNewestFirst(
+            query = searchQuery.trim(),
+            unreadOnly = unreadOnly,
+            priority = selectedPriority?.wireValue,
+            source = selectedSource
+        )
     }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -59,6 +78,9 @@ fun TingAppRoot(
         scope.launch {
             alertDao.deleteAll()
             notificationPresenter.cancelAll()
+            searchQuery = ""
+            unreadOnly = false
+            selectedPriority = null
             selectedSource = null
         }
     }
@@ -104,9 +126,21 @@ fun TingAppRoot(
                 alerts = alerts,
                 sources = sources,
                 selectedSource = selectedSource,
-                unreadCount = unreadCount,
                 onSelectSource = { selectedSource = it },
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                unreadOnly = unreadOnly,
+                onToggleUnreadOnly = { unreadOnly = !unreadOnly },
+                selectedPriority = selectedPriority,
+                onSelectPriority = { selectedPriority = it },
+                onClearFilters = {
+                    searchQuery = ""
+                    unreadOnly = false
+                    selectedPriority = null
+                    selectedSource = null
+                },
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
+                unreadCount = unreadCount,
                 onMarkAllRead = {
                     scope.launch {
                         alertDao.markAllRead()
@@ -187,6 +221,20 @@ fun TingAppRoot(
                     currentConfig = newConfig
                 },
                 onClearInbox = clearInbox,
+                retentionPreferences = retentionPrefs,
+                onSaveRetentionPreferences = { updated ->
+                    retentionPreferencesRepository?.save(updated)
+                    retentionPrefs = updated
+                    scope.launch {
+                        val pruned = autoPruner?.pruneIfEnabled() ?: 0
+                        retentionStatusMessage = if (updated.enabled) {
+                            "Auto-prune saved. Pruned $pruned read alert(s)."
+                        } else {
+                            "Auto-prune disabled."
+                        }
+                    }
+                },
+                retentionStatusMessage = retentionStatusMessage,
                 onBack = { navController.popBackStack() }
             )
         }
