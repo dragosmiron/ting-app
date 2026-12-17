@@ -22,7 +22,14 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Run unit and Compose UI tests
-        run: gradle testDebugUnitTest --no-daemon
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
 
       - name: Run Android Lint
         run: gradle lintDebug --no-daemon

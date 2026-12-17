@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -435,8 +436,8 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
 
-        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-2")
-        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextReplacement("proj-2")
+        composeRule.onNodeWithTag("settings_save_manual_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("swap_clear_alerts_button").assertIsDisplayed()
@@ -473,8 +474,8 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
 
-        composeRule.onNodeWithText("Project ID").performTextReplacement("proj-3")
-        composeRule.onNodeWithTag("settings_save_manual_button").performClick()
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextReplacement("proj-3")
+        composeRule.onNodeWithTag("settings_save_manual_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("swap_clear_alerts_button").performClick()
@@ -509,7 +510,7 @@ class TingAppUiTest {
             hasTestTag("settings_notification_channels_button"),
             timeoutMillis = 5_000
         )
-        composeRule.onNodeWithTag("settings_notification_channels_button").performClick()
+        composeRule.onNodeWithTag("settings_notification_channels_button").performScrollTo().performClick()
 
         val startedIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull(startedIntent)
@@ -539,7 +540,7 @@ class TingAppUiTest {
         )
 
         // Cancel leaves alerts and tray intact
-        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_cancel_clear_inbox_button"),
             timeoutMillis = 5_000
@@ -552,7 +553,7 @@ class TingAppUiTest {
         assertEquals(0, presenter.cancelAllCalls)
 
         // Confirm clears stored alerts and OS tray notifications
-        composeRule.onNodeWithTag("settings_clear_inbox_button").performClick()
+        composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_confirm_clear_inbox_button"),
             timeoutMillis = 5_000
