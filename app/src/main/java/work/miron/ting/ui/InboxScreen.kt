@@ -868,6 +868,30 @@ private fun AlertRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (alert.isResolved) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("alert_resolved_badge_${alert.id}")
+                            ) {
+                                Text(
+                                    text = "Resolved",
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
+                        if (alert.updateCount > 0) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.testTag("alert_updated_badge_${alert.id}")
+                            ) {
+                                Text(
+                                    text = "Updated ${alert.updateCount}x",
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
                         if (alert.snoozedUntilEpochMs != null) {
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,

@@ -77,7 +77,8 @@ class TingDatabaseMigrationTest {
             .addMigrations(
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
-                TingDatabase.MIGRATION_3_4
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -146,7 +147,8 @@ class TingDatabaseMigrationTest {
             .addMigrations(
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
-                TingDatabase.MIGRATION_3_4
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -219,7 +221,8 @@ class TingDatabaseMigrationTest {
             .addMigrations(
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
-                TingDatabase.MIGRATION_3_4
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -309,7 +312,8 @@ class TingDatabaseMigrationTest {
             .addMigrations(
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
-                TingDatabase.MIGRATION_3_4
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -328,6 +332,103 @@ class TingDatabaseMigrationTest {
             val afterRead = migratedDb.alertDao().getById(1L)
             assertTrue(afterRead!!.isRead)
             assertNull(afterRead.snoozedUntilEpochMs)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrates v4 alerts to v5 preserving existing rows and adding dedupe columns`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `alerts` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `body` TEXT NOT NULL,
+                                `priority` TEXT NOT NULL,
+                                `source` TEXT NOT NULL,
+                                `url` TEXT NOT NULL,
+                                `receivedAtEpochMs` INTEGER NOT NULL,
+                                `isRead` INTEGER NOT NULL DEFAULT 0,
+                                `imageUrl` TEXT NOT NULL DEFAULT '',
+                                `snoozedUntilEpochMs` INTEGER
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `muted_sources` (
+                                `source` TEXT NOT NULL,
+                                `mutedUntilEpochMs` INTEGER,
+                                PRIMARY KEY(`source`)
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(
+                        db: SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { v4Db ->
+            v4Db.execSQL(
+                """
+                INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`)
+                VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', NULL)
+                """.trimIndent()
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
+            .addMigrations(
+                TingDatabase.MIGRATION_1_2,
+                TingDatabase.MIGRATION_2_3,
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val alert = migratedDb.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertNull(alert.dedupeKey)
+            assertEquals(0, alert.updateCount)
+            assertNull(alert.updatedAtEpochMs)
+
+            val insertedId = migratedDb.alertDao().insert(
+                AlertEntity(
+                    title = "CPU High",
+                    body = "Load 9.5",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 1700000005000L,
+                    dedupeKey = "cpu-neo2",
+                    updateCount = 2,
+                    updatedAtEpochMs = 1700000010000L
+                )
+            )
+            val lookedUp = migratedDb.alertDao().getLatestByDedupeKey("cpu-neo2")
+            assertNotNull(lookedUp)
+            assertEquals(insertedId, lookedUp!!.id)
+            assertEquals(2, lookedUp.updateCount)
+            assertEquals(1700000010000L, lookedUp.updatedAtEpochMs)
         } finally {
             migratedDb.close()
         }
