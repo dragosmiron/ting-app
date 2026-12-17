@@ -107,10 +107,35 @@ fun TingAppRoot(
                 unreadCount = unreadCount,
                 onSelectSource = { selectedSource = it },
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
+                onToggleRead = { alert ->
+                    scope.launch {
+                        if (alert.isRead) {
+                            alertDao.markUnread(alert.id)
+                        } else {
+                            alertDao.markRead(alert.id)
+                            notificationPresenter.cancel(alert.id)
+                        }
+                    }
+                },
                 onMarkAllRead = {
                     scope.launch {
                         alertDao.markAllRead()
                         notificationPresenter.cancelAll()
+                    }
+                },
+                onMarkAlertsRead = { ids ->
+                    scope.launch {
+                        if (ids.isNotEmpty()) {
+                            alertDao.markReadByIds(ids)
+                            ids.forEach { notificationPresenter.cancel(it) }
+                        }
+                    }
+                },
+                onMarkAlertsUnread = { ids ->
+                    scope.launch {
+                        if (ids.isNotEmpty()) {
+                            alertDao.markUnreadByIds(ids)
+                        }
                     }
                 },
                 onDeleteAlert = { id ->
@@ -119,9 +144,24 @@ fun TingAppRoot(
                         notificationPresenter.cancel(id)
                     }
                 },
+                onDeleteAlerts = { ids ->
+                    scope.launch {
+                        if (ids.isNotEmpty()) {
+                            alertDao.deleteByIds(ids)
+                            ids.forEach { notificationPresenter.cancel(it) }
+                        }
+                    }
+                },
                 onRestoreAlert = { alert ->
                     scope.launch {
                         alertDao.insert(alert)
+                    }
+                },
+                onRestoreAlerts = { restored ->
+                    scope.launch {
+                        if (restored.isNotEmpty()) {
+                            alertDao.insertAll(restored)
+                        }
                     }
                 },
                 onClearAll = clearInbox,
@@ -142,13 +182,16 @@ fun TingAppRoot(
             var isDeleting by remember(alertId) { mutableStateOf(false) }
             LaunchedEffect(alertId) {
                 val loaded = alertDao.getById(alertId)
-                alert = loaded
                 if (loaded != null) {
                     if (!loaded.isRead) {
                         alertDao.markRead(alertId)
+                        alert = loaded.copy(isRead = true)
+                    } else {
+                        alert = loaded
                     }
                     notificationPresenter.cancel(alertId)
                 } else if (!isDeleting) {
+                    alert = null
                     withContext(Dispatchers.Main) {
                         if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                             navController.popBackStack(ROUTE_INBOX, inclusive = false)
@@ -159,6 +202,12 @@ fun TingAppRoot(
             DetailScreen(
                 alert = alert,
                 onBack = { navController.popBackStack() },
+                onMarkUnread = { id ->
+                    scope.launch {
+                        alertDao.markUnread(id)
+                        alert = alert?.copy(isRead = false)
+                    }
+                },
                 onDelete = { id ->
                     if (!isDeleting) {
                         isDeleting = true

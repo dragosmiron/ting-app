@@ -1,7 +1,9 @@
 package work.miron.ting.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +21,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -53,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,8 +87,13 @@ fun InboxScreen(
     selectedSource: String?,
     onSelectSource: (String?) -> Unit,
     onOpenAlert: (Long) -> Unit,
+    onToggleRead: (AlertEntity) -> Unit = {},
+    onMarkAlertsRead: (List<Long>) -> Unit = {},
+    onMarkAlertsUnread: (List<Long>) -> Unit = {},
     onDeleteAlert: (Long) -> Unit,
+    onDeleteAlerts: (List<Long>) -> Unit = {},
     onRestoreAlert: (AlertEntity) -> Unit = {},
+    onRestoreAlerts: (List<AlertEntity>) -> Unit = {},
     onClearAll: () -> Unit,
     onOpenSettings: () -> Unit,
     unreadCount: Int = 0,
@@ -91,11 +105,17 @@ fun InboxScreen(
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val isMultiSelect = selectedIds.isNotEmpty()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var knownAlertIds by remember(selectedSource) { mutableStateOf(alerts.map { it.id }.toSet()) }
     var showJumpToNewest by remember(selectedSource) { mutableStateOf(false) }
+
+    BackHandler(enabled = isMultiSelect) {
+        selectedIds = emptySet()
+    }
 
     LaunchedEffect(alerts) {
         val currentIds = alerts.map { it.id }.toSet()
@@ -141,7 +161,47 @@ fun InboxScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            TopAppBar(
+            if (isMultiSelect) {
+                MultiSelectTopAppBar(
+                    selectedCount = selectedIds.size,
+                    onClose = { selectedIds = emptySet() },
+                    onSelectAll = { selectedIds = alerts.map { it.id }.toSet() },
+                    onMarkRead = {
+                        val ids = selectedIds.toList()
+                        selectedIds = emptySet()
+                        onMarkAlertsRead(ids)
+                    },
+                    onMarkUnread = {
+                        val ids = selectedIds.toList()
+                        selectedIds = emptySet()
+                        onMarkAlertsUnread(ids)
+                    },
+                    onDelete = {
+                        val deletedAlerts = alerts.filter { it.id in selectedIds }
+                        selectedIds = emptySet()
+                        if (deletedAlerts.isNotEmpty()) {
+                            onDeleteAlerts(deletedAlerts.map { it.id })
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val message = if (deletedAlerts.size == 1) {
+                                    "Alert deleted"
+                                } else {
+                                    "${deletedAlerts.size} alerts deleted"
+                                }
+                                val result = snackbarHostState.showSnackbar(
+                                    message = message,
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onRestoreAlerts(deletedAlerts)
+                                }
+                            }
+                        }
+                    }
+                )
+            } else {
+                TopAppBar(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -209,6 +269,7 @@ fun InboxScreen(
                     }
                 }
             )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -313,9 +374,26 @@ fun InboxScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(alerts, key = { it.id }) { alert ->
+                            val isSelected = alert.id in selectedIds
                             AlertRow(
                                 alert = alert,
-                                onClick = { onOpenAlert(alert.id) },
+                                isMultiSelect = isMultiSelect,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isMultiSelect) {
+                                        selectedIds = if (isSelected) {
+                                            selectedIds - alert.id
+                                        } else {
+                                            selectedIds + alert.id
+                                        }
+                                    } else {
+                                        onOpenAlert(alert.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectedIds = selectedIds + alert.id
+                                },
+                                onToggleRead = { onToggleRead(alert) },
                                 onDismiss = {
                                     onDeleteAlert(alert.id)
                                     scope.launch {
@@ -366,41 +444,140 @@ fun InboxScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun MultiSelectTopAppBar(
+    selectedCount: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
+    onDelete: () -> Unit
+) {
+    TopAppBar(
+        modifier = Modifier.testTag("multi_select_top_bar"),
+        navigationIcon = {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("multi_select_close_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Exit selection"
+                )
+            }
+        },
+        title = {
+            Text(
+                text = "$selectedCount selected",
+                modifier = Modifier.testTag("multi_select_count")
+            )
+        },
+        actions = {
+            IconButton(
+                onClick = onSelectAll,
+                modifier = Modifier.testTag("multi_select_select_all_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SelectAll,
+                    contentDescription = "Select all"
+                )
+            }
+            IconButton(
+                onClick = onMarkRead,
+                modifier = Modifier.testTag("multi_select_mark_read_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MarkEmailRead,
+                    contentDescription = "Mark read"
+                )
+            }
+            IconButton(
+                onClick = onMarkUnread,
+                modifier = Modifier.testTag("multi_select_mark_unread_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MarkEmailUnread,
+                    contentDescription = "Mark unread"
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.testTag("multi_select_delete_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete selected"
+                )
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
 private fun AlertRow(
     alert: AlertEntity,
+    isMultiSelect: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleRead: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val currentOnToggleRead by rememberUpdatedState(onToggleRead)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onDismiss()
-                true
-            } else {
-                false
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    currentOnDismiss()
+                    true
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    currentOnToggleRead()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
             }
         }
     )
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = !isMultiSelect,
+        enableDismissFromEndToStart = !isMultiSelect,
         backgroundContent = {
+            val isStartToEnd = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = if (isStartToEnd) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
                         shape = MaterialTheme.shapes.medium
                     )
                     .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
+                contentAlignment = if (isStartToEnd) Alignment.CenterStart else Alignment.CenterEnd
             ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete alert",
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+                if (isStartToEnd) {
+                    Icon(
+                        imageVector = if (alert.isRead) {
+                            Icons.Default.MarkEmailUnread
+                        } else {
+                            Icons.Default.MarkEmailRead
+                        },
+                        contentDescription = if (alert.isRead) "Mark unread" else "Mark read",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete alert",
+                        tint = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         },
         modifier = Modifier.testTag("alert_item_${alert.id}")
@@ -408,17 +585,22 @@ private fun AlertRow(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick),
-            colors = if (alert.isRead) {
-                CardDefaults.cardColors(
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                ),
+            colors = when {
+                isSelected -> CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+                alert.isRead -> CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                         .copy(alpha = 0.35f)
                         .compositeOver(MaterialTheme.colorScheme.surface)
                 )
-            } else {
-                CardDefaults.cardColors()
+                else -> CardDefaults.cardColors()
             },
-            elevation = if (alert.isRead) {
+            elevation = if (alert.isRead && !isSelected) {
                 CardDefaults.cardElevation(defaultElevation = 0.dp)
             } else {
                 CardDefaults.cardElevation()
@@ -427,7 +609,7 @@ private fun AlertRow(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (alert.isRead) 0.6f else 1f)
+                    .alpha(if (alert.isRead && !isSelected) 0.6f else 1f)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -436,7 +618,24 @@ private fun AlertRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!alert.isRead) {
+                    if (isMultiSelect) {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.RadioButtonUnchecked
+                            },
+                            contentDescription = if (isSelected) "Selected" else "Not selected",
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(18.dp)
+                        )
+                    } else if (!alert.isRead) {
                         Box(
                             modifier = Modifier
                                 .padding(end = 8.dp)

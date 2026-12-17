@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +49,8 @@ import work.miron.ting.data.AlertEntity
 fun DetailScreen(
     alert: AlertEntity?,
     onBack: () -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    onMarkUnread: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -73,6 +75,17 @@ fun DetailScreen(
                 },
                 actions = {
                     if (alert != null) {
+                        if (alert.isRead) {
+                            IconButton(
+                                onClick = { onMarkUnread(alert.id) },
+                                modifier = Modifier.testTag("detail_mark_unread_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MarkEmailUnread,
+                                    contentDescription = "Mark unread"
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(formatAlertShareText(alert)))
