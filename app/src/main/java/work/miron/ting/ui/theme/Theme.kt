@@ -101,7 +101,7 @@ fun priorityColors(priority: AlertPriority): PriorityColors {
         )
         AlertPriority.LOW -> PriorityColors(
             accent = scheme.outline,
-            container = scheme.surfaceVariant,
+            container = scheme.onSurface.copy(alpha = 0.14f),
             onContainer = scheme.onSurfaceVariant
         )
     }
