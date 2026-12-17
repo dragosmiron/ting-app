@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -81,6 +82,7 @@ import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
+import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.ui.theme.priorityColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,7 +121,8 @@ fun InboxScreen(
     onClearFilters: () -> Unit = { onSelectSource(null) },
     mutedSources: Set<String> = emptySet(),
     onMuteSource: (source: String, durationMs: Long?) -> Unit = { _, _ -> },
-    onUnmuteSource: (String) -> Unit = {}
+    onUnmuteSource: (String) -> Unit = {},
+    onSnoozeAlert: (AlertEntity, SnoozePreset) -> Unit = { _, _ -> }
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -127,6 +130,7 @@ fun InboxScreen(
     val isMultiSelect = selectedIds.isNotEmpty()
     var searchExpanded by remember { mutableStateOf(false) }
     var muteDialogSource by remember { mutableStateOf<String?>(null) }
+    var snoozeDialogAlert by remember { mutableStateOf<AlertEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -165,6 +169,16 @@ fun InboxScreen(
             onSelectDuration = { durationMs ->
                 onMuteSource(sourceToMute, durationMs)
                 muteDialogSource = null
+            }
+        )
+    }
+
+    snoozeDialogAlert?.let { alertToSnooze ->
+        SnoozeDurationDialog(
+            onDismiss = { snoozeDialogAlert = null },
+            onSelectPreset = { preset ->
+                onSnoozeAlert(alertToSnooze, preset)
+                snoozeDialogAlert = null
             }
         )
     }
@@ -561,6 +575,7 @@ fun InboxScreen(
                                     selectedIds = selectedIds + alert.id
                                 },
                                 onToggleRead = { onToggleRead(alert) },
+                                onSnoozeClick = { snoozeDialogAlert = alert },
                                 onDismiss = {
                                     onDeleteAlert(alert.id)
                                     scope.launch {
@@ -688,6 +703,7 @@ private fun AlertRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleRead: () -> Unit,
+    onSnoozeClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val currentOnToggleRead by rememberUpdatedState(onToggleRead)
@@ -852,6 +868,18 @@ private fun AlertRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (alert.snoozedUntilEpochMs != null) {
+                            Badge(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.testTag("alert_snoozed_badge_${alert.id}")
+                            ) {
+                                Text(
+                                    text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        }
                         if (alert.url.isNotBlank()) {
                             Icon(
                                 imageVector = Icons.Default.Link,
@@ -870,6 +898,21 @@ private fun AlertRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("alert_timestamp_${alert.id}")
                         )
+                        if (!isMultiSelect) {
+                            IconButton(
+                                onClick = onSnoozeClick,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .testTag("snooze_alert_button_${alert.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Snooze,
+                                    contentDescription = "Snooze alert",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

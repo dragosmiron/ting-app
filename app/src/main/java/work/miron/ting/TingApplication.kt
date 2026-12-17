@@ -13,9 +13,12 @@ import work.miron.ting.config.SharedPreferencesTingPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.TingDatabase
+import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
 import work.miron.ting.fcm.AlertIngestionCoordinator
 import work.miron.ting.fcm.AndroidNotificationPresenter
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.SnoozeCoordinator
+import work.miron.ting.fcm.SnoozeScheduler
 
 class TingApplication : Application() {
 
@@ -64,6 +67,18 @@ class TingApplication : Application() {
             autoPruner = autoPruner,
             mutedSourceDao = database.mutedSourceDao(),
             quietHoursRepository = quietHoursRepository
+        )
+    }
+
+    val snoozeScheduler: SnoozeScheduler by lazy {
+        AlarmManagerSnoozeScheduler(this)
+    }
+
+    val snoozeCoordinator: SnoozeCoordinator by lazy {
+        SnoozeCoordinator(
+            alertDao = database.alertDao(),
+            notificationPresenter = notificationPresenter,
+            snoozeScheduler = snoozeScheduler
         )
     }
 
