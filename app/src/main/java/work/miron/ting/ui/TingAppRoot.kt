@@ -20,12 +20,15 @@ import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.NoOpNotificationPresenter
+import work.miron.ting.fcm.NotificationPresenter
 
 @Composable
 fun TingAppRoot(
     alertDao: AlertDao,
     configRepository: FirebaseConfigRepository,
     firebaseInitializer: FirebaseInitializer,
+    notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
@@ -46,6 +49,7 @@ fun TingAppRoot(
     }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
+    val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
     val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
 
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
@@ -82,14 +86,25 @@ fun TingAppRoot(
                 alerts = alerts,
                 sources = sources,
                 selectedSource = selectedSource,
+                unreadCount = unreadCount,
                 onSelectSource = { selectedSource = it },
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
+                onMarkAllRead = {
+                    scope.launch {
+                        alertDao.markAllRead()
+                        notificationPresenter.cancelAll()
+                    }
+                },
                 onDeleteAlert = { id ->
-                    scope.launch { alertDao.deleteById(id) }
+                    scope.launch {
+                        alertDao.deleteById(id)
+                        notificationPresenter.cancel(id)
+                    }
                 },
                 onClearAll = {
                     scope.launch {
                         alertDao.deleteAll()
+                        notificationPresenter.cancelAll()
                         selectedSource = null
                     }
                 },
@@ -109,7 +124,14 @@ fun TingAppRoot(
             var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
             var isDeleting by remember(alertId) { mutableStateOf(false) }
             LaunchedEffect(alertId) {
-                alert = alertDao.getById(alertId)
+                val loaded = alertDao.getById(alertId)
+                alert = loaded
+                if (loaded != null) {
+                    if (!loaded.isRead) {
+                        alertDao.markRead(alertId)
+                    }
+                    notificationPresenter.cancel(alertId)
+                }
             }
             DetailScreen(
                 alert = alert,
@@ -119,6 +141,7 @@ fun TingAppRoot(
                         isDeleting = true
                         scope.launch {
                             alertDao.deleteById(id)
+                            notificationPresenter.cancel(id)
                             if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                                 navController.popBackStack()
                             }

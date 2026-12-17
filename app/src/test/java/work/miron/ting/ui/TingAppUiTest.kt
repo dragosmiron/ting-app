@@ -31,6 +31,7 @@ import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
+import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,6 +43,7 @@ class TingAppUiTest {
     private lateinit var db: TingDatabase
     private lateinit var configRepo: InMemoryConfigRepo
     private lateinit var initializer: FakeFirebaseInitializer
+    private lateinit var presenter: FakeNotificationPresenter
 
     @Before
     fun setUp() {
@@ -53,6 +55,7 @@ class TingAppUiTest {
             FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1")
         )
         initializer = FakeFirebaseInitializer()
+        presenter = FakeNotificationPresenter()
 
         runBlocking {
             db.alertDao().insert(
@@ -195,6 +198,72 @@ class TingAppUiTest {
         assertEquals(FontFamily.Monospace, results.first().layoutInput.style.fontFamily)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `tracks unread count marks read on detail open and supports mark all read with tray sync`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        // Both seeded alerts start unread
+        composeRule.waitUntilExactlyOneExists(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("unread_count_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        composeRule.onNodeWithTag("unread_dot_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("unread_dot_2").assertIsDisplayed()
+
+        // Opening Alert 1 marks it read and cancels its OS tray notification
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.contains(1L) }
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("unread_dot_2").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+
+        // Mark all read clears remaining unread state and cancels all OS tray notifications
+        composeRule.onNodeWithTag("mark_all_read_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_2"), timeoutMillis = 5_000)
+        assertEquals(1, presenter.cancelAllCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `cancels tray notification on detail delete and cancels all on clear all`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_delete_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_delete_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        assertEquals(true, presenter.cancelledIds.contains(1L))
+
+        composeRule.onNodeWithTag("clear_all_button").performClick()
+        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        assertEquals(1, presenter.cancelAllCalls)
+    }
+
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
         override fun load(): FirebaseConfig? = config
         override fun save(config: FirebaseConfig) {
@@ -216,6 +285,19 @@ class TingAppUiTest {
         }
         override fun retryTopicSubscription() {
             retryCalls++
+        }
+    }
+
+    private class FakeNotificationPresenter : NotificationPresenter {
+        val cancelledIds = mutableListOf<Long>()
+        var cancelAllCalls = 0
+        override fun ensureChannels() {}
+        override fun present(alert: AlertEntity) {}
+        override fun cancel(alertId: Long) {
+            cancelledIds.add(alertId)
+        }
+        override fun cancelAll() {
+            cancelAllCalls++
         }
     }
 }
