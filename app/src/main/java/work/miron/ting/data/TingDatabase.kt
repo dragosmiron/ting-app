@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [AlertEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class TingDatabase : RoomDatabase() {
@@ -19,6 +19,12 @@ abstract class TingDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE alerts ADD COLUMN isRead INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alerts ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
             }
         }
 
@@ -32,7 +38,7 @@ abstract class TingDatabase : RoomDatabase() {
                     TingDatabase::class.java,
                     "ting_alerts.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

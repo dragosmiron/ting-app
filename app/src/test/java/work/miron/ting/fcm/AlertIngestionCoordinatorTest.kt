@@ -86,6 +86,39 @@ class AlertIngestionCoordinatorTest {
         assertEquals(1_767_225_600_000L, saved.receivedAtEpochMs)
     }
 
+    @Test
+    fun `persists imageUrl immediately regardless of presenter outcome`() = runTest {
+        val dbSnapshotBeforePresent = mutableListOf<AlertEntity>()
+        val recordingPresenter = object : NotificationPresenter {
+            override fun ensureChannels() {}
+            override fun present(alert: AlertEntity) {
+                dbSnapshotBeforePresent.addAll(
+                    kotlinx.coroutines.runBlocking { db.alertDao().observeAllNewestFirst().first() }
+                )
+            }
+            override fun cancel(alertId: Long) {}
+            override fun cancelAll() {}
+        }
+
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = recordingPresenter,
+            clockEpochMs = { 1_700_000_000_000L }
+        )
+
+        val saved = coordinator.ingest(
+            mapOf(
+                "title" to "Front Door",
+                "body" to "Motion detected",
+                "image" to "  https://cam.example.com/snap.jpg  "
+            )
+        )
+
+        assertEquals("https://cam.example.com/snap.jpg", saved.imageUrl)
+        assertEquals(1, dbSnapshotBeforePresent.size)
+        assertEquals("https://cam.example.com/snap.jpg", dbSnapshotBeforePresent[0].imageUrl)
+    }
+
     private class FakeNotificationPresenter : NotificationPresenter {
         val presented = mutableListOf<AlertEntity>()
         override fun ensureChannels() {}
