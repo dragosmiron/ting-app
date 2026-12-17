@@ -446,7 +446,7 @@ class TingAppUiTest {
 
         composeRule.onNodeWithTag("swap_keep_alerts_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("swap_keep_alerts_button"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Project ID: proj-2").assertIsDisplayed()
+        composeRule.onNodeWithText("Project ID: proj-2").performScrollTo().assertIsDisplayed()
         assertEquals(0, presenter.cancelAllCalls)
 
         composeRule.onNodeWithTag("settings_back_button").performClick()

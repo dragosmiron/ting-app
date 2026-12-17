@@ -13,7 +13,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
@@ -65,13 +67,15 @@ fun TingAppRoot(
         val targetId = deepLinkAlertId
         if (targetId != null && currentConfig != null) {
             val existing = alertDao.getById(targetId)
-            if (existing != null) {
-                navController.navigate("detail/$targetId") {
-                    popUpTo(ROUTE_INBOX) { inclusive = false }
-                    launchSingleTop = true
+            withContext(Dispatchers.Main) {
+                if (existing != null) {
+                    navController.navigate("detail/$targetId") {
+                        popUpTo(ROUTE_INBOX) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                } else {
+                    navController.popBackStack(ROUTE_INBOX, inclusive = false)
                 }
-            } else {
-                navController.popBackStack(ROUTE_INBOX, inclusive = false)
             }
             onDeepLinkConsumed()
         }
@@ -144,8 +148,12 @@ fun TingAppRoot(
                         alertDao.markRead(alertId)
                     }
                     notificationPresenter.cancel(alertId)
-                } else if (!isDeleting && navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
-                    navController.popBackStack(ROUTE_INBOX, inclusive = false)
+                } else if (!isDeleting) {
+                    withContext(Dispatchers.Main) {
+                        if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                            navController.popBackStack(ROUTE_INBOX, inclusive = false)
+                        }
+                    }
                 }
             }
             DetailScreen(
@@ -157,8 +165,10 @@ fun TingAppRoot(
                         scope.launch {
                             alertDao.deleteById(id)
                             notificationPresenter.cancel(id)
-                            if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
-                                navController.popBackStack()
+                            withContext(Dispatchers.Main) {
+                                if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
+                                    navController.popBackStack()
+                                }
                             }
                         }
                     }
