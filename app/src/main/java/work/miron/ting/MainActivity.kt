@@ -54,7 +54,9 @@ class MainActivity : ComponentActivity() {
                     onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
                     retentionPreferencesRepository = app.retentionPreferencesRepository,
                     hasExactAlarmPermission = hasExactAlarmPermission,
-                    onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() }
+                    onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() },
+                    mutedSourceDao = app.database.mutedSourceDao(),
+                    quietHoursRepository = app.quietHoursRepository
                 )
             }
         }

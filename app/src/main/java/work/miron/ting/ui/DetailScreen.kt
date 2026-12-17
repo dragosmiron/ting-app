@@ -29,10 +29,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,12 +60,27 @@ fun DetailScreen(
     alert: AlertEntity?,
     onBack: () -> Unit,
     onDelete: (Long) -> Unit,
-    onMarkUnread: (Long) -> Unit = {}
+    onMarkUnread: (Long) -> Unit = {},
+    isSourceMuted: Boolean = false,
+    onMuteSource: (durationMs: Long?) -> Unit = {},
+    onUnmuteSource: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showMuteDialog by remember { mutableStateOf(false) }
+
+    if (showMuteDialog && alert != null && alert.source.isNotBlank()) {
+        MuteDurationDialog(
+            source = alert.source,
+            onDismiss = { showMuteDialog = false },
+            onSelectDuration = { durationMs ->
+                onMuteSource(durationMs)
+                showMuteDialog = false
+            }
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -180,14 +199,33 @@ fun DetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = "Source: ${alert.source.ifBlank { "unknown" }}",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = FontFamily.Monospace
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("detail_source")
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Source: ${alert.source.ifBlank { "unknown" }}",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("detail_source")
+                    )
+                    if (alert.source.isNotBlank()) {
+                        if (isSourceMuted) {
+                            TextButton(
+                                onClick = onUnmuteSource,
+                                modifier = Modifier.testTag("detail_unmute_source_button")
+                            ) {
+                                Text("Unmute source")
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { showMuteDialog = true },
+                                modifier = Modifier.testTag("detail_mute_source_button")
+                            ) {
+                                Text("Mute source")
+                            }
+                        }
+                    }
+                }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = formatTimestamp(alert.receivedAtEpochMs),
