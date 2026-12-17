@@ -236,16 +236,3 @@ fun formatAlertShareText(alert: AlertEntity): String = buildString {
         append("\n\n").append(alert.url)
     }
 }
-
-fun formatRelativeTimestamp(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
-    val diffMs = (nowMs - epochMs).coerceAtLeast(0L)
-    val minutes = diffMs / 60_000L
-    val hours = diffMs / 3_600_000L
-    val days = diffMs / 86_400_000L
-    return when {
-        minutes < 1L -> "just now"
-        hours < 1L -> "${minutes}m ago"
-        days < 1L -> "${hours}h ago"
-        else -> "${days}d ago"
-    }
-}
