@@ -1,10 +1,13 @@
 package work.miron.ting
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,6 +24,7 @@ class MainActivity : ComponentActivity() {
 
     private var deepLinkAlertId by mutableStateOf<Long?>(null)
     private var hasNotificationPermission by mutableStateOf(true)
+    private var hasExactAlarmPermission by mutableStateOf(true)
 
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -33,6 +37,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         deepLinkAlertId = extractAlertId(intent)
         hasNotificationPermission = checkNotificationPermission()
+        hasExactAlarmPermission = checkExactAlarmPermission()
 
         val app = application as TingApplication
         setContent {
@@ -42,11 +47,14 @@ class MainActivity : ComponentActivity() {
                     configRepository = app.configRepository,
                     firebaseInitializer = app.firebaseInitializer,
                     notificationPresenter = app.notificationPresenter,
+                    preferencesRepository = app.preferencesRepository,
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
                     hasNotificationPermission = hasNotificationPermission,
                     onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
-                    retentionPreferencesRepository = app.retentionPreferencesRepository
+                    retentionPreferencesRepository = app.retentionPreferencesRepository,
+                    hasExactAlarmPermission = hasExactAlarmPermission,
+                    onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() }
                 )
             }
         }
@@ -55,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasNotificationPermission = checkNotificationPermission()
+        hasExactAlarmPermission = checkExactAlarmPermission()
         val app = application as TingApplication
         if (app.configRepository.load() != null &&
             app.firebaseInitializer.subscriptionState.value == TopicSubscriptionState.FAILED
@@ -86,6 +95,23 @@ class MainActivity : ComponentActivity() {
     private fun requestNotificationPermissionIfNeeded() {
         if (!checkNotificationPermission()) {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun checkExactAlarmPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    }
+
+    private fun requestExactAlarmPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !checkExactAlarmPermission()) {
+            runCatching {
+                val intent = Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            }
         }
     }
 

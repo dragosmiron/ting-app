@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
@@ -102,6 +103,10 @@ fun InboxScreen(
     onMarkAllRead: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
+    hasExactAlarmPermission: Boolean = true,
+    onRequestExactAlarmPermission: () -> Unit = {},
+    hasFirebaseConfig: Boolean = true,
+    topicName: String = TingPreferences.DEFAULT_TOPIC,
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     onRetryTopicSubscription: () -> Unit = {},
     searchQuery: String = "",
@@ -317,7 +322,7 @@ fun InboxScreen(
             }
             if (subscriptionState == TopicSubscriptionState.FAILED) {
                 InboxWarningBanner(
-                    message = "Failed to subscribe to 'alerts' topic. Check network and retry.",
+                    message = "Failed to subscribe to '$topicName' topic. Check network and retry.",
                     actionLabel = "Retry subscribe",
                     onAction = onRetryTopicSubscription,
                     testTag = "subscription_warning_banner"
@@ -456,6 +461,17 @@ fun InboxScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
+                            )
+                            SetupHealthChecklist(
+                                hasFirebaseConfig = hasFirebaseConfig,
+                                hasNotificationPermission = hasNotificationPermission,
+                                subscriptionState = subscriptionState,
+                                topicName = topicName,
+                                hasExactAlarmPermission = hasExactAlarmPermission,
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onRetryTopicSubscription = onRetryTopicSubscription,
+                                onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                                modifier = Modifier.padding(top = 12.dp)
                             )
                         }
                     }

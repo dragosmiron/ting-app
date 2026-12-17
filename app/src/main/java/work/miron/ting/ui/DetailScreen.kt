@@ -35,11 +35,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import work.miron.ting.data.AlertEntity
@@ -204,12 +210,35 @@ fun DetailScreen(
 
             HorizontalDivider()
 
-            SelectionContainer {
+            val bodyText = alert.body.ifBlank { "(No body)" }
+            val linkColor = MaterialTheme.colorScheme.primary
+            val urlRanges = remember(bodyText) { extractUrlRanges(bodyText) }
+            val bodyContent: @Composable () -> Unit = {
+                val annotatedBody = remember(bodyText, linkColor, urlRanges) {
+                    buildLinkifiedBody(
+                        text = bodyText,
+                        linkColor = linkColor,
+                        urlRanges = urlRanges,
+                        onOpenUrl = { url ->
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                context.startActivity(intent)
+                            }
+                        }
+                    )
+                }
                 Text(
-                    text = alert.body.ifBlank { "(No body)" },
+                    text = annotatedBody,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.testTag("detail_body")
                 )
+            }
+            if (urlRanges.isEmpty()) {
+                SelectionContainer {
+                    bodyContent()
+                }
+            } else {
+                bodyContent()
             }
 
             if (alert.url.isNotBlank()) {
@@ -247,5 +276,66 @@ fun formatAlertShareText(alert: AlertEntity): String = buildString {
     }
     if (alert.url.isNotBlank()) {
         append("\n\n").append(alert.url)
+    }
+}
+
+data class UrlRange(
+    val url: String,
+    val start: Int,
+    val endExclusive: Int
+)
+
+private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
+private val TRAILING_PUNCTUATION = setOf('.', ',', ';', ':', '!', '?', ']', '}')
+
+fun extractUrlRanges(text: String): List<UrlRange> {
+    if (text.isEmpty()) return emptyList()
+    return URL_REGEX.findAll(text).mapNotNull { match ->
+        var end = match.range.last + 1
+        while (end > match.range.first) {
+            val lastChar = text[end - 1]
+            if (lastChar in TRAILING_PUNCTUATION) {
+                end--
+            } else if (lastChar == ')') {
+                val candidate = text.substring(match.range.first, end)
+                val openParens = candidate.count { it == '(' }
+                val closeParens = candidate.count { it == ')' }
+                if (closeParens > openParens) {
+                    end--
+                } else {
+                    break
+                }
+            } else {
+                break
+            }
+        }
+        val url = text.substring(match.range.first, end)
+        if (url == "http://" || url == "https://") null else UrlRange(url, match.range.first, end)
+    }.toList()
+}
+
+fun buildLinkifiedBody(
+    text: String,
+    linkColor: Color,
+    urlRanges: List<UrlRange> = extractUrlRanges(text),
+    onOpenUrl: (String) -> Unit
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            textDecoration = TextDecoration.Underline
+        )
+    )
+    urlRanges.forEach { range ->
+        addLink(
+            url = LinkAnnotation.Url(
+                url = range.url,
+                styles = linkStyles,
+                linkInteractionListener = { onOpenUrl(range.url) }
+            ),
+            start = range.start,
+            end = range.endExclusive
+        )
     }
 }
