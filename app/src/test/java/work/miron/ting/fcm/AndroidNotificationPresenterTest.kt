@@ -25,7 +25,7 @@ class AndroidNotificationPresenterTest {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val presenter = AndroidNotificationPresenter(app) { false }
+        val presenter = AndroidNotificationPresenter(app, redactLockScreenProvider = { false })
         presenter.present(
             AlertEntity(
                 id = 42L,
@@ -51,7 +51,7 @@ class AndroidNotificationPresenterTest {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val presenter = AndroidNotificationPresenter(app) { true }
+        val presenter = AndroidNotificationPresenter(app, redactLockScreenProvider = { true })
         presenter.present(
             AlertEntity(
                 id = 43L,
@@ -80,7 +80,7 @@ class AndroidNotificationPresenterTest {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val presenter = AndroidNotificationPresenter(app) { true }
+        val presenter = AndroidNotificationPresenter(app, redactLockScreenProvider = { true })
         presenter.presentTestNotification()
 
         val all = shadowManager.allNotifications
