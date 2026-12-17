@@ -139,8 +139,8 @@ class TingAppUiTest {
         }
 
         composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("alert_source_1").assertMonospaceFont()
-        composeRule.onNodeWithTag("alert_timestamp_1").assertMonospaceFont()
+        composeRule.onNodeWithTag("alert_source_1", useUnmergedTree = true).assertMonospaceFont()
+        composeRule.onNodeWithTag("alert_timestamp_1", useUnmergedTree = true).assertMonospaceFont()
 
         composeRule.onNodeWithText("Gatus Down").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
@@ -584,9 +584,9 @@ class TingAppUiTest {
         }
 
         composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("alert_link_icon_1").assertIsDisplayed()
-        composeRule.onAllNodesWithTag("alert_link_icon_2").assertCountEquals(0)
-        composeRule.onNodeWithTag("alert_timestamp_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("alert_link_icon_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("alert_link_icon_2", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNodeWithTag("alert_timestamp_1", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -808,8 +808,8 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("unread_count_pill").assertIsDisplayed()
         composeRule.onNodeWithText("2").assertIsDisplayed()
-        composeRule.onNodeWithTag("unread_dot_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("unread_dot_2").assertIsDisplayed()
+        composeRule.onNodeWithTag("unread_dot_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("unread_dot_2", useUnmergedTree = true).assertIsDisplayed()
 
         // Opening Alert 1 marks it read and cancels its OS tray notification
         composeRule.onNodeWithText("Gatus Down").performClick()
@@ -818,7 +818,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("detail_back_button").performClick()
 
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_1"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("unread_dot_2").assertIsDisplayed()
+        composeRule.onNodeWithTag("unread_dot_2", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("1").assertIsDisplayed()
 
         // Mark all read clears remaining unread state and cancels all OS tray notifications
@@ -895,16 +895,16 @@ class TingAppUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("toggle_manual_entry_button").performClick()
-        composeRule.onNodeWithTag("save_manual_config_button").performClick()
-        composeRule.onNodeWithTag("onboarding_error").assertIsDisplayed()
-        composeRule.onNodeWithText("All Firebase fields are required.").assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_manual_entry_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("onboarding_error").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("All Firebase fields are required.").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("Project ID").performTextInput("homelab-proj")
-        composeRule.onNodeWithText("Application ID (mobilesdk_app_id)").performTextInput("1:999:android:abc")
-        composeRule.onNodeWithText("API Key (current_key)").performTextInput("AIzaSyValidKey")
-        composeRule.onNodeWithText("GCM Sender ID (project_number)").performTextInput("999")
-        composeRule.onNodeWithTag("save_manual_config_button").performClick()
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextInput("homelab-proj")
+        composeRule.onNodeWithText("Application ID (mobilesdk_app_id)").performScrollTo().performTextInput("1:999:android:abc")
+        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
+        composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("999")
+        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
         assertTrue(permissionRequested)
@@ -1007,12 +1007,12 @@ class TingAppUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("toggle_manual_entry_button").performClick()
-        composeRule.onNodeWithText("Project ID").performTextInput("homelab-proj")
-        composeRule.onNodeWithText("Application ID (mobilesdk_app_id)").performTextInput("1:999:android:abc")
-        composeRule.onNodeWithText("API Key (current_key)").performTextInput("AIzaSyValidKey")
-        composeRule.onNodeWithText("GCM Sender ID (project_number)").performTextInput("999")
-        composeRule.onNodeWithTag("save_manual_config_button").performClick()
+        composeRule.onNodeWithTag("toggle_manual_entry_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextInput("homelab-proj")
+        composeRule.onNodeWithText("Application ID (mobilesdk_app_id)").performScrollTo().performTextInput("1:999:android:abc")
+        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
+        composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("999")
+        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("permission_warning_banner"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("subscription_warning_banner").assertIsDisplayed()
