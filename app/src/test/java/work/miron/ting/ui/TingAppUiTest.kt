@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1038,6 +1040,150 @@ class TingAppUiTest {
 
         composeRule.onNodeWithText("Retry subscribe").performClick()
         assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail screen exposes mark unread for read alert and updates inbox badge`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_mark_unread_button"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("detail_mark_unread_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("detail_mark_unread_button"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("unread_dot_1", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        assertEquals(false, runBlocking { db.alertDao().getById(1L)?.isRead })
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `swipe right toggles alert read and unread state and updates unread badge`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { swipeRight() }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("unread_dot_1", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        assertTrue(presenter.cancelledIds.contains(1L))
+        assertEquals(true, runBlocking { db.alertDao().getById(1L)?.isRead })
+
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { swipeRight() }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("unread_dot_1", useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        assertEquals(false, runBlocking { db.alertDao().getById(1L)?.isRead })
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `long press enters multi select mode for select all mark read mark unread and close`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+
+        // Long-press enters multi-select mode
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { longClick() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+
+        // Tap second item to select it
+        composeRule.onNodeWithTag("alert_item_2").performClick()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+
+        // Bulk Mark Read exits multi-select and marks both read
+        composeRule.onNodeWithTag("multi_select_mark_read_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        assertTrue(presenter.cancelledIds.containsAll(listOf(1L, 2L)))
+
+        // Long-press again, Select All, and Bulk Mark Unread
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { longClick() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("multi_select_select_all_button").performClick()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("multi_select_mark_unread_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+
+        // Close button exits multi-select and restores normal tap-to-open-detail
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { longClick() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("multi_select_close_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `multi select bulk delete removes selected alerts and undo restores them`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { longClick() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("multi_select_select_all_button").performClick()
+        composeRule.onNodeWithTag("multi_select_delete_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        assertTrue(presenter.cancelledIds.containsAll(listOf(1L, 2L)))
+
+        composeRule.waitUntilExactlyOneExists(hasText("Undo"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Undo").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Cron Complete").assertIsDisplayed()
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
