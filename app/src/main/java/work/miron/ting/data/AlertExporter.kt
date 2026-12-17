@@ -1,0 +1,69 @@
+package work.miron.ting.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Formats Alert history for portable JSON and RFC 4180 CSV export.
+ */
+object AlertExporter {
+
+    private const val EXPORT_VERSION = 1
+    private const val CSV_HEADER =
+        "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read"
+
+    fun toJson(alerts: List<AlertEntity>): String {
+        val alertArray = JSONArray()
+        alerts.forEach { alert ->
+            alertArray.put(
+                JSONObject().apply {
+                    put("id", alert.id)
+                    put("title", alert.title)
+                    put("body", alert.body)
+                    put("priority", alert.priority)
+                    put("source", alert.source)
+                    put("url", alert.url)
+                    put("imageUrl", alert.imageUrl)
+                    put("receivedAtEpochMs", alert.receivedAtEpochMs)
+                    put("isRead", alert.isRead)
+                }
+            )
+        }
+        return JSONObject()
+            .put("version", EXPORT_VERSION)
+            .put("alerts", alertArray)
+            .toString(2)
+    }
+
+    fun toCsv(alerts: List<AlertEntity>): String = buildString {
+        append(CSV_HEADER)
+        append('\n')
+        alerts.forEach { alert ->
+            val fields = listOf(
+                alert.id.toString(),
+                alert.title,
+                alert.body,
+                alert.priority,
+                alert.source,
+                alert.url,
+                alert.imageUrl,
+                alert.receivedAtEpochMs.toString(),
+                alert.isRead.toString()
+            )
+            append(fields.joinToString(",") { escapeCsvField(it) })
+            append('\n')
+        }
+    }
+
+    private fun escapeCsvField(value: String): String {
+        val needsQuoting = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        if (!needsQuoting) return value
+        return buildString(value.length + 4) {
+            append('"')
+            value.forEach { ch ->
+                if (ch == '"') append("\"\"") else append(ch)
+            }
+            append('"')
+        }
+    }
+}
