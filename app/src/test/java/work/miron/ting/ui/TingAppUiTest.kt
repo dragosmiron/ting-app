@@ -72,6 +72,7 @@ import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.SnoozeScheduler
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -1676,6 +1677,89 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_image_error"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Image preview unavailable").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_image_preview").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `snoozes alert from inbox showing presets dismissing notification and rendering snoozed badge`() {
+        val scheduler = FakeSnoozeScheduler()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler
+                )
+            }
+        }
+
+        val alerts = runBlocking { db.alertDao().getSnoozedAlertIds() }
+        assertTrue(alerts.isEmpty())
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("snooze_alert_button_1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("snooze_alert_button_1").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("snooze_duration_15m"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("snooze_duration_1h").assertIsDisplayed()
+        composeRule.onNodeWithTag("snooze_duration_3h").assertIsDisplayed()
+        composeRule.onNodeWithTag("snooze_duration_tomorrow").assertIsDisplayed()
+        composeRule.onNodeWithTag("snooze_duration_15m").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("alert_snoozed_badge_1", useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithTag("alert_snoozed_badge_1", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(presenter.cancelledIds.contains(1L))
+        assertEquals(1, scheduler.scheduled.size)
+        assertEquals(1L, scheduler.scheduled[0].first)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `snoozes alert from detail screen and cancels snooze`() {
+        val scheduler = FakeSnoozeScheduler()
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alert_item_1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alert_item_1").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_snooze_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_snooze_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("snooze_duration_1h"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("snooze_duration_1h").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_snoozed_badge"), timeoutMillis = 5_000)
+        assertTrue(presenter.cancelledIds.contains(1L))
+        assertEquals(1, scheduler.scheduled.size)
+
+        composeRule.onNodeWithTag("detail_cancel_snooze_button").performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag("detail_snoozed_badge"), timeoutMillis = 5_000)
+        assertTrue(scheduler.cancelled.contains(1L))
+    }
+
+    private class FakeSnoozeScheduler : SnoozeScheduler {
+        val scheduled = mutableListOf<Pair<Long, Long>>()
+        val cancelled = mutableListOf<Long>()
+        override fun schedule(alertId: Long, triggerAtEpochMs: Long) {
+            scheduled.add(alertId to triggerAtEpochMs)
+        }
+        override fun cancel(alertId: Long) {
+            cancelled.add(alertId)
+        }
     }
 
     private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {

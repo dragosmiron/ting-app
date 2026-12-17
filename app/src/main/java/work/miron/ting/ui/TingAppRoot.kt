@@ -34,7 +34,10 @@ import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.fcm.NoOpNotificationPresenter
+import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.SnoozeCoordinator
+import work.miron.ting.fcm.SnoozeScheduler
 
 @Composable
 fun TingAppRoot(
@@ -51,7 +54,8 @@ fun TingAppRoot(
     hasExactAlarmPermission: Boolean = true,
     onRequestExactAlarmPermission: () -> Unit = {},
     mutedSourceDao: MutedSourceDao? = null,
-    quietHoursRepository: QuietHoursRepository? = null
+    quietHoursRepository: QuietHoursRepository? = null,
+    snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -62,6 +66,13 @@ fun TingAppRoot(
     var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
     val autoPruner = remember(alertDao, retentionPreferencesRepository) {
         retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
+    }
+    val snoozeCoordinator = remember(alertDao, notificationPresenter, snoozeScheduler) {
+        SnoozeCoordinator(
+            alertDao = alertDao,
+            notificationPresenter = notificationPresenter,
+            snoozeScheduler = snoozeScheduler
+        )
     }
 
     LaunchedEffect(autoPruner) {
@@ -118,8 +129,7 @@ fun TingAppRoot(
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
     val clearInbox: () -> Unit = {
         scope.launch {
-            alertDao.deleteAll()
-            notificationPresenter.cancelAll()
+            snoozeCoordinator.onClearAll()
             searchQuery = ""
             unreadOnly = false
             selectedPriority = null
@@ -187,24 +197,19 @@ fun TingAppRoot(
                         if (alert.isRead) {
                             alertDao.markUnread(alert.id)
                         } else {
-                            alertDao.markRead(alert.id)
-                            notificationPresenter.cancel(alert.id)
+                            snoozeCoordinator.onAlertMarkedRead(alert.id)
                         }
                     }
                 },
                 unreadCount = unreadCount,
                 onMarkAllRead = {
                     scope.launch {
-                        alertDao.markAllRead()
-                        notificationPresenter.cancelAll()
+                        snoozeCoordinator.onMarkAllRead()
                     }
                 },
                 onMarkAlertsRead = { ids ->
                     scope.launch {
-                        if (ids.isNotEmpty()) {
-                            alertDao.markReadByIds(ids)
-                            ids.forEach { notificationPresenter.cancel(it) }
-                        }
+                        snoozeCoordinator.onAlertsMarkedRead(ids)
                     }
                 },
                 onMarkAlertsUnread = { ids ->
@@ -216,16 +221,12 @@ fun TingAppRoot(
                 },
                 onDeleteAlert = { id ->
                     scope.launch {
-                        alertDao.deleteById(id)
-                        notificationPresenter.cancel(id)
+                        snoozeCoordinator.onAlertDeleted(id)
                     }
                 },
                 onDeleteAlerts = { ids ->
                     scope.launch {
-                        if (ids.isNotEmpty()) {
-                            alertDao.deleteByIds(ids)
-                            ids.forEach { notificationPresenter.cancel(it) }
-                        }
+                        snoozeCoordinator.onAlertsDeleted(ids)
                     }
                 },
                 onRestoreAlert = { alert ->
@@ -252,7 +253,12 @@ fun TingAppRoot(
                 onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 mutedSources = mutedSourceNames,
                 onMuteSource = muteSource,
-                onUnmuteSource = unmuteSource
+                onUnmuteSource = unmuteSource,
+                onSnoozeAlert = { alert, preset ->
+                    scope.launch {
+                        snoozeCoordinator.snooze(alert.id, preset)
+                    }
+                }
             )
         }
 
@@ -267,12 +273,12 @@ fun TingAppRoot(
                 val loaded = alertDao.getById(alertId)
                 if (loaded != null) {
                     if (!loaded.isRead) {
-                        alertDao.markRead(alertId)
-                        alert = loaded.copy(isRead = true)
+                        snoozeCoordinator.onAlertMarkedRead(alertId)
+                        alert = loaded.copy(isRead = true, snoozedUntilEpochMs = null)
                     } else {
                         alert = loaded
+                        notificationPresenter.cancel(alertId)
                     }
-                    notificationPresenter.cancel(alertId)
                 } else if (!isDeleting) {
                     alert = null
                     withContext(Dispatchers.Main) {
@@ -295,8 +301,7 @@ fun TingAppRoot(
                     if (!isDeleting) {
                         isDeleting = true
                         scope.launch {
-                            alertDao.deleteById(id)
-                            notificationPresenter.cancel(id)
+                            snoozeCoordinator.onAlertDeleted(id)
                             withContext(Dispatchers.Main) {
                                 if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                                     navController.popBackStack()
@@ -311,6 +316,20 @@ fun TingAppRoot(
                 },
                 onUnmuteSource = {
                     alert?.source?.let { unmuteSource(it) }
+                },
+                onSnooze = { preset ->
+                    val targetId = alert?.id ?: return@DetailScreen
+                    scope.launch {
+                        val until = snoozeCoordinator.snooze(targetId, preset)
+                        alert = alert?.copy(snoozedUntilEpochMs = until)
+                    }
+                },
+                onCancelSnooze = {
+                    val targetId = alert?.id ?: return@DetailScreen
+                    scope.launch {
+                        snoozeCoordinator.cancelSnooze(targetId)
+                        alert = alert?.copy(snoozedUntilEpochMs = null)
+                    }
                 }
             )
         }

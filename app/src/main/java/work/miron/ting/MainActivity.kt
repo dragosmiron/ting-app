@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
                     hasExactAlarmPermission = hasExactAlarmPermission,
                     onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() },
                     mutedSourceDao = app.database.mutedSourceDao(),
-                    quietHoursRepository = app.quietHoursRepository
+                    quietHoursRepository = app.quietHoursRepository,
+                    snoozeScheduler = app.snoozeScheduler
                 )
             }
         }

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.fcm.loadAlertBitmap
 
 val LocalAlertImageLoader = staticCompositionLocalOf<suspend (String) -> ImageBitmap?> {
@@ -90,13 +93,16 @@ fun DetailScreen(
     onMarkUnread: (Long) -> Unit = {},
     isSourceMuted: Boolean = false,
     onMuteSource: (durationMs: Long?) -> Unit = {},
-    onUnmuteSource: () -> Unit = {}
+    onUnmuteSource: () -> Unit = {},
+    onSnooze: (SnoozePreset) -> Unit = {},
+    onCancelSnooze: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showMuteDialog by remember { mutableStateOf(false) }
+    var showSnoozeDialog by remember { mutableStateOf(false) }
 
     if (showMuteDialog && alert != null && alert.source.isNotBlank()) {
         MuteDurationDialog(
@@ -105,6 +111,16 @@ fun DetailScreen(
             onSelectDuration = { durationMs ->
                 onMuteSource(durationMs)
                 showMuteDialog = false
+            }
+        )
+    }
+
+    if (showSnoozeDialog && alert != null) {
+        SnoozeDurationDialog(
+            onDismiss = { showSnoozeDialog = false },
+            onSelectPreset = { preset ->
+                onSnooze(preset)
+                showSnoozeDialog = false
             }
         )
     }
@@ -137,6 +153,15 @@ fun DetailScreen(
                                     contentDescription = "Mark unread"
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = { showSnoozeDialog = true },
+                            modifier = Modifier.testTag("detail_snooze_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Snooze,
+                                contentDescription = "Snooze alert"
+                            )
                         }
                         IconButton(
                             onClick = {
@@ -274,6 +299,31 @@ fun DetailScreen(
             }
 
             HorizontalDivider()
+
+            if (alert.snoozedUntilEpochMs != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.testTag("detail_snoozed_badge")
+                    ) {
+                        Text(
+                            text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    TextButton(
+                        onClick = onCancelSnooze,
+                        modifier = Modifier.testTag("detail_cancel_snooze_button")
+                    ) {
+                        Text("Cancel snooze")
+                    }
+                }
+            }
 
             val bodyText = alert.body.ifBlank { "(No body)" }
             val linkColor = MaterialTheme.colorScheme.primary

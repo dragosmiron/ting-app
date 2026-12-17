@@ -48,20 +48,29 @@ interface AlertDao {
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
 
-    @Query("UPDATE alerts SET isRead = 1 WHERE id = :id")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id = :id")
     suspend fun markRead(id: Long)
 
     @Query("UPDATE alerts SET isRead = 0 WHERE id = :id")
     suspend fun markUnread(id: Long)
 
-    @Query("UPDATE alerts SET isRead = 1 WHERE id IN (:ids)")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id IN (:ids)")
     suspend fun markReadByIds(ids: List<Long>)
 
     @Query("UPDATE alerts SET isRead = 0 WHERE id IN (:ids)")
     suspend fun markUnreadByIds(ids: List<Long>)
 
-    @Query("UPDATE alerts SET isRead = 1 WHERE isRead = 0")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE isRead = 0")
     suspend fun markAllRead()
+
+    @Query("UPDATE alerts SET snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id")
+    suspend fun setSnoozedUntil(id: Long, snoozedUntilEpochMs: Long)
+
+    @Query("UPDATE alerts SET snoozedUntilEpochMs = NULL WHERE id = :id")
+    suspend fun clearSnooze(id: Long)
+
+    @Query("SELECT id FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL")
+    suspend fun getSnoozedAlertIds(): List<Long>
 
     @Query("DELETE FROM alerts WHERE id = :id")
     suspend fun deleteById(id: Long)
