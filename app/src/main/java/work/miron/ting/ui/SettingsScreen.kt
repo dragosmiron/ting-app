@@ -58,6 +58,8 @@ fun SettingsScreen(
     onUpdateTopic: (String) -> Unit = {},
     redactLockScreen: Boolean = false,
     onToggleRedactLockScreen: (Boolean) -> Unit = {},
+    insistentHighPriority: Boolean = false,
+    onToggleInsistentHighPriority: (Boolean) -> Unit = {},
     onSendTestNotification: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
@@ -481,6 +483,28 @@ fun SettingsScreen(
                             checked = redactLockScreen,
                             onCheckedChange = onToggleRedactLockScreen,
                             modifier = Modifier.testTag("settings_redact_lock_screen_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Insistent high-priority sound",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Repeats sound until dismissed for high Priority alerts (FLAG_INSISTENT).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = insistentHighPriority,
+                            onCheckedChange = onToggleInsistentHighPriority,
+                            modifier = Modifier.testTag("settings_insistent_high_priority_switch")
                         )
                     }
                     OutlinedButton(

@@ -56,7 +56,8 @@ class TingApplication : Application() {
     val notificationPresenter: NotificationPresenter by lazy {
         AndroidNotificationPresenter(
             context = this,
-            redactLockScreenProvider = { preferencesRepository.load().redactLockScreen }
+            redactLockScreenProvider = { preferencesRepository.load().redactLockScreen },
+            insistentHighPriorityProvider = { preferencesRepository.load().insistentHighPriority }
         )
     }
 
