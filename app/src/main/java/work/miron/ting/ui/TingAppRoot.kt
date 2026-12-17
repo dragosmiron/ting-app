@@ -53,6 +53,13 @@ fun TingAppRoot(
     val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
 
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
+    val clearInbox: () -> Unit = {
+        scope.launch {
+            alertDao.deleteAll()
+            notificationPresenter.cancelAll()
+            selectedSource = null
+        }
+    }
 
     LaunchedEffect(deepLinkAlertId, currentConfig) {
         if (deepLinkAlertId != null && currentConfig != null) {
@@ -101,13 +108,7 @@ fun TingAppRoot(
                         notificationPresenter.cancel(id)
                     }
                 },
-                onClearAll = {
-                    scope.launch {
-                        alertDao.deleteAll()
-                        notificationPresenter.cancelAll()
-                        selectedSource = null
-                    }
-                },
+                onClearAll = clearInbox,
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 hasNotificationPermission = hasNotificationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
@@ -154,11 +155,14 @@ fun TingAppRoot(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
+                subscriptionState = subscriptionState,
+                onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 onSwapConfig = { newConfig: FirebaseConfig ->
                     configRepository.save(newConfig)
                     firebaseInitializer.reinitialize(newConfig)
                     currentConfig = newConfig
                 },
+                onClearInbox = clearInbox,
                 onBack = { navController.popBackStack() }
             )
         }
