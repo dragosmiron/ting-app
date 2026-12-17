@@ -51,7 +51,10 @@ class TingApplication : Application() {
     }
 
     val notificationPresenter: NotificationPresenter by lazy {
-        AndroidNotificationPresenter(this) { preferencesRepository.load().redactLockScreen }
+        AndroidNotificationPresenter(
+            context = this,
+            redactLockScreenProvider = { preferencesRepository.load().redactLockScreen }
+        )
     }
 
     val ingestionCoordinator: AlertIngestionCoordinator by lazy {
