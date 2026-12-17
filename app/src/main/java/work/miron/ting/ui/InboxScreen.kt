@@ -174,7 +174,8 @@ fun InboxScreen(
                     onAction = onRequestNotificationPermission,
                     testTag = "permission_warning_banner"
                 )
-            } else if (subscriptionState == TopicSubscriptionState.FAILED) {
+            }
+            if (subscriptionState == TopicSubscriptionState.FAILED) {
                 InboxWarningBanner(
                     message = "Failed to subscribe to 'alerts' topic. Check network and retry.",
                     actionLabel = "Retry",
