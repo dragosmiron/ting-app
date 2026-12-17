@@ -67,7 +67,12 @@ class AndroidNotificationPresenter(
 
     override fun present(alert: AlertEntity) {
         ensureChannels()
-        if (!hasPostNotificationPermission()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
             return
         }
 
@@ -94,7 +99,11 @@ class AndroidNotificationPresenter(
             .setAutoCancel(true)
             .build()
 
-        NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
+        try {
+            NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently; ignore gracefully.
+        }
     }
 
     override fun cancel(alertId: Long) {
@@ -103,16 +112,6 @@ class AndroidNotificationPresenter(
 
     override fun cancelAll() {
         NotificationManagerCompat.from(context).cancelAll()
-    }
-
-    private fun hasPostNotificationPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return true
-        }
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
     }
 
     companion object {
