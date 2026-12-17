@@ -40,15 +40,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import work.miron.ting.config.AndroidFirebaseInitializer
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.RetentionPreferences
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
+import work.miron.ting.config.isValidFcmTopic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentConfig: FirebaseConfig?,
+    topicName: String = TingPreferences.DEFAULT_TOPIC,
+    onUpdateTopic: (String) -> Unit = {},
+    redactLockScreen: Boolean = false,
+    onToggleRedactLockScreen: (Boolean) -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    hasExactAlarmPermission: Boolean = true,
+    onRequestExactAlarmPermission: () -> Unit = {},
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     onRetryTopicSubscription: () -> Unit = {},
     onSwapConfig: (FirebaseConfig) -> Unit,
@@ -70,6 +80,8 @@ fun SettingsScreen(
         mutableStateOf(retentionPreferences.maxCount?.toString().orEmpty())
     }
     var retentionError by remember { mutableStateOf<String?>(null) }
+    var topicInput by remember(topicName) { mutableStateOf(topicName) }
+    var topicError by remember { mutableStateOf<String?>(null) }
 
     if (showKeepOrClearDialog) {
         AlertDialog(
@@ -171,7 +183,7 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_project_id")
                     )
                     Text(
-                        text = "Topic: ${AndroidFirebaseInitializer.ALERTS_TOPIC}",
+                        text = "Topic: $topicName",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("settings_topic")
                     )
@@ -224,6 +236,63 @@ fun SettingsScreen(
                     showKeepOrClearDialog = true
                 }
             )
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "FCM Topic",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Single FCM Topic subscribed by this device (matches ting-server).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = topicInput,
+                        onValueChange = {
+                            topicInput = it
+                            topicError = null
+                        },
+                        label = { Text("Topic name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_topic_input")
+                    )
+                    if (topicError != null) {
+                        Text(
+                            text = topicError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("settings_topic_error")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val trimmed = topicInput.trim()
+                                if (!isValidFcmTopic(trimmed)) {
+                                    topicError = "Topic must be 1-900 characters (letters, digits, - _ . ~ %)."
+                                } else {
+                                    topicError = null
+                                    onUpdateTopic(trimmed)
+                                    statusMessage = "Subscribed to topic '$trimmed'."
+                                }
+                            },
+                            modifier = Modifier.testTag("settings_save_topic_button")
+                        ) {
+                            Text("Save Topic")
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
 
@@ -353,6 +422,64 @@ fun SettingsScreen(
             }
 
             HorizontalDivider()
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Privacy & Diagnostics",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Hide alert details on lock screen",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Shows a generic notification on the lock screen (VISIBILITY_PRIVATE).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = redactLockScreen,
+                            onCheckedChange = onToggleRedactLockScreen,
+                            modifier = Modifier.testTag("settings_redact_lock_screen_switch")
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onSendTestNotification()
+                            statusMessage = "Test notification sent."
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_send_test_notification_button")
+                    ) {
+                        Text("Send test notification")
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            SetupHealthChecklist(
+                hasFirebaseConfig = currentConfig != null,
+                hasNotificationPermission = hasNotificationPermission,
+                subscriptionState = subscriptionState,
+                topicName = topicName,
+                hasExactAlarmPermission = hasExactAlarmPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onRetryTopicSubscription = onRetryTopicSubscription,
+                onRequestExactAlarmPermission = onRequestExactAlarmPermission
+            )
 
             OutlinedButton(
                 onClick = {
