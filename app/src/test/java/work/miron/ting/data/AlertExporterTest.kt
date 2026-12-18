@@ -84,6 +84,17 @@ class AlertExporterTest {
                     imageUrl = "",
                     label = "backup",
                 ),
+                AlertEntity(
+                    id = 43L,
+                    title = "Plain",
+                    body = "No label",
+                    priority = "low",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = 2L,
+                    isRead = true,
+                    imageUrl = "",
+                ),
             )
 
         val csv = AlertExporter.toCsv(alerts)
@@ -94,6 +105,7 @@ class AlertExporterTest {
                     "42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd," +
                         "https://nas.local,,123456789,false,backup\n",
                 )
+                append("43,Plain,No label,low,cron,,,2,true,\n")
             }
         assertEquals(expected, csv)
     }
