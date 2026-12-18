@@ -410,6 +410,7 @@ class AlertIngestionCoordinatorTest {
         val stored = all[0]
         assertEquals(initial.id, stored.id)
         assertTrue(stored.isRead)
+        assertTrue(stored.isResolved)
         assertNull(stored.snoozedUntilEpochMs)
         assertEquals(1_700_000_180_000L, stored.updatedAtEpochMs)
         assertEquals(0, stored.updateCount)
@@ -439,6 +440,79 @@ class AlertIngestionCoordinatorTest {
         assertEquals(0, db.alertDao().observeAllNewestFirst().first().size)
         assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
         assertEquals(emptyList<Long>(), fakePresenter.cancelled)
+    }
+
+    @Test
+    fun `deduped update with clear=false marked read by user does not become resolved`() = runTest {
+        var now = 1_700_000_000_000L
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            clockEpochMs = { now }
+        )
+
+        val initial = coordinator.ingest(
+            mapOf(
+                "title" to "CPU 85%",
+                "source" to "gatus",
+                "dedupe_key" to "cpu-neo2"
+            )
+        )!!
+        now += 60_000L
+        coordinator.ingest(
+            mapOf(
+                "title" to "CPU 92%",
+                "source" to "gatus",
+                "dedupe_key" to "cpu-neo2"
+            )
+        )
+
+        db.alertDao().markRead(initial.id)
+        val afterRead = db.alertDao().getById(initial.id)!!
+        assertTrue(afterRead.isRead)
+        assertFalse(afterRead.isResolved)
+        assertEquals(1, afterRead.updateCount)
+    }
+
+    @Test
+    fun `subsequent non-clear dedupe_key update re-opens a previously cleared alert`() = runTest {
+        var now = 1_700_000_000_000L
+        val coordinator = AlertIngestionCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = fakePresenter,
+            clockEpochMs = { now }
+        )
+
+        val initial = coordinator.ingest(
+            mapOf(
+                "title" to "Disk 95%",
+                "source" to "gatus",
+                "dedupe_key" to "disk-neo2"
+            )
+        )!!
+
+        now += 60_000L
+        val cleared = coordinator.ingest(
+            mapOf(
+                "dedupe_key" to "disk-neo2",
+                "clear" to "true"
+            )
+        )!!
+        assertTrue(cleared.isResolved)
+        assertTrue(cleared.isRead)
+
+        now += 60_000L
+        val reopened = coordinator.ingest(
+            mapOf(
+                "title" to "Disk 98%",
+                "source" to "gatus",
+                "dedupe_key" to "disk-neo2"
+            )
+        )!!
+        assertEquals(initial.id, reopened.id)
+        assertFalse(reopened.isResolved)
+        assertFalse(reopened.isRead)
+        assertEquals(1, reopened.updateCount)
     }
 
     private class FakeSnoozeScheduler : SnoozeScheduler {

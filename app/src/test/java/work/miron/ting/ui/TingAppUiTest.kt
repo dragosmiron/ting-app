@@ -35,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -1780,11 +1781,11 @@ class TingAppUiTest {
                         priority = "high",
                         source = "gatus",
                         url = "",
-                        receivedAtEpochMs = now + 1_000L,
+                        receivedAtEpochMs = now + 3_000L,
                         isRead = false,
                         dedupeKey = "cpu-neo2",
                         updateCount = 3,
-                        updatedAtEpochMs = now + 1_000L
+                        updatedAtEpochMs = now + 3_000L
                     ),
                     AlertEntity(
                         id = 11L,
@@ -1797,7 +1798,22 @@ class TingAppUiTest {
                         isRead = true,
                         dedupeKey = "disk-neo2",
                         updateCount = 1,
-                        updatedAtEpochMs = now + 2_000L
+                        updatedAtEpochMs = now + 2_000L,
+                        isResolved = true
+                    ),
+                    AlertEntity(
+                        id = 12L,
+                        title = "Memory 80%",
+                        body = "Read by user, not cleared",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now + 1_000L,
+                        isRead = true,
+                        dedupeKey = "mem-neo2",
+                        updateCount = 1,
+                        updatedAtEpochMs = now + 1_000L,
+                        isResolved = false
                     )
                 )
             )
@@ -1827,6 +1843,11 @@ class TingAppUiTest {
         composeRule.onNodeWithText("Resolved", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Updated 1x", useUnmergedTree = true).assertIsDisplayed()
 
+        composeRule.onNodeWithTag("alerts_list").performScrollToNode(hasTestTag("alert_item_12"))
+        composeRule.onNodeWithTag("alert_updated_badge_12", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("alert_resolved_badge_12", useUnmergedTree = true).assertDoesNotExist()
+
+        composeRule.onNodeWithTag("alerts_list").performScrollToNode(hasTestTag("alert_item_11"))
         composeRule.onNodeWithTag("alert_item_11").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_resolved_badge"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("detail_resolved_badge", useUnmergedTree = true).assertIsDisplayed()
@@ -1951,7 +1972,7 @@ class TingAppUiTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
 
-        // Default export excludes Firebase Config credentials
+        // Default export excludes Firebase Config
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_export_backup_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)

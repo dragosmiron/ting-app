@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [AlertEntity::class, MutedSourceEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TingDatabase : RoomDatabase() {
@@ -53,6 +53,12 @@ abstract class TingDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE alerts ADD COLUMN isResolved INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: TingDatabase? = null
 
@@ -63,7 +69,7 @@ abstract class TingDatabase : RoomDatabase() {
                     TingDatabase::class.java,
                     "ting_alerts.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

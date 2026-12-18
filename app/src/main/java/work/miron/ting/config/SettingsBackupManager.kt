@@ -20,7 +20,7 @@ data class SettingsBackup(
 
 /**
  * Serializes, validates, and parses portable Ting settings backups.
- * Sensitive Firebase Config credentials are excluded unless explicitly requested.
+ * Sensitive Firebase Config is excluded unless explicitly requested.
  */
 object SettingsBackupManager {
 

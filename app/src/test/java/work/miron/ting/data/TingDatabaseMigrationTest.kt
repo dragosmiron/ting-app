@@ -78,7 +78,8 @@ class TingDatabaseMigrationTest {
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
                 TingDatabase.MIGRATION_3_4,
-                TingDatabase.MIGRATION_4_5
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -148,7 +149,8 @@ class TingDatabaseMigrationTest {
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
                 TingDatabase.MIGRATION_3_4,
-                TingDatabase.MIGRATION_4_5
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -222,7 +224,8 @@ class TingDatabaseMigrationTest {
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
                 TingDatabase.MIGRATION_3_4,
-                TingDatabase.MIGRATION_4_5
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -313,7 +316,8 @@ class TingDatabaseMigrationTest {
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
                 TingDatabase.MIGRATION_3_4,
-                TingDatabase.MIGRATION_4_5
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -398,7 +402,8 @@ class TingDatabaseMigrationTest {
                 TingDatabase.MIGRATION_1_2,
                 TingDatabase.MIGRATION_2_3,
                 TingDatabase.MIGRATION_3_4,
-                TingDatabase.MIGRATION_4_5
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -429,6 +434,90 @@ class TingDatabaseMigrationTest {
             assertEquals(insertedId, lookedUp!!.id)
             assertEquals(2, lookedUp.updateCount)
             assertEquals(1700000010000L, lookedUp.updatedAtEpochMs)
+        } finally {
+            migratedDb.close()
+        }
+    }
+
+    @Test
+    fun `migrates v5 alerts to v6 preserving existing rows and adding isResolved column`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(dbName)
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `alerts` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `body` TEXT NOT NULL,
+                                `priority` TEXT NOT NULL,
+                                `source` TEXT NOT NULL,
+                                `url` TEXT NOT NULL,
+                                `receivedAtEpochMs` INTEGER NOT NULL,
+                                `isRead` INTEGER NOT NULL DEFAULT 0,
+                                `imageUrl` TEXT NOT NULL DEFAULT '',
+                                `snoozedUntilEpochMs` INTEGER,
+                                `dedupeKey` TEXT,
+                                `updateCount` INTEGER NOT NULL DEFAULT 0,
+                                `updatedAtEpochMs` INTEGER
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `muted_sources` (
+                                `source` TEXT NOT NULL,
+                                `mutedUntilEpochMs` INTEGER,
+                                PRIMARY KEY(`source`)
+                            )
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(
+                        db: SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { v5Db ->
+            v5Db.execSQL(
+                """
+                INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, `updatedAtEpochMs`)
+                VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 1, '', NULL, 'disk-neo2', 1, 1700000005000)
+                """.trimIndent()
+            )
+        }
+        helper.close()
+
+        val migratedDb = Room.databaseBuilder(context, TingDatabase::class.java, dbName)
+            .addMigrations(
+                TingDatabase.MIGRATION_1_2,
+                TingDatabase.MIGRATION_2_3,
+                TingDatabase.MIGRATION_3_4,
+                TingDatabase.MIGRATION_4_5,
+                TingDatabase.MIGRATION_5_6
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val alert = migratedDb.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertTrue(alert.isRead)
+            assertFalse(alert.isResolved)
+            assertEquals("disk-neo2", alert.dedupeKey)
+            assertEquals(1, alert.updateCount)
         } finally {
             migratedDb.close()
         }

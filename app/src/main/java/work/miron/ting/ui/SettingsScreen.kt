@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -110,77 +111,72 @@ fun SettingsScreen(
     var exportBackupStatus by remember { mutableStateOf<String?>(null) }
     var exportBackupError by remember { mutableStateOf<String?>(null) }
 
-    val exportJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            runCatching {
-                val alerts = onLoadAllAlerts()
-                val content = AlertExporter.toJson(alerts)
-                writeTextToUri(context, uri, content)
-                alerts.size
-            }.onSuccess { count ->
-                exportBackupError = null
-                exportBackupStatus = "Exported $count alert(s) as JSON."
-            }.onFailure { err ->
-                exportBackupStatus = null
-                exportBackupError = err.message ?: "Failed to export alerts as JSON."
-            }
-        }
-    }
-
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            runCatching {
-                val alerts = onLoadAllAlerts()
-                val content = AlertExporter.toCsv(alerts)
-                writeTextToUri(context, uri, content)
-                alerts.size
-            }.onSuccess { count ->
-                exportBackupError = null
-                exportBackupStatus = "Exported $count alert(s) as CSV."
-            }.onFailure { err ->
-                exportBackupStatus = null
-                exportBackupError = err.message ?: "Failed to export alerts as CSV."
-            }
-        }
-    }
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val backup = SettingsBackup(
-                preferences = TingPreferences(
-                    topicName = topicName,
-                    redactLockScreen = redactLockScreen,
-                    insistentHighPriority = insistentHighPriority
-                ),
-                retention = retentionPreferences,
-                quietHours = quietHoursConfig,
-                mutedSources = mutedSources,
-                firebaseConfig = currentConfig
-            )
-            val content = SettingsBackupManager.toJson(
-                backup = backup,
-                includeFirebaseConfig = includeFirebaseInBackup
-            )
-            writeTextToUri(context, uri, content)
-        }.onSuccess {
+    val exportJsonLauncher = rememberCreateDocumentLauncher(
+        mimeType = "application/json",
+        fallbackError = "Failed to export alerts as JSON.",
+        onSuccessMessage = { msg ->
             exportBackupError = null
-            exportBackupStatus = if (includeFirebaseInBackup && currentConfig != null) {
-                "Settings backup exported (including Firebase Config)."
-            } else {
-                "Settings backup exported (Firebase Config excluded)."
-            }
-        }.onFailure { err ->
+            exportBackupStatus = msg
+        },
+        onErrorMessage = { msg ->
             exportBackupStatus = null
-            exportBackupError = err.message ?: "Failed to export settings backup."
+            exportBackupError = msg
+        }
+    ) { uri ->
+        val alerts = onLoadAllAlerts()
+        writeTextToUri(context, uri, AlertExporter.toJson(alerts))
+        "Exported ${alerts.size} alert(s) as JSON."
+    }
+
+    val exportCsvLauncher = rememberCreateDocumentLauncher(
+        mimeType = "text/csv",
+        fallbackError = "Failed to export alerts as CSV.",
+        onSuccessMessage = { msg ->
+            exportBackupError = null
+            exportBackupStatus = msg
+        },
+        onErrorMessage = { msg ->
+            exportBackupStatus = null
+            exportBackupError = msg
+        }
+    ) { uri ->
+        val alerts = onLoadAllAlerts()
+        writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
+        "Exported ${alerts.size} alert(s) as CSV."
+    }
+
+    val exportBackupLauncher = rememberCreateDocumentLauncher(
+        mimeType = "application/json",
+        fallbackError = "Failed to export settings backup.",
+        onSuccessMessage = { msg ->
+            exportBackupError = null
+            exportBackupStatus = msg
+        },
+        onErrorMessage = { msg ->
+            exportBackupStatus = null
+            exportBackupError = msg
+        }
+    ) { uri ->
+        val backup = SettingsBackup(
+            preferences = TingPreferences(
+                topicName = topicName,
+                redactLockScreen = redactLockScreen,
+                insistentHighPriority = insistentHighPriority
+            ),
+            retention = retentionPreferences,
+            quietHours = quietHoursConfig,
+            mutedSources = mutedSources,
+            firebaseConfig = currentConfig
+        )
+        val content = SettingsBackupManager.toJson(
+            backup = backup,
+            includeFirebaseConfig = includeFirebaseInBackup
+        )
+        writeTextToUri(context, uri, content)
+        if (includeFirebaseInBackup && currentConfig != null) {
+            "Settings backup exported (including Firebase Config)."
+        } else {
+            "Settings backup exported (Firebase Config excluded)."
         }
     }
 
@@ -868,7 +864,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
-                                text = "Excludes API key & Firebase project credentials by default.",
+                                text = "Excludes Firebase Config by default.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1027,6 +1023,27 @@ private fun parseMinuteOfDay(raw: String): Int? {
     val minute = parts[1].toIntOrNull() ?: return null
     if (hour !in 0..23 || minute !in 0..59) return null
     return hour * 60 + minute
+}
+
+@Composable
+private fun rememberCreateDocumentLauncher(
+    mimeType: String,
+    fallbackError: String,
+    onSuccessMessage: (String) -> Unit,
+    onErrorMessage: (String) -> Unit,
+    writeAction: suspend (Uri) -> String
+): ManagedActivityResultLauncher<String, Uri?> {
+    val scope = rememberCoroutineScope()
+    return rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(mimeType)
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching { writeAction(uri) }
+                .onSuccess(onSuccessMessage)
+                .onFailure { err -> onErrorMessage(err.message ?: fallbackError) }
+        }
+    }
 }
 
 private fun writeTextToUri(context: android.content.Context, uri: Uri, content: String) {
