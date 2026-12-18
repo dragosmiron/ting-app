@@ -21,6 +21,9 @@ interface AlertDao {
     @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
     fun observeAllNewestFirst(): Flow<List<AlertEntity>>
 
+    @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
+    suspend fun getAllNewestFirst(): List<AlertEntity>
+
     @Query("SELECT * FROM alerts WHERE source = :source ORDER BY receivedAtEpochMs DESC, id DESC")
     fun observeBySourceNewestFirst(source: String): Flow<List<AlertEntity>>
 
