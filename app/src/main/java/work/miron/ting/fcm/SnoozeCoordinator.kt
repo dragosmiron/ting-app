@@ -119,7 +119,9 @@ class SnoozeCoordinator(
 
     suspend fun onAlertsMarkedRead(alertIds: List<Long>) {
         if (alertIds.isEmpty()) return
-        alertDao.markReadByIds(alertIds)
+        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
+            alertDao.markReadByIds(chunk)
+        }
         alertIds.forEach { id ->
             notificationPresenter.cancel(id)
             snoozeScheduler.cancel(id)
@@ -141,7 +143,9 @@ class SnoozeCoordinator(
 
     suspend fun onAlertsDeleted(alertIds: List<Long>) {
         if (alertIds.isEmpty()) return
-        alertDao.deleteByIds(alertIds)
+        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
+            alertDao.deleteByIds(chunk)
+        }
         alertIds.forEach { id ->
             notificationPresenter.cancel(id)
             snoozeScheduler.cancel(id)
@@ -188,5 +192,9 @@ class SnoozeCoordinator(
                 snoozeScheduler.schedule(alert.id, snoozedUntil)
             }
         }
+    }
+
+    private companion object {
+        const val SQLITE_MAX_BIND_PARAMS = 500
     }
 }

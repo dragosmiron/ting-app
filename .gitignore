@@ -3,6 +3,11 @@
 *.aab
 *.dex
 *.class
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
 bin/
 gen/
 out/

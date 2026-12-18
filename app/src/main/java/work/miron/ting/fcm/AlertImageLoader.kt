@@ -8,6 +8,7 @@ import java.net.URL
 
 private const val IMAGE_TIMEOUT_MS = 3_000
 private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+private const val MAX_BITMAP_DIMENSION = 1024
 
 /**
  * Downloads and decodes an HTTP/HTTPS image URL into a [Bitmap], returning null on
@@ -40,8 +41,22 @@ fun loadAlertBitmap(rawUrl: String): Bitmap? = runCatching {
             }
             out.toByteArray()
         }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        decodeSampledBitmap(bytes, MAX_BITMAP_DIMENSION)
     } finally {
         conn.disconnect()
     }
 }.getOrNull()
+
+internal fun decodeSampledBitmap(bytes: ByteArray, maxDimension: Int): Bitmap? {
+    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (boundsOpts.outWidth / sampleSize > maxDimension || boundsOpts.outHeight / sampleSize > maxDimension) {
+        sampleSize *= 2
+    }
+
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+}
