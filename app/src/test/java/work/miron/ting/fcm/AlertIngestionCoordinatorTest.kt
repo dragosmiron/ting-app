@@ -616,6 +616,66 @@ class AlertIngestionCoordinatorTest {
             assertEquals(1, reopened.updateCount)
         }
 
+    @Test
+    fun `stores label from payload and defaults it to empty when absent or blank`() =
+        runTest {
+            val coordinator =
+                AlertIngestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { 1_700_000_000_000L },
+                )
+
+            val labeled =
+                coordinator.ingest(
+                    mapOf(
+                        "title" to "Labeled",
+                        "label" to "  neo2  ",
+                    ),
+                )!!
+            val absent = coordinator.ingest(mapOf("title" to "Absent"))!!
+            val blank = coordinator.ingest(mapOf("title" to "Blank", "label" to "   "))!!
+
+            assertEquals("neo2", labeled.label)
+            assertEquals("", absent.label)
+            assertEquals("", blank.label)
+        }
+
+    @Test
+    fun `dedupe_key update refreshes the stored label`() =
+        runTest {
+            var now = 1_700_000_000_000L
+            val coordinator =
+                AlertIngestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { now },
+                )
+
+            val initial =
+                coordinator.ingest(
+                    mapOf(
+                        "title" to "Disk 90%",
+                        "label" to "neo2-old",
+                        "dedupe_key" to "disk-neo2",
+                    ),
+                )!!
+            assertEquals("neo2-old", initial.label)
+
+            now += 60_000L
+            coordinator.ingest(
+                mapOf(
+                    "title" to "Disk 98%",
+                    "label" to "neo2-new",
+                    "dedupe_key" to "disk-neo2",
+                ),
+            )
+
+            val stored = db.alertDao().getById(initial.id)!!
+            assertEquals("neo2-new", stored.label)
+            assertEquals(1, stored.updateCount)
+        }
+
     private class FakeSnoozeScheduler : SnoozeScheduler {
         val scheduled = mutableListOf<Pair<Long, Long>>()
         val cancelled = mutableListOf<Long>()
