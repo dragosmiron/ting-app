@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 
 private enum class HealthItemStatus {
@@ -34,7 +35,8 @@ fun SetupHealthChecklist(
     hasFirebaseConfig: Boolean,
     hasNotificationPermission: Boolean,
     subscriptionState: TopicSubscriptionState,
-    topicName: String,
+    subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
+    topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     hasExactAlarmPermission: Boolean,
     onRequestNotificationPermission: (() -> Unit)? = null,
     onRetryTopicSubscription: (() -> Unit)? = null,
@@ -68,10 +70,17 @@ fun SetupHealthChecklist(
                 onAction = onRequestNotificationPermission,
                 testTag = "health_item_post_notifications"
             )
+            val failedTopics = subscribedTopics.filter {
+                topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
+            }
+            val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
             val (topicStatusText, topicStatus) = when (subscriptionState) {
-                TopicSubscriptionState.SUBSCRIBED -> "Subscribed ($topicName)" to HealthItemStatus.OK
-                TopicSubscriptionState.PENDING -> "Pending ($topicName)" to HealthItemStatus.PENDING
-                TopicSubscriptionState.FAILED -> "Failed ($topicName)" to HealthItemStatus.WARN
+                TopicSubscriptionState.SUBSCRIBED -> "Subscribed ($topicsLabel)" to HealthItemStatus.OK
+                TopicSubscriptionState.PENDING -> "Pending ($topicsLabel)" to HealthItemStatus.PENDING
+                TopicSubscriptionState.FAILED -> {
+                    val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
+                    "Failed ($failedLabel)" to HealthItemStatus.WARN
+                }
             }
             HealthChecklistRow(
                 label = "Topic subscription",

@@ -19,30 +19,46 @@ class TingPreferencesRepositoryTest {
         prefs.edit().clear().commit()
 
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
+        assertEquals(listOf("alerts"), repo.load().subscribedTopics)
         assertEquals("alerts", repo.load().topicName)
         assertFalse(repo.load().redactLockScreen)
         assertFalse(repo.load().insistentHighPriority)
-        assertEquals(TingPreferences("alerts", false, false), repo.preferences.value)
+        assertEquals(TingPreferences(listOf("alerts"), false, false), repo.preferences.value)
 
-        repo.setTopicName("homelab-prod")
+        repo.addTopic("homelab-prod")
+        repo.addTopic("backups")
+        repo.addTopic("homelab-prod") // duplicate ignored
         repo.setRedactLockScreen(true)
         repo.setInsistentHighPriority(true)
 
         val reloaded = SharedPreferencesTingPreferencesRepository(prefs)
-        assertEquals("homelab-prod", reloaded.load().topicName)
+        assertEquals(listOf("alerts", "homelab-prod", "backups"), reloaded.load().subscribedTopics)
         assertTrue(reloaded.load().redactLockScreen)
         assertTrue(reloaded.load().insistentHighPriority)
-        assertEquals(TingPreferences("homelab-prod", true, true), repo.preferences.value)
+
+        reloaded.removeTopic("alerts")
+        val afterRemove = SharedPreferencesTingPreferencesRepository(prefs)
+        assertEquals(listOf("homelab-prod", "backups"), afterRemove.load().subscribedTopics)
+    }
+
+    @Test
+    fun `migrates legacy single topic_name when subscribed_topics is absent`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_ting_prefs_legacy", Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("topic_name", "legacy-topic").commit()
+
+        val repo = SharedPreferencesTingPreferencesRepository(prefs)
+        assertEquals(listOf("legacy-topic"), repo.load().subscribedTopics)
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun `rejects blank topic name`() {
+    fun `rejects blank topic name on add`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("test_ting_prefs_invalid", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
 
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
-        repo.setTopicName("   ")
+        repo.addTopic("   ")
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
@@ -69,6 +70,7 @@ import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.TopicSubscriptionState
@@ -434,7 +436,7 @@ class TingAppUiTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Project ID: proj-1").assertIsDisplayed()
-        composeRule.onNodeWithText("Topic: alerts").assertIsDisplayed()
+        composeRule.onNodeWithText("Topics: alerts").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_topic_status").assertIsDisplayed()
         composeRule.onNodeWithText("Topic status: Subscribed").assertIsDisplayed()
 
@@ -1525,7 +1527,7 @@ class TingAppUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `settings custom topic validates input persists and resubscribes`() {
+    fun `settings multi-topic validates input persists adds and removes topics`() {
         val prefsRepo = InMemoryTingPreferencesRepository()
         composeRule.setContent {
             TingTheme {
@@ -1542,20 +1544,106 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
-        composeRule.onNodeWithText("Topic: alerts").assertIsDisplayed()
+        composeRule.onNodeWithText("Topics: alerts").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_item_alerts").performScrollTo().assertIsDisplayed()
 
+        // Invalid topic name is rejected
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("bad topic")
-        composeRule.onNodeWithTag("settings_save_topic_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_topic_error").assertIsDisplayed()
-        assertTrue(initializer.updatedTopics.isEmpty())
-        assertEquals("alerts", prefsRepo.load().topicName)
+        assertTrue(initializer.subscribedTopicsCalls.isEmpty())
+        assertEquals(listOf("alerts"), prefsRepo.load().subscribedTopics)
 
+        // Duplicate topic name is rejected
+        composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("alerts")
+        composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_topic_error").assertIsDisplayed()
+        assertTrue(initializer.subscribedTopicsCalls.isEmpty())
+
+        // Adding a valid topic persists and subscribes
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("homelab-prod")
-        composeRule.onNodeWithTag("settings_save_topic_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Topic: homelab-prod"), timeoutMillis = 5_000)
-        assertEquals("homelab-prod", prefsRepo.load().topicName)
-        assertEquals(listOf("homelab-prod"), initializer.updatedTopics)
+        composeRule.waitUntilExactlyOneExists(hasText("Topics: alerts, homelab-prod"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_topic_status_message").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_item_homelab-prod").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("alerts", "homelab-prod"), prefsRepo.load().subscribedTopics)
+        assertEquals(listOf("homelab-prod"), initializer.subscribedTopicsCalls)
+
+        // Removing a topic persists and unsubscribes
+        composeRule.onNodeWithTag("settings_remove_topic_alerts").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Topics: homelab-prod"), timeoutMillis = 5_000)
+        assertEquals(listOf("homelab-prod"), prefsRepo.load().subscribedTopics)
+        assertEquals(listOf("alerts"), initializer.unsubscribedTopicsCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings displays per-topic partial failure status and retries on click`() {
+        val prefsRepo = InMemoryTingPreferencesRepository(
+            TingPreferences(subscribedTopics = listOf("alerts", "proxmox"))
+        )
+        initializer.topicStates.value = mapOf(
+            "alerts" to TopicSubscriptionState.SUBSCRIBED,
+            "proxmox" to TopicSubscriptionState.FAILED
+        )
+        initializer.state.value = TopicSubscriptionState.FAILED
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = prefsRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic_status"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithText("Topic status: Failed").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_status_alerts").performScrollTo()
+        composeRule.onNodeWithTag("settings_topic_status_alerts").assertTextEquals("Subscribed")
+        composeRule.onNodeWithTag("settings_topic_status_proxmox").performScrollTo()
+        composeRule.onNodeWithTag("settings_topic_status_proxmox").assertTextEquals("Failed")
+
+        composeRule.onNodeWithTag("settings_retry_subscribe_button").performScrollTo().performClick()
+        assertEquals(1, initializer.retryCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `settings shows unrecorded topic as Pending when other topics have recorded states`() {
+        val prefsRepo = InMemoryTingPreferencesRepository(
+            TingPreferences(subscribedTopics = listOf("alerts", "proxmox"))
+        )
+        initializer.topicStates.value = mapOf(
+            "alerts" to TopicSubscriptionState.FAILED
+        )
+        initializer.state.value = TopicSubscriptionState.FAILED
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = prefsRepo
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic_status"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("settings_topic_status_alerts").performScrollTo()
+        composeRule.onNodeWithTag("settings_topic_status_alerts").assertTextEquals("Failed")
+        composeRule.onNodeWithTag("settings_topic_status_proxmox").performScrollTo()
+        composeRule.onNodeWithTag("settings_topic_status_proxmox").assertTextEquals("Pending")
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -1589,6 +1677,7 @@ class TingAppUiTest {
 
         composeRule.onNodeWithTag("settings_send_test_notification_button").performScrollTo().performClick()
         assertEquals(1, presenter.testNotificationCalls)
+        composeRule.onNodeWithTag("settings_test_notification_status").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -2033,10 +2122,14 @@ class TingAppUiTest {
 
     private class FakeFirebaseInitializer : FirebaseInitializer {
         val state = MutableStateFlow(TopicSubscriptionState.SUBSCRIBED)
+        val topicStates = MutableStateFlow<Map<String, TopicSubscriptionState>>(emptyMap())
         override val subscriptionState: StateFlow<TopicSubscriptionState> = state
+        override val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>> = topicStates
         var reinitCalls = 0
         var retryCalls = 0
-        val updatedTopics = mutableListOf<String>()
+        val subscribedTopicsCalls = mutableListOf<String>()
+        val unsubscribedTopicsCalls = mutableListOf<String>()
+        val syncedTopicsCalls = mutableListOf<List<String>>()
         override fun initialize(config: FirebaseConfig) {}
         override fun reinitialize(config: FirebaseConfig) {
             reinitCalls++
@@ -2044,8 +2137,14 @@ class TingAppUiTest {
         override fun retryTopicSubscription() {
             retryCalls++
         }
-        override fun updateTopic(newTopic: String) {
-            updatedTopics.add(newTopic)
+        override fun subscribeTopic(topic: String) {
+            subscribedTopicsCalls.add(topic)
+        }
+        override fun unsubscribeTopic(topic: String) {
+            unsubscribedTopicsCalls.add(topic)
+        }
+        override fun syncTopics(topics: List<String>) {
+            syncedTopicsCalls.add(topics)
         }
     }
 

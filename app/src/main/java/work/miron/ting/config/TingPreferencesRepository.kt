@@ -5,12 +5,17 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONException
 
 data class TingPreferences(
-    val topicName: String = DEFAULT_TOPIC,
+    val subscribedTopics: List<String> = listOf(DEFAULT_TOPIC),
     val redactLockScreen: Boolean = false,
     val insistentHighPriority: Boolean = false
 ) {
+    val topicName: String
+        get() = subscribedTopics.firstOrNull() ?: DEFAULT_TOPIC
+
     companion object {
         const val DEFAULT_TOPIC = "alerts"
     }
@@ -19,6 +24,9 @@ data class TingPreferences(
 interface TingPreferencesRepository {
     val preferences: StateFlow<TingPreferences>
     fun load(): TingPreferences
+    fun setSubscribedTopics(topics: List<String>)
+    fun addTopic(topicName: String)
+    fun removeTopic(topicName: String)
     fun setTopicName(topicName: String)
     fun setRedactLockScreen(redact: Boolean)
     fun setInsistentHighPriority(enabled: Boolean)
@@ -45,13 +53,37 @@ class SharedPreferencesTingPreferencesRepository(
 
     override fun load(): TingPreferences = readFromPrefs()
 
+    override fun setSubscribedTopics(topics: List<String>) {
+        val normalized = normalizeAndValidateTopics(topics)
+        prefs.edit().putString(KEY_SUBSCRIBED_TOPICS, JSONArray(normalized).toString()).commit()
+        _preferences.value = readFromPrefs()
+    }
+
+    override fun addTopic(topicName: String) {
+        val trimmed = topicName.trim()
+        require(isValidFcmTopic(trimmed)) {
+            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
+        }
+        val current = readFromPrefs().subscribedTopics
+        if (trimmed !in current) {
+            setSubscribedTopics(current + trimmed)
+        }
+    }
+
+    override fun removeTopic(topicName: String) {
+        val trimmed = topicName.trim()
+        val current = readFromPrefs().subscribedTopics
+        if (trimmed in current) {
+            setSubscribedTopics(current.filterNot { it == trimmed })
+        }
+    }
+
     override fun setTopicName(topicName: String) {
         val trimmed = topicName.trim()
         require(isValidFcmTopic(trimmed)) {
             "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
         }
-        prefs.edit().putString(KEY_TOPIC_NAME, trimmed).commit()
-        _preferences.value = readFromPrefs()
+        setSubscribedTopics(listOf(trimmed))
     }
 
     override fun setRedactLockScreen(redact: Boolean) {
@@ -65,27 +97,63 @@ class SharedPreferencesTingPreferencesRepository(
     }
 
     private fun readFromPrefs(): TingPreferences {
-        val storedTopic = prefs.getString(KEY_TOPIC_NAME, null)?.trim()
-        val topic = if (storedTopic != null && isValidFcmTopic(storedTopic)) {
-            storedTopic
+        val topics = if (prefs.contains(KEY_SUBSCRIBED_TOPICS)) {
+            parseTopicsJson(prefs.getString(KEY_SUBSCRIBED_TOPICS, null))
         } else {
-            TingPreferences.DEFAULT_TOPIC
+            val storedTopic = prefs.getString(KEY_TOPIC_NAME, null)?.trim()
+            if (storedTopic != null && isValidFcmTopic(storedTopic)) {
+                listOf(storedTopic)
+            } else {
+                listOf(TingPreferences.DEFAULT_TOPIC)
+            }
         }
         val redact = prefs.getBoolean(KEY_REDACT_LOCK_SCREEN, false)
         val insistent = prefs.getBoolean(KEY_INSISTENT_HIGH_PRIORITY, false)
         return TingPreferences(
-            topicName = topic,
+            subscribedTopics = topics,
             redactLockScreen = redact,
             insistentHighPriority = insistent
         )
     }
 
+    private fun parseTopicsJson(raw: String?): List<String> {
+        if (raw == null) return listOf(TingPreferences.DEFAULT_TOPIC)
+        return try {
+            val array = JSONArray(raw)
+            val result = ArrayList<String>(array.length())
+            for (i in 0 until array.length()) {
+                val item = (array.opt(i) as? String)?.trim()
+                if (item != null && isValidFcmTopic(item) && item !in result) {
+                    result.add(item)
+                }
+            }
+            result
+        } catch (_: JSONException) {
+            listOf(TingPreferences.DEFAULT_TOPIC)
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "ting_preferences"
         private const val KEY_TOPIC_NAME = "topic_name"
+        private const val KEY_SUBSCRIBED_TOPICS = "subscribed_topics"
         private const val KEY_REDACT_LOCK_SCREEN = "redact_lock_screen"
         private const val KEY_INSISTENT_HIGH_PRIORITY = "insistent_high_priority"
     }
+}
+
+private fun normalizeAndValidateTopics(topics: List<String>): List<String> {
+    val result = ArrayList<String>(topics.size)
+    for (raw in topics) {
+        val trimmed = raw.trim()
+        require(isValidFcmTopic(trimmed)) {
+            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
+        }
+        if (trimmed !in result) {
+            result.add(trimmed)
+        }
+    }
+    return result
 }
 
 class InMemoryTingPreferencesRepository(
@@ -96,12 +164,38 @@ class InMemoryTingPreferencesRepository(
 
     override fun load(): TingPreferences = _preferences.value
 
+    override fun setSubscribedTopics(topics: List<String>) {
+        val normalized = normalizeAndValidateTopics(topics)
+        _preferences.value = _preferences.value.copy(subscribedTopics = normalized)
+    }
+
+    override fun addTopic(topicName: String) {
+        val trimmed = topicName.trim()
+        require(isValidFcmTopic(trimmed)) {
+            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
+        }
+        val current = _preferences.value.subscribedTopics
+        if (trimmed !in current) {
+            _preferences.value = _preferences.value.copy(subscribedTopics = current + trimmed)
+        }
+    }
+
+    override fun removeTopic(topicName: String) {
+        val trimmed = topicName.trim()
+        val current = _preferences.value.subscribedTopics
+        if (trimmed in current) {
+            _preferences.value = _preferences.value.copy(
+                subscribedTopics = current.filterNot { it == trimmed }
+            )
+        }
+    }
+
     override fun setTopicName(topicName: String) {
         val trimmed = topicName.trim()
         require(isValidFcmTopic(trimmed)) {
             "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
         }
-        _preferences.value = _preferences.value.copy(topicName = trimmed)
+        setSubscribedTopics(listOf(trimmed))
     }
 
     override fun setRedactLockScreen(redact: Boolean) {
