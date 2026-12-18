@@ -479,6 +479,18 @@ fun DetailScreen(
                     Text("Open URL")
                 }
             }
+
+            if (alert.label.isNotBlank()) {
+                Text(
+                    text = "Label: ${alert.label}",
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("detail_label"),
+                )
+            }
         }
     }
 }

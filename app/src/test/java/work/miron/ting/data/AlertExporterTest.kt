@@ -20,6 +20,7 @@ class AlertExporterTest {
                     receivedAtEpochMs = 1_700_000_000_000L,
                     isRead = false,
                     imageUrl = "https://example.com/graph.png",
+                    label = "neo2",
                 ),
                 AlertEntity(
                     id = 2L,
@@ -47,6 +48,7 @@ class AlertExporterTest {
         assertEquals("Service \"api\" unreachable\nCheck logs", first.getString("body"))
         assertEquals("high", first.getString("priority"))
         assertEquals("gatus", first.getString("source"))
+        assertEquals("neo2", first.getString("label"))
         assertEquals("https://gatus.miron.work", first.getString("url"))
         assertEquals("https://example.com/graph.png", first.getString("imageUrl"))
         assertEquals(1_700_000_000_000L, first.getLong("receivedAtEpochMs"))
@@ -55,6 +57,8 @@ class AlertExporterTest {
         val second = array.getJSONObject(1)
         assertEquals(2L, second.getLong("id"))
         assertEquals(true, second.getBoolean("isRead"))
+        assertEquals("", second.getString("label"))
+        assertTrue(second.has("label"))
     }
 
     @Test
@@ -78,14 +82,18 @@ class AlertExporterTest {
                     receivedAtEpochMs = 123456789L,
                     isRead = false,
                     imageUrl = "",
+                    label = "backup",
                 ),
             )
 
         val csv = AlertExporter.toCsv(alerts)
         val expected =
             buildString {
-                append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read\n")
-                append("42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd,https://nas.local,,123456789,false\n")
+                append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label\n")
+                append(
+                    "42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd," +
+                        "https://nas.local,,123456789,false,backup\n",
+                )
             }
         assertEquals(expected, csv)
     }
@@ -93,7 +101,9 @@ class AlertExporterTest {
     @Test
     fun `toCsv exports header only when list is empty`() {
         val csv = AlertExporter.toCsv(emptyList())
-        assertTrue(csv.startsWith("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read\n"))
+        assertTrue(
+            csv.startsWith("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label\n"),
+        )
         assertEquals(1, csv.trimEnd('\n').lines().size)
     }
 }

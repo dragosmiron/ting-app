@@ -9,7 +9,7 @@ import org.json.JSONObject
 object AlertExporter {
     private const val EXPORT_VERSION = 1
     private const val CSV_HEADER =
-        "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read"
+        "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label"
 
     fun toJson(alerts: List<AlertEntity>): String {
         val alertArray = JSONArray()
@@ -21,6 +21,7 @@ object AlertExporter {
                     put("body", alert.body)
                     put("priority", alert.priority)
                     put("source", alert.source)
+                    put("label", alert.label)
                     put("url", alert.url)
                     put("imageUrl", alert.imageUrl)
                     put("receivedAtEpochMs", alert.receivedAtEpochMs)
@@ -50,6 +51,7 @@ object AlertExporter {
                         alert.imageUrl,
                         alert.receivedAtEpochMs.toString(),
                         alert.isRead.toString(),
+                        alert.label,
                     )
                 append(fields.joinToString(",") { escapeCsvField(it) })
                 append('\n')
