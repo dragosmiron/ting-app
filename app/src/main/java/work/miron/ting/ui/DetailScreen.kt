@@ -67,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.AndroidNotificationPresenter
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.fcm.loadAlertBitmap
 
@@ -440,11 +441,11 @@ fun DetailScreen(
                 }
             }
 
-            if (alert.url.isNotBlank()) {
+            if (AndroidNotificationPresenter.isSafeHttpUrl(alert.url)) {
                 Button(
                     onClick = {
                         runCatching {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url))
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
                             context.startActivity(intent)
                         }
                     },

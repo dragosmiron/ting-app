@@ -275,4 +275,88 @@ class AndroidNotificationPresenterTest {
         assertNotNull(highDisabledPosted)
         assertFalse((highDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
     }
+
+    @Test
+    fun `content intent and shade actions do not collide across alert IDs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.present(
+            AlertEntity(
+                id = 1L,
+                title = "Alert 1",
+                body = "Body 1",
+                priority = "normal",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+        presenter.present(
+            AlertEntity(
+                id = 5L,
+                title = "Alert 5",
+                body = "Body 5",
+                priority = "normal",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 2_000L
+            )
+        )
+
+        val alert1 = shadowManager.getNotification(1)
+        val alert5 = shadowManager.getNotification(5)
+        assertNotNull(alert1)
+        assertNotNull(alert5)
+
+        val markReadShadow = Shadows.shadowOf(alert1.actions.first { it.title == "Mark Read" }.actionIntent)
+        assertTrue(markReadShadow.isBroadcastIntent)
+        assertEquals(NotificationActionReceiver.ACTION_MARK_READ, markReadShadow.savedIntent.action)
+        assertEquals(1L, markReadShadow.savedIntent.getLongExtra(NotificationActionReceiver.EXTRA_ALERT_ID, -1L))
+
+        val alert5ContentShadow = Shadows.shadowOf(alert5.contentIntent)
+        assertTrue(alert5ContentShadow.isActivityIntent)
+    }
+
+    @Test
+    fun `open url shade action is omitted for non-http schemes`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.present(
+            AlertEntity(
+                id = 80L,
+                title = "Unsafe URL",
+                body = "Body",
+                priority = "normal",
+                source = "gatus",
+                url = "javascript:alert(1)",
+                receivedAtEpochMs = 1_000L
+            )
+        )
+        presenter.present(
+            AlertEntity(
+                id = 81L,
+                title = "Local File URL",
+                body = "Body",
+                priority = "normal",
+                source = "gatus",
+                url = "file:///etc/passwd",
+                receivedAtEpochMs = 2_000L
+            )
+        )
+
+        val notif80 = shadowManager.getNotification(80)
+        val notif81 = shadowManager.getNotification(81)
+        assertNotNull(notif80)
+        assertNotNull(notif81)
+        assertFalse(notif80.actions.any { it.title == "Open URL" })
+        assertFalse(notif81.actions.any { it.title == "Open URL" })
+    }
 }

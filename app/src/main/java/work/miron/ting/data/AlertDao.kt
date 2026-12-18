@@ -24,9 +24,6 @@ interface AlertDao {
     @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
     suspend fun getAllNewestFirst(): List<AlertEntity>
 
-    @Query("SELECT * FROM alerts WHERE source = :source ORDER BY receivedAtEpochMs DESC, id DESC")
-    fun observeBySourceNewestFirst(source: String): Flow<List<AlertEntity>>
-
     @Query(
         """
         SELECT * FROM alerts
@@ -81,6 +78,9 @@ interface AlertDao {
 
     @Query("SELECT id FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL")
     suspend fun getSnoozedAlertIds(): List<Long>
+
+    @Query("SELECT * FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL AND isRead = 0")
+    suspend fun getPendingSnoozedAlerts(): List<AlertEntity>
 
     @Query("DELETE FROM alerts WHERE id = :id")
     suspend fun deleteById(id: Long)

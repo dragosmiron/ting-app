@@ -61,36 +61,77 @@ import work.miron.ting.data.AlertExporter
 import work.miron.ting.data.MutedSourceEntity
 import java.util.Locale
 
+data class SettingsPrivacyState(
+    val redactLockScreen: Boolean = false,
+    val onToggleRedactLockScreen: (Boolean) -> Unit = {},
+    val insistentHighPriority: Boolean = false,
+    val onToggleInsistentHighPriority: (Boolean) -> Unit = {}
+)
+
+data class SettingsHealthState(
+    val hasNotificationPermission: Boolean = true,
+    val onRequestNotificationPermission: () -> Unit = {},
+    val hasExactAlarmPermission: Boolean = true,
+    val onRequestExactAlarmPermission: () -> Unit = {},
+    val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
+    val onRetryTopicSubscription: () -> Unit = {},
+    val onSendTestNotification: () -> Unit = {}
+)
+
+data class SettingsRetentionState(
+    val preferences: RetentionPreferences = RetentionPreferences(),
+    val onSave: (RetentionPreferences) -> Unit = {},
+    val statusMessage: String? = null
+)
+
+data class SettingsQuietHoursState(
+    val config: QuietHoursConfig = QuietHoursConfig(),
+    val onUpdate: (QuietHoursConfig) -> Unit = {},
+    val mutedSources: List<MutedSourceEntity> = emptyList(),
+    val onUnmuteSource: (String) -> Unit = {}
+)
+
+data class SettingsBackupState(
+    val onLoadAllAlerts: suspend () -> List<AlertEntity> = { emptyList() },
+    val onRestoreBackup: (SettingsBackup) -> Unit = {}
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     currentConfig: FirebaseConfig?,
     topicName: String = TingPreferences.DEFAULT_TOPIC,
     onUpdateTopic: (String) -> Unit = {},
-    redactLockScreen: Boolean = false,
-    onToggleRedactLockScreen: (Boolean) -> Unit = {},
-    insistentHighPriority: Boolean = false,
-    onToggleInsistentHighPriority: (Boolean) -> Unit = {},
-    onSendTestNotification: () -> Unit = {},
-    hasNotificationPermission: Boolean = true,
-    onRequestNotificationPermission: () -> Unit = {},
-    hasExactAlarmPermission: Boolean = true,
-    onRequestExactAlarmPermission: () -> Unit = {},
-    subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
-    onRetryTopicSubscription: () -> Unit = {},
     onSwapConfig: (FirebaseConfig) -> Unit,
     onClearInbox: () -> Unit = {},
-    retentionPreferences: RetentionPreferences = RetentionPreferences(),
-    onSaveRetentionPreferences: (RetentionPreferences) -> Unit = {},
-    retentionStatusMessage: String? = null,
-    onBack: () -> Unit,
-    mutedSources: List<MutedSourceEntity> = emptyList(),
-    onUnmuteSource: (String) -> Unit = {},
-    quietHoursConfig: QuietHoursConfig = QuietHoursConfig(),
-    onUpdateQuietHours: (QuietHoursConfig) -> Unit = {},
-    onLoadAllAlerts: suspend () -> List<AlertEntity> = { emptyList() },
-    onRestoreSettingsBackup: (SettingsBackup) -> Unit = {}
+    privacy: SettingsPrivacyState = SettingsPrivacyState(),
+    health: SettingsHealthState = SettingsHealthState(),
+    retention: SettingsRetentionState = SettingsRetentionState(),
+    quietHours: SettingsQuietHoursState = SettingsQuietHoursState(),
+    backup: SettingsBackupState = SettingsBackupState(),
+    onBack: () -> Unit
 ) {
+    val redactLockScreen = privacy.redactLockScreen
+    val onToggleRedactLockScreen = privacy.onToggleRedactLockScreen
+    val insistentHighPriority = privacy.insistentHighPriority
+    val onToggleInsistentHighPriority = privacy.onToggleInsistentHighPriority
+    val onSendTestNotification = health.onSendTestNotification
+    val hasNotificationPermission = health.hasNotificationPermission
+    val onRequestNotificationPermission = health.onRequestNotificationPermission
+    val hasExactAlarmPermission = health.hasExactAlarmPermission
+    val onRequestExactAlarmPermission = health.onRequestExactAlarmPermission
+    val subscriptionState = health.subscriptionState
+    val onRetryTopicSubscription = health.onRetryTopicSubscription
+    val retentionPreferences = retention.preferences
+    val onSaveRetentionPreferences = retention.onSave
+    val retentionStatusMessage = retention.statusMessage
+    val mutedSources = quietHours.mutedSources
+    val onUnmuteSource = quietHours.onUnmuteSource
+    val quietHoursConfig = quietHours.config
+    val onUpdateQuietHours = quietHours.onUpdate
+    val onLoadAllAlerts = backup.onLoadAllAlerts
+    val onRestoreSettingsBackup = backup.onRestoreBackup
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }

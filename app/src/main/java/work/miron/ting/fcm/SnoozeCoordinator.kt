@@ -161,4 +161,16 @@ class SnoozeCoordinator(
         if (alert.isRead) return
         notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
     }
+
+    suspend fun rescheduleAllPendingSnoozes() {
+        val nowEpochMs = clockEpochMs()
+        for (alert in alertDao.getPendingSnoozedAlerts()) {
+            val snoozedUntil = alert.snoozedUntilEpochMs ?: continue
+            if (snoozedUntil <= nowEpochMs) {
+                fireReminder(alert.id)
+            } else {
+                snoozeScheduler.schedule(alert.id, snoozedUntil)
+            }
+        }
+    }
 }
