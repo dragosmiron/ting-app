@@ -58,6 +58,7 @@ class AlertIngestionCoordinator(
                         isRead = false,
                         isResolved = false,
                         imageUrl = payload.imageUrl,
+                        label = payload.label,
                         snoozedUntilEpochMs = null,
                         updateCount = existing.updateCount + 1,
                         updatedAtEpochMs = nowEpochMs,
@@ -77,6 +78,7 @@ class AlertIngestionCoordinator(
                         url = payload.url,
                         receivedAtEpochMs = payload.receivedAtEpochMs,
                         imageUrl = payload.imageUrl,
+                        label = payload.label,
                         dedupeKey = dedupeKey,
                     )
                 val insertedId = alertDao.insert(draft)
@@ -131,6 +133,7 @@ class AlertIngestionCoordinator(
             source = data["source"]?.trim().orEmpty(),
             url = data["url"]?.trim().orEmpty(),
             imageUrl = data["image"]?.trim().orEmpty(),
+            label = data["label"]?.trim().orEmpty(),
             receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs,
         )
 
@@ -141,6 +144,7 @@ class AlertIngestionCoordinator(
         val source: String,
         val url: String,
         val imageUrl: String,
+        val label: String,
         val receivedAtEpochMs: Long,
     )
 
