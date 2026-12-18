@@ -96,6 +96,7 @@ fun TingAppRoot(
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
     val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
     val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
+    val topicSubscriptionStates by firebaseInitializer.topicSubscriptionStates.collectAsStateWithLifecycle()
     val allMutedSources by remember(mutedSourceDao) {
         mutedSourceDao?.observeAll() ?: flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -246,7 +247,8 @@ fun TingAppRoot(
                 hasExactAlarmPermission = hasExactAlarmPermission,
                 onRequestExactAlarmPermission = onRequestExactAlarmPermission,
                 hasFirebaseConfig = currentConfig != null,
-                topicName = preferences.topicName,
+                subscribedTopics = preferences.subscribedTopics,
+                topicSubscriptionStates = topicSubscriptionStates,
                 subscriptionState = subscriptionState,
                 onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 mutedSources = mutedSourceNames,
@@ -335,10 +337,14 @@ fun TingAppRoot(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
-                topicName = preferences.topicName,
-                onUpdateTopic = { newTopic ->
-                    preferencesRepository.setTopicName(newTopic)
-                    firebaseInitializer.updateTopic(newTopic)
+                subscribedTopics = preferences.subscribedTopics,
+                onAddTopic = { newTopic ->
+                    preferencesRepository.addTopic(newTopic)
+                    firebaseInitializer.subscribeTopic(newTopic)
+                },
+                onRemoveTopic = { topic ->
+                    preferencesRepository.removeTopic(topic)
+                    firebaseInitializer.unsubscribeTopic(topic)
                 },
                 onSwapConfig = { newConfig: FirebaseConfig ->
                     configRepository.save(newConfig)
@@ -362,6 +368,7 @@ fun TingAppRoot(
                     hasExactAlarmPermission = hasExactAlarmPermission,
                     onRequestExactAlarmPermission = onRequestExactAlarmPermission,
                     subscriptionState = subscriptionState,
+                    topicSubscriptionStates = topicSubscriptionStates,
                     onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                     onSendTestNotification = { notificationPresenter.presentTestNotification() }
                 ),
@@ -390,10 +397,9 @@ fun TingAppRoot(
                 backup = SettingsBackupState(
                     onLoadAllAlerts = { alertDao.getAllNewestFirst() },
                     onRestoreBackup = { backup ->
-                        preferencesRepository.setTopicName(backup.preferences.topicName)
+                        preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
                         preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
                         preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
-                        firebaseInitializer.updateTopic(backup.preferences.topicName)
                         retentionPreferencesRepository?.save(backup.retention)
                         retentionPrefs = backup.retention
                         quietHoursRepository?.save(backup.quietHours)
@@ -403,10 +409,13 @@ fun TingAppRoot(
                                 backup.mutedSources.forEach { dao.upsert(it) }
                             }
                         }
-                        backup.firebaseConfig?.let { restoredConfig ->
+                        val restoredConfig = backup.firebaseConfig
+                        if (restoredConfig != null) {
                             configRepository.save(restoredConfig)
                             firebaseInitializer.reinitialize(restoredConfig)
                             currentConfig = restoredConfig
+                        } else {
+                            firebaseInitializer.syncTopics(backup.preferences.subscribedTopics)
                         }
                     }
                 ),

@@ -33,6 +33,7 @@ object SettingsBackupManager {
         val root = JSONObject().apply {
             put("version", SettingsBackup.CURRENT_VERSION)
             put("topicName", backup.preferences.topicName)
+            put("subscribedTopics", JSONArray(backup.preferences.subscribedTopics))
             put("redactLockScreen", backup.preferences.redactLockScreen)
             put("insistentHighPriority", backup.preferences.insistentHighPriority)
             put(
@@ -131,7 +132,25 @@ object SettingsBackupManager {
     }
 
     private fun parsePreferences(root: JSONObject): Result<TingPreferences> {
-        val topicName = if (root.has("topicName") && !root.isNull("topicName")) {
+        val subscribedTopics = if (root.has("subscribedTopics") && !root.isNull("subscribedTopics")) {
+            val array = root.optJSONArray("subscribedTopics")
+                ?: return Result.failure(IllegalArgumentException("Invalid subscribedTopics list in backup."))
+            val topics = ArrayList<String>(array.length())
+            for (i in 0 until array.length()) {
+                val raw = array.opt(i) as? String
+                    ?: return Result.failure(IllegalArgumentException("Invalid topic entry at index $i in backup."))
+                val trimmed = raw.trim()
+                if (!isValidFcmTopic(trimmed)) {
+                    return Result.failure(
+                        IllegalArgumentException("Invalid FCM topic name '$trimmed' in backup.")
+                    )
+                }
+                if (trimmed !in topics) {
+                    topics.add(trimmed)
+                }
+            }
+            topics
+        } else if (root.has("topicName") && !root.isNull("topicName")) {
             val raw = root.opt("topicName") as? String
                 ?: return Result.failure(IllegalArgumentException("Invalid topicName in backup."))
             val trimmed = raw.trim()
@@ -140,9 +159,9 @@ object SettingsBackupManager {
                     IllegalArgumentException("Invalid FCM topic name '$trimmed' in backup.")
                 )
             }
-            trimmed
+            listOf(trimmed)
         } else {
-            TingPreferences.DEFAULT_TOPIC
+            listOf(TingPreferences.DEFAULT_TOPIC)
         }
 
         val redactLockScreen = if (root.has("redactLockScreen") && !root.isNull("redactLockScreen")) {
@@ -161,7 +180,7 @@ object SettingsBackupManager {
 
         return Result.success(
             TingPreferences(
-                topicName = topicName,
+                subscribedTopics = subscribedTopics,
                 redactLockScreen = redactLockScreen,
                 insistentHighPriority = insistentHighPriority
             )

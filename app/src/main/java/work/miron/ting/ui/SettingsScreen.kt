@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -30,6 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +78,7 @@ data class SettingsHealthState(
     val hasExactAlarmPermission: Boolean = true,
     val onRequestExactAlarmPermission: () -> Unit = {},
     val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
+    val topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     val onRetryTopicSubscription: () -> Unit = {},
     val onSendTestNotification: () -> Unit = {}
 )
@@ -100,8 +105,9 @@ data class SettingsBackupState(
 @Composable
 fun SettingsScreen(
     currentConfig: FirebaseConfig?,
-    topicName: String = TingPreferences.DEFAULT_TOPIC,
-    onUpdateTopic: (String) -> Unit = {},
+    subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
+    onAddTopic: (String) -> Unit = {},
+    onRemoveTopic: (String) -> Unit = {},
     onSwapConfig: (FirebaseConfig) -> Unit,
     onClearInbox: () -> Unit = {},
     privacy: SettingsPrivacyState = SettingsPrivacyState(),
@@ -121,6 +127,7 @@ fun SettingsScreen(
     val hasExactAlarmPermission = health.hasExactAlarmPermission
     val onRequestExactAlarmPermission = health.onRequestExactAlarmPermission
     val subscriptionState = health.subscriptionState
+    val topicSubscriptionStates = health.topicSubscriptionStates
     val onRetryTopicSubscription = health.onRetryTopicSubscription
     val retentionPreferences = retention.preferences
     val onSaveRetentionPreferences = retention.onSave
@@ -134,6 +141,16 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val showFeedback: (String) -> Unit = { message ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showKeepOrClearDialog by remember { mutableStateOf(false) }
     var showClearInboxConfirm by remember { mutableStateOf(false) }
@@ -145,8 +162,10 @@ fun SettingsScreen(
         mutableStateOf(retentionPreferences.maxCount?.toString().orEmpty())
     }
     var retentionError by remember { mutableStateOf<String?>(null) }
-    var topicInput by remember(topicName) { mutableStateOf(topicName) }
+    var topicInput by remember { mutableStateOf("") }
     var topicError by remember { mutableStateOf<String?>(null) }
+    var topicStatusMessage by remember { mutableStateOf<String?>(null) }
+    var testNotificationStatus by remember { mutableStateOf<String?>(null) }
     var editingQuietTimeField by remember { mutableStateOf<QuietTimeField?>(null) }
     var includeFirebaseInBackup by remember { mutableStateOf(false) }
     var exportBackupStatus by remember { mutableStateOf<String?>(null) }
@@ -200,7 +219,7 @@ fun SettingsScreen(
     ) { uri ->
         val backup = SettingsBackup(
             preferences = TingPreferences(
-                topicName = topicName,
+                subscribedTopics = subscribedTopics,
                 redactLockScreen = redactLockScreen,
                 insistentHighPriority = insistentHighPriority
             ),
@@ -312,7 +331,7 @@ fun SettingsScreen(
                     onClick = {
                         showClearInboxConfirm = false
                         onClearInbox()
-                        statusMessage = "Inbox cleared."
+                        showFeedback("Inbox cleared.")
                     },
                     modifier = Modifier.testTag("settings_confirm_clear_inbox_button")
                 ) {
@@ -331,6 +350,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },
@@ -371,7 +391,7 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_project_id")
                     )
                     Text(
-                        text = "Topic: $topicName",
+                        text = "Topics: ${subscribedTopics.joinToString(", ").ifEmpty { "None" }}",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("settings_topic")
                     )
@@ -392,7 +412,10 @@ fun SettingsScreen(
                     )
                     if (subscriptionState == TopicSubscriptionState.FAILED) {
                         OutlinedButton(
-                            onClick = onRetryTopicSubscription,
+                            onClick = {
+                                onRetryTopicSubscription()
+                                showFeedback("Retrying topic subscription...")
+                            },
                             modifier = Modifier
                                 .padding(top = 4.dp)
                                 .testTag("settings_retry_subscribe_button")
@@ -431,21 +454,81 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "FCM Topic",
+                        text = "FCM Topics",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Single FCM Topic subscribed by this device (matches ting-server).",
+                        text = "FCM Topics subscribed by this device (matches ting-server).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (subscribedTopics.isEmpty()) {
+                        Text(
+                            text = "No topics subscribed. Add a topic below to receive alerts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_topics_empty")
+                        )
+                    } else {
+                        subscribedTopics.forEach { topic ->
+                            val perTopicState = topicSubscriptionStates[topic] ?: if (topicSubscriptionStates.isEmpty()) {
+                                subscriptionState
+                            } else {
+                                TopicSubscriptionState.PENDING
+                            }
+                            val perTopicStatusLabel = when (perTopicState) {
+                                TopicSubscriptionState.SUBSCRIBED -> "Subscribed"
+                                TopicSubscriptionState.PENDING -> "Pending"
+                                TopicSubscriptionState.FAILED -> "Failed"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_topic_item_$topic"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = topic,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = perTopicStatusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (perTopicState == TopicSubscriptionState.FAILED) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.testTag("settings_topic_status_$topic")
+                                )
+                                IconButton(
+                                    onClick = {
+                                        topicError = null
+                                        onRemoveTopic(topic)
+                                        val msg = "Removed topic '$topic'."
+                                        topicStatusMessage = msg
+                                        showFeedback(msg)
+                                    },
+                                    modifier = Modifier.testTag("settings_remove_topic_$topic")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove topic $topic"
+                                    )
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = topicInput,
                         onValueChange = {
                             topicInput = it
                             topicError = null
+                            topicStatusMessage = null
                         },
-                        label = { Text("Topic name") },
+                        label = { Text("Add topic") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -459,6 +542,14 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("settings_topic_error")
                         )
                     }
+                    topicStatusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("settings_topic_status_message")
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -467,16 +558,23 @@ fun SettingsScreen(
                             onClick = {
                                 val trimmed = topicInput.trim()
                                 if (!isValidFcmTopic(trimmed)) {
+                                    topicStatusMessage = null
                                     topicError = "Topic must be 1-900 characters (letters, digits, - _ . ~ %)."
+                                } else if (trimmed in subscribedTopics) {
+                                    topicStatusMessage = null
+                                    topicError = "Topic '$trimmed' is already subscribed."
                                 } else {
                                     topicError = null
-                                    onUpdateTopic(trimmed)
-                                    statusMessage = "Subscribed to topic '$trimmed'."
+                                    topicInput = ""
+                                    onAddTopic(trimmed)
+                                    val msg = "Added topic '$trimmed'."
+                                    topicStatusMessage = msg
+                                    showFeedback(msg)
                                 }
                             },
-                            modifier = Modifier.testTag("settings_save_topic_button")
+                            modifier = Modifier.testTag("settings_add_topic_button")
                         ) {
-                            Text("Save Topic")
+                            Text("Add Topic")
                         }
                     }
                 }
@@ -664,10 +762,20 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("settings_insistent_high_priority_switch")
                         )
                     }
+                    testNotificationStatus?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("settings_test_notification_status")
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             onSendTestNotification()
-                            statusMessage = "Test notification sent."
+                            val msg = "Test notification sent."
+                            testNotificationStatus = msg
+                            showFeedback(msg)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -811,7 +919,10 @@ fun SettingsScreen(
                                     )
                                 }
                                 TextButton(
-                                    onClick = { onUnmuteSource(muted.source) },
+                                    onClick = {
+                                        onUnmuteSource(muted.source)
+                                        showFeedback("Unmuted ${muted.source}.")
+                                    },
                                     modifier = Modifier.testTag("settings_unmute_${muted.source}")
                                 ) {
                                     Text("Unmute")
@@ -947,7 +1058,8 @@ fun SettingsScreen(
                 hasFirebaseConfig = currentConfig != null,
                 hasNotificationPermission = hasNotificationPermission,
                 subscriptionState = subscriptionState,
-                topicName = topicName,
+                subscribedTopics = subscribedTopics,
+                topicSubscriptionStates = topicSubscriptionStates,
                 hasExactAlarmPermission = hasExactAlarmPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onRetryTopicSubscription = onRetryTopicSubscription,

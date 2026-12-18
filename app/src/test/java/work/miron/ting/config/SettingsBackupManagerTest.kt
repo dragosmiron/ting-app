@@ -13,7 +13,7 @@ class SettingsBackupManagerTest {
 
     private val sampleBackup = SettingsBackup(
         preferences = TingPreferences(
-            topicName = "homelab-prod",
+            subscribedTopics = listOf("alerts", "homelab-prod"),
             redactLockScreen = true,
             insistentHighPriority = true
         ),
@@ -98,6 +98,12 @@ class SettingsBackupManagerTest {
         val badTopic = SettingsBackupManager.parse("""{"version":1,"topicName":"bad topic/name"}""")
         assertTrue(badTopic.isFailure)
         assertTrue(badTopic.exceptionOrNull()?.message?.contains("topic", ignoreCase = true) == true)
+
+        val badSubscribedTopics = SettingsBackupManager.parse(
+            """{"version":1,"subscribedTopics":["alerts","bad topic"]}"""
+        )
+        assertTrue(badSubscribedTopics.isFailure)
+        assertTrue(badSubscribedTopics.exceptionOrNull()?.message?.contains("topic", ignoreCase = true) == true)
 
         val badQuietHours = SettingsBackupManager.parse(
             """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":1500,"endMinuteOfDay":420,"allowHighPriorityBypass":true}}"""

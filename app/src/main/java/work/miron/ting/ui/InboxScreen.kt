@@ -109,7 +109,8 @@ fun InboxScreen(
     hasExactAlarmPermission: Boolean = true,
     onRequestExactAlarmPermission: () -> Unit = {},
     hasFirebaseConfig: Boolean = true,
-    topicName: String = TingPreferences.DEFAULT_TOPIC,
+    subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
+    topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     onRetryTopicSubscription: () -> Unit = {},
     searchQuery: String = "",
@@ -351,8 +352,12 @@ fun InboxScreen(
                 )
             }
             if (subscriptionState == TopicSubscriptionState.FAILED) {
+                val failedTopics = subscribedTopics.filter {
+                    topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
+                }.ifEmpty { subscribedTopics }
+                val topicSummary = failedTopics.joinToString(", ").ifEmpty { TingPreferences.DEFAULT_TOPIC }
                 InboxWarningBanner(
-                    message = "Failed to subscribe to '$topicName' topic. Check network and retry.",
+                    message = "Failed to subscribe to '$topicSummary'. Check network and retry.",
                     actionLabel = "Retry subscribe",
                     onAction = onRetryTopicSubscription,
                     testTag = "subscription_warning_banner"
@@ -534,7 +539,8 @@ fun InboxScreen(
                                 hasFirebaseConfig = hasFirebaseConfig,
                                 hasNotificationPermission = hasNotificationPermission,
                                 subscriptionState = subscriptionState,
-                                topicName = topicName,
+                                subscribedTopics = subscribedTopics,
+                                topicSubscriptionStates = topicSubscriptionStates,
                                 hasExactAlarmPermission = hasExactAlarmPermission,
                                 onRequestNotificationPermission = onRequestNotificationPermission,
                                 onRetryTopicSubscription = onRetryTopicSubscription,

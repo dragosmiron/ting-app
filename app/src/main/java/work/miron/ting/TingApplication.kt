@@ -39,7 +39,10 @@ class TingApplication : Application() {
     }
 
     val firebaseInitializer: FirebaseInitializer by lazy {
-        AndroidFirebaseInitializer(this) { preferencesRepository.load().topicName }
+        AndroidFirebaseInitializer(
+            context = this,
+            topicsProvider = { preferencesRepository.load().subscribedTopics }
+        )
     }
 
     val database: TingDatabase by lazy {
