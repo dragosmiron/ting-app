@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import work.miron.ting.data.AlertDao
+import work.miron.ting.data.AlertEntity
 import java.time.Instant
 import java.time.ZoneId
 
@@ -166,6 +167,21 @@ class SnoozeCoordinator(
         val nowEpochMs = clockEpochMs()
         for (alert in alertDao.getPendingSnoozedAlerts()) {
             val snoozedUntil = alert.snoozedUntilEpochMs ?: continue
+            if (snoozedUntil <= nowEpochMs) {
+                fireReminder(alert.id)
+            } else {
+                snoozeScheduler.schedule(alert.id, snoozedUntil)
+            }
+        }
+    }
+
+    suspend fun restoreAlerts(alerts: List<AlertEntity>) {
+        if (alerts.isEmpty()) return
+        alertDao.insertAll(alerts)
+        val nowEpochMs = clockEpochMs()
+        for (alert in alerts) {
+            val snoozedUntil = alert.snoozedUntilEpochMs ?: continue
+            if (alert.isRead) continue
             if (snoozedUntil <= nowEpochMs) {
                 fireReminder(alert.id)
             } else {

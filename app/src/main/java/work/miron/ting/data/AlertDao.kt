@@ -70,7 +70,7 @@ interface AlertDao {
     @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE isRead = 0")
     suspend fun markAllRead()
 
-    @Query("UPDATE alerts SET snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id")
+    @Query("UPDATE alerts SET isRead = 0, snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id")
     suspend fun setSnoozedUntil(id: Long, snoozedUntilEpochMs: Long)
 
     @Query("UPDATE alerts SET snoozedUntilEpochMs = NULL WHERE id = :id")
