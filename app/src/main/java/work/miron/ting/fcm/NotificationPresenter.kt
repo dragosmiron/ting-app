@@ -21,17 +21,25 @@ import work.miron.ting.data.AlertPriority
 
 interface NotificationPresenter {
     fun ensureChannels()
+
     fun present(alert: AlertEntity)
+
     fun presentTestNotification() {}
+
     fun cancel(alertId: Long)
+
     fun cancelAll()
 }
 
 object NoOpNotificationPresenter : NotificationPresenter {
     override fun ensureChannels() = Unit
+
     override fun present(alert: AlertEntity) = Unit
+
     override fun presentTestNotification() = Unit
+
     override fun cancel(alertId: Long) = Unit
+
     override fun cancelAll() = Unit
 }
 
@@ -39,37 +47,37 @@ class AndroidNotificationPresenter(
     private val context: Context,
     private val redactLockScreenProvider: () -> Boolean = { false },
     private val insistentHighPriorityProvider: () -> Boolean = { false },
-    private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap
+    private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap,
 ) : NotificationPresenter {
-
     private val notificationManager: NotificationManager
         get() = context.getSystemService(NotificationManager::class.java)
 
     override fun ensureChannels() {
         val manager = notificationManager ?: return
-        val channels = listOf(
-            NotificationChannel(
-                CHANNEL_LOW,
-                "Low Priority Alerts",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Quiet homelab alerts"
-            },
-            NotificationChannel(
-                CHANNEL_NORMAL,
-                "Normal Priority Alerts",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Standard homelab alerts"
-            },
-            NotificationChannel(
-                CHANNEL_HIGH,
-                "High Priority Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Urgent homelab alerts"
-            }
-        )
+        val channels =
+            listOf(
+                NotificationChannel(
+                    CHANNEL_LOW,
+                    "Low Priority Alerts",
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = "Quiet homelab alerts"
+                },
+                NotificationChannel(
+                    CHANNEL_NORMAL,
+                    "Normal Priority Alerts",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "Standard homelab alerts"
+                },
+                NotificationChannel(
+                    CHANNEL_HIGH,
+                    "High Priority Alerts",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Urgent homelab alerts"
+                },
+            )
         manager.createNotificationChannels(channels)
     }
 
@@ -78,95 +86,104 @@ class AndroidNotificationPresenter(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
-                Manifest.permission.POST_NOTIFICATIONS
+                Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
 
         val channelId = channelIdFor(alert.alertPriority)
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_ALERT_ID, alert.id)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val openIntent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_ALERT_ID, alert.id)
+            }
+        val pendingIntent =
+            PendingIntent.getActivity(
+                context,
+                requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         val title = alert.title.ifBlank { "Ting Alert" }
-        val picture = alert.imageUrl
-            .takeIf { it.isNotBlank() }
-            ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
-        val style: NotificationCompat.Style = if (picture != null) {
-            NotificationCompat.BigPictureStyle()
-                .bigPicture(picture)
-                .setBigContentTitle(title)
-                .let { bigPicture ->
-                    if (alert.body.isNotBlank()) {
-                        bigPicture.setSummaryText(alert.body)
-                    } else {
-                        bigPicture
+        val picture =
+            alert.imageUrl
+                .takeIf { it.isNotBlank() }
+                ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
+        val style: NotificationCompat.Style =
+            if (picture != null) {
+                NotificationCompat
+                    .BigPictureStyle()
+                    .bigPicture(picture)
+                    .setBigContentTitle(title)
+                    .let { bigPicture ->
+                        if (alert.body.isNotBlank()) {
+                            bigPicture.setSummaryText(alert.body)
+                        } else {
+                            bigPicture
+                        }
                     }
-                }
-        } else {
-            NotificationCompat.BigTextStyle().bigText(alert.body)
-        }
+            } else {
+                NotificationCompat.BigTextStyle().bigText(alert.body)
+            }
 
         val groupName = groupNameFor(alert.source)
         val groupKey = groupKeyFor(alert.source)
 
-        val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(alert.body)
-            .setStyle(style)
-            .setPriority(compatPriorityFor(alert.alertPriority))
-            .setSubText(alert.source.takeIf { it.isNotBlank() })
-            .setContentIntent(pendingIntent)
-            .setGroup(groupKey)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-            .setAutoCancel(true)
-            .addAction(
-                0,
-                "Mark Read",
-                actionBroadcastPendingIntent(
-                    alertId = alert.id,
-                    action = NotificationActionReceiver.ACTION_MARK_READ,
-                    requestCodeOffset = REQUEST_OFFSET_MARK_READ
+        val builder =
+            NotificationCompat
+                .Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(alert.body)
+                .setStyle(style)
+                .setPriority(compatPriorityFor(alert.alertPriority))
+                .setSubText(alert.source.takeIf { it.isNotBlank() })
+                .setContentIntent(pendingIntent)
+                .setGroup(groupKey)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setAutoCancel(true)
+                .addAction(
+                    0,
+                    "Mark Read",
+                    actionBroadcastPendingIntent(
+                        alertId = alert.id,
+                        action = NotificationActionReceiver.ACTION_MARK_READ,
+                        requestCodeOffset = REQUEST_OFFSET_MARK_READ,
+                    ),
+                ).addAction(
+                    0,
+                    "Snooze",
+                    actionBroadcastPendingIntent(
+                        alertId = alert.id,
+                        action = NotificationActionReceiver.ACTION_SNOOZE,
+                        requestCodeOffset = REQUEST_OFFSET_SNOOZE,
+                    ),
                 )
-            )
-            .addAction(
-                0,
-                "Snooze",
-                actionBroadcastPendingIntent(
-                    alertId = alert.id,
-                    action = NotificationActionReceiver.ACTION_SNOOZE,
-                    requestCodeOffset = REQUEST_OFFSET_SNOOZE
-                )
-            )
 
         if (isSafeHttpUrl(alert.url)) {
             val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
-            val openUrlPendingIntent = PendingIntent.getActivity(
-                context,
-                requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
-                openUrlIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            val openUrlPendingIntent =
+                PendingIntent.getActivity(
+                    context,
+                    requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
+                    openUrlIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
             builder.addAction(0, "Open URL", openUrlPendingIntent)
         }
 
         val redactLockScreen = redactLockScreenProvider()
         if (redactLockScreen) {
-            val publicVersion = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Ting")
-                .setContentText("New alert received")
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .build()
+            val publicVersion =
+                NotificationCompat
+                    .Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("Ting")
+                    .setContentText("New alert received")
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .build()
             builder
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicVersion)
@@ -174,30 +191,35 @@ class AndroidNotificationPresenter(
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         }
 
-        val notification = builder.build().apply {
-            if (alert.alertPriority == AlertPriority.HIGH && insistentHighPriorityProvider()) {
-                flags = flags or Notification.FLAG_INSISTENT
+        val notification =
+            builder.build().apply {
+                if (alert.alertPriority == AlertPriority.HIGH && insistentHighPriorityProvider()) {
+                    flags = flags or Notification.FLAG_INSISTENT
+                }
             }
-        }
 
-        val summaryBuilder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(groupName)
-            .setContentText(title)
-            .setStyle(NotificationCompat.InboxStyle().setSummaryText(groupName))
-            .setGroup(groupKey)
-            .setGroupSummary(true)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-            .setPriority(compatPriorityFor(alert.alertPriority))
-            .setAutoCancel(true)
+        val summaryBuilder =
+            NotificationCompat
+                .Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(groupName)
+                .setContentText(title)
+                .setStyle(NotificationCompat.InboxStyle().setSummaryText(groupName))
+                .setGroup(groupKey)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setPriority(compatPriorityFor(alert.alertPriority))
+                .setAutoCancel(true)
 
         if (redactLockScreen) {
-            val publicSummary = NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Ting")
-                .setContentText("New alert received")
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .build()
+            val publicSummary =
+                NotificationCompat
+                    .Builder(context, channelId)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("Ting")
+                    .setContentText("New alert received")
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .build()
             summaryBuilder
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicSummary)
@@ -223,25 +245,28 @@ class AndroidNotificationPresenter(
                 priority = AlertPriority.HIGH.wireValue,
                 source = "diagnostics",
                 url = "",
-                receivedAtEpochMs = System.currentTimeMillis()
-            )
+                receivedAtEpochMs = System.currentTimeMillis(),
+            ),
         )
     }
 
     override fun cancel(alertId: Long) {
         val compat = NotificationManagerCompat.from(context)
         val manager = notificationManager
-        val cancelledGroup = manager?.activeNotifications
-            ?.firstOrNull { it.id == alertId.toInt() }
-            ?.notification
-            ?.group
+        val cancelledGroup =
+            manager
+                ?.activeNotifications
+                ?.firstOrNull { it.id == alertId.toInt() }
+                ?.notification
+                ?.group
         compat.cancel(alertId.toInt())
         if (cancelledGroup != null) {
-            val hasRemainingChildren = manager.activeNotifications.any { sbn ->
-                sbn.id != alertId.toInt() &&
-                    sbn.notification.group == cancelledGroup &&
-                    (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
-            }
+            val hasRemainingChildren =
+                manager.activeNotifications.any { sbn ->
+                    sbn.id != alertId.toInt() &&
+                        sbn.notification.group == cancelledGroup &&
+                        (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+                }
             if (!hasRemainingChildren) {
                 compat.cancel(summaryIdFor(cancelledGroup))
             }
@@ -255,17 +280,18 @@ class AndroidNotificationPresenter(
     private fun actionBroadcastPendingIntent(
         alertId: Long,
         action: String,
-        requestCodeOffset: Int
+        requestCodeOffset: Int,
     ): PendingIntent {
-        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
-            this.action = action
-            putExtra(NotificationActionReceiver.EXTRA_ALERT_ID, alertId)
-        }
+        val intent =
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                this.action = action
+                putExtra(NotificationActionReceiver.EXTRA_ALERT_ID, alertId)
+            }
         return PendingIntent.getBroadcast(
             context,
             requestCodeFor(alertId, requestCodeOffset),
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
@@ -290,28 +316,29 @@ class AndroidNotificationPresenter(
             return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
         }
 
-        fun groupNameFor(source: String): String =
-            source.trim().ifBlank { DEFAULT_GROUP_NAME }
+        fun groupNameFor(source: String): String = source.trim().ifBlank { DEFAULT_GROUP_NAME }
 
-        fun groupKeyFor(source: String): String =
-            "$GROUP_KEY_PREFIX${groupNameFor(source)}"
+        fun groupKeyFor(source: String): String = "$GROUP_KEY_PREFIX${groupNameFor(source)}"
 
-        fun summaryIdFor(groupKey: String): Int =
-            SUMMARY_ID_BASE - (groupKey.hashCode() and 0x00FFFFFF)
+        fun summaryIdFor(groupKey: String): Int = SUMMARY_ID_BASE - (groupKey.hashCode() and 0x00FFFFFF)
 
-        private fun requestCodeFor(alertId: Long, offset: Int): Int =
-            (alertId.toInt() * 4) + offset
+        private fun requestCodeFor(
+            alertId: Long,
+            offset: Int,
+        ): Int = (alertId.toInt() * 4) + offset
 
-        fun channelIdFor(priority: AlertPriority): String = when (priority) {
-            AlertPriority.LOW -> CHANNEL_LOW
-            AlertPriority.NORMAL -> CHANNEL_NORMAL
-            AlertPriority.HIGH -> CHANNEL_HIGH
-        }
+        fun channelIdFor(priority: AlertPriority): String =
+            when (priority) {
+                AlertPriority.LOW -> CHANNEL_LOW
+                AlertPriority.NORMAL -> CHANNEL_NORMAL
+                AlertPriority.HIGH -> CHANNEL_HIGH
+            }
 
-        private fun compatPriorityFor(priority: AlertPriority): Int = when (priority) {
-            AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
-            AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
-            AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
-        }
+        private fun compatPriorityFor(priority: AlertPriority): Int =
+            when (priority) {
+                AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
+                AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
+                AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
+            }
     }
 }

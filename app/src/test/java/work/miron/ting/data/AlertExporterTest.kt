@@ -6,33 +6,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlertExporterTest {
-
     @Test
     fun `toJson exports valid JSON with version and all alert fields`() {
-        val alerts = listOf(
-            AlertEntity(
-                id = 1L,
-                title = "Gatus Down",
-                body = "Service \"api\" unreachable\nCheck logs",
-                priority = "high",
-                source = "gatus",
-                url = "https://gatus.miron.work",
-                receivedAtEpochMs = 1_700_000_000_000L,
-                isRead = false,
-                imageUrl = "https://example.com/graph.png"
-            ),
-            AlertEntity(
-                id = 2L,
-                title = "Cron OK",
-                body = "Sync done",
-                priority = "low",
-                source = "",
-                url = "",
-                receivedAtEpochMs = 1_699_999_000_000L,
-                isRead = true,
-                imageUrl = ""
+        val alerts =
+            listOf(
+                AlertEntity(
+                    id = 1L,
+                    title = "Gatus Down",
+                    body = "Service \"api\" unreachable\nCheck logs",
+                    priority = "high",
+                    source = "gatus",
+                    url = "https://gatus.miron.work",
+                    receivedAtEpochMs = 1_700_000_000_000L,
+                    isRead = false,
+                    imageUrl = "https://example.com/graph.png",
+                ),
+                AlertEntity(
+                    id = 2L,
+                    title = "Cron OK",
+                    body = "Sync done",
+                    priority = "low",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs = 1_699_999_000_000L,
+                    isRead = true,
+                    imageUrl = "",
+                ),
             )
-        )
 
         val jsonText = AlertExporter.toJson(alerts)
         val root = JSONObject(jsonText)
@@ -66,25 +66,27 @@ class AlertExporterTest {
 
     @Test
     fun `toCsv exports RFC 4180 header and properly escapes commas quotes and newlines`() {
-        val alerts = listOf(
-            AlertEntity(
-                id = 42L,
-                title = "Disk, Full",
-                body = "Line 1\nLine \"2\"",
-                priority = "high",
-                source = "smartd",
-                url = "https://nas.local",
-                receivedAtEpochMs = 123456789L,
-                isRead = false,
-                imageUrl = ""
+        val alerts =
+            listOf(
+                AlertEntity(
+                    id = 42L,
+                    title = "Disk, Full",
+                    body = "Line 1\nLine \"2\"",
+                    priority = "high",
+                    source = "smartd",
+                    url = "https://nas.local",
+                    receivedAtEpochMs = 123456789L,
+                    isRead = false,
+                    imageUrl = "",
+                ),
             )
-        )
 
         val csv = AlertExporter.toCsv(alerts)
-        val expected = buildString {
-            append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read\n")
-            append("42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd,https://nas.local,,123456789,false\n")
-        }
+        val expected =
+            buildString {
+                append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read\n")
+                append("42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd,https://nas.local,,123456789,false\n")
+            }
         assertEquals(expected, csv)
     }
 

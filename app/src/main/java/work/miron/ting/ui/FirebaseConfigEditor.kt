@@ -40,7 +40,7 @@ fun FirebaseConfigEditor(
     errorTag: String,
     statusMessage: String? = null,
     statusTag: String? = null,
-    onConfigSubmitted: (FirebaseConfig) -> Unit
+    onConfigSubmitted: (FirebaseConfig) -> Unit,
 ) {
     val context = LocalContext.current
     var showManualForm by remember { mutableStateOf(false) }
@@ -50,79 +50,90 @@ fun FirebaseConfigEditor(
     var gcmSenderId by remember(initialConfig) { mutableStateOf(initialConfig?.gcmSenderId.orEmpty()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val rawJson = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
+    val filePicker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val rawJson =
+                runCatching {
+                    context.contentResolver
+                        .openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                }.getOrNull()
 
-        if (rawJson == null) {
-            errorMessage = "Unable to read the selected file."
-            return@rememberLauncherForActivityResult
+            if (rawJson == null) {
+                errorMessage = "Unable to read the selected file."
+                return@rememberLauncherForActivityResult
+            }
+
+            GoogleServicesParser
+                .parse(rawJson)
+                .onSuccess { parsed ->
+                    errorMessage = null
+                    onConfigSubmitted(parsed)
+                }.onFailure { err ->
+                    errorMessage = err.message ?: "Invalid google-services.json"
+                }
         }
-
-        GoogleServicesParser.parse(rawJson)
-            .onSuccess { parsed ->
-                errorMessage = null
-                onConfigSubmitted(parsed)
-            }
-            .onFailure { err ->
-                errorMessage = err.message ?: "Invalid google-services.json"
-            }
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         errorMessage?.let { err ->
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(errorTag)
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag(errorTag),
             ) {
                 Text(
                     text = err,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(12.dp),
                 )
             }
         }
 
         if (errorMessage == null && statusMessage != null) {
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .let { if (statusTag != null) it.testTag(statusTag) else it }
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .let { if (statusTag != null) it.testTag(statusTag) else it },
             ) {
                 Text(
                     text = statusMessage,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(12.dp),
                 )
             }
         }
 
         Button(
             onClick = { filePicker.launch(arrayOf("application/json", "*/*")) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(importButtonTag)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag(importButtonTag),
         ) {
             Text(importButtonLabel)
         }
 
         OutlinedButton(
             onClick = { showManualForm = !showManualForm },
-            modifier = Modifier
-                .fillMaxWidth()
-                .let { if (manualToggleTag != null) it.testTag(manualToggleTag) else it }
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .let { if (manualToggleTag != null) it.testTag(manualToggleTag) else it },
         ) {
             Text(if (showManualForm) "Hide manual entry" else "Enter manually")
         }
@@ -133,37 +144,38 @@ fun FirebaseConfigEditor(
                 onValueChange = { projectId = it },
                 label = { Text("Project ID") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = applicationId,
                 onValueChange = { applicationId = it },
                 label = { Text("Application ID (mobilesdk_app_id)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
                 label = { Text("API Key (current_key)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = gcmSenderId,
                 onValueChange = { gcmSenderId = it },
                 label = { Text("GCM Sender ID (project_number)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
             Button(
                 onClick = {
-                    val config = FirebaseConfig(
-                        projectId = projectId.trim(),
-                        applicationId = applicationId.trim(),
-                        apiKey = apiKey.trim(),
-                        gcmSenderId = gcmSenderId.trim()
-                    )
+                    val config =
+                        FirebaseConfig(
+                            projectId = projectId.trim(),
+                            applicationId = applicationId.trim(),
+                            apiKey = apiKey.trim(),
+                            gcmSenderId = gcmSenderId.trim(),
+                        )
                     if (!config.isValid()) {
                         errorMessage = "All Firebase fields are required."
                     } else {
@@ -171,9 +183,10 @@ fun FirebaseConfigEditor(
                         onConfigSubmitted(config)
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(manualSaveTag)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag(manualSaveTag),
             ) {
                 Text(manualSaveLabel)
             }

@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 
 interface FirebaseConfigRepository {
     fun load(): FirebaseConfig?
+
     fun save(config: FirebaseConfig)
+
     fun clear()
 }
 
@@ -14,11 +16,10 @@ interface FirebaseConfigRepository {
  * FirebaseConfig before FirebaseMessagingService runs on a cold-start FCM wakeup.
  */
 class SharedPreferencesFirebaseConfigRepository(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) : FirebaseConfigRepository {
-
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
     override fun load(): FirebaseConfig? {
@@ -26,18 +27,20 @@ class SharedPreferencesFirebaseConfigRepository(
         val applicationId = prefs.getString(KEY_APPLICATION_ID, null)?.trim().orEmpty()
         val apiKey = prefs.getString(KEY_API_KEY, null)?.trim().orEmpty()
         val gcmSenderId = prefs.getString(KEY_GCM_SENDER_ID, null)?.trim().orEmpty()
-        val config = FirebaseConfig(
-            projectId = projectId,
-            applicationId = applicationId,
-            apiKey = apiKey,
-            gcmSenderId = gcmSenderId
-        )
+        val config =
+            FirebaseConfig(
+                projectId = projectId,
+                applicationId = applicationId,
+                apiKey = apiKey,
+                gcmSenderId = gcmSenderId,
+            )
         return if (config.isValid()) config else null
     }
 
     override fun save(config: FirebaseConfig) {
         require(config.isValid()) { "FirebaseConfig fields must not be blank" }
-        prefs.edit()
+        prefs
+            .edit()
             .putString(KEY_PROJECT_ID, config.projectId.trim())
             .putString(KEY_APPLICATION_ID, config.applicationId.trim())
             .putString(KEY_API_KEY, config.apiKey.trim())

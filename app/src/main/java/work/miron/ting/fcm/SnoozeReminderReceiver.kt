@@ -9,8 +9,10 @@ import kotlinx.coroutines.launch
 import work.miron.ting.TingApplication
 
 class SnoozeReminderReceiver : BroadcastReceiver() {
-
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         if (intent.action != ACTION_SNOOZE_REMINDER) return
         val alertId = intent.getLongExtra(EXTRA_ALERT_ID, -1L)
         if (alertId <= 0L) return

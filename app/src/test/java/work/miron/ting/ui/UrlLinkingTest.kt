@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class UrlLinkingTest {
-
     @Test
     fun `extracts http and https urls and trims trailing punctuation`() {
         val text = "Check https://gatus.miron.work/status?foo=1&bar=2#top, or http://10.0.0.1:8080/logs."
@@ -14,12 +13,12 @@ class UrlLinkingTest {
         assertEquals("https://gatus.miron.work/status?foo=1&bar=2#top", ranges[0].url)
         assertEquals(
             "https://gatus.miron.work/status?foo=1&bar=2#top",
-            text.substring(ranges[0].start, ranges[0].endExclusive)
+            text.substring(ranges[0].start, ranges[0].endExclusive),
         )
         assertEquals("http://10.0.0.1:8080/logs", ranges[1].url)
         assertEquals(
             "http://10.0.0.1:8080/logs",
-            text.substring(ranges[1].start, ranges[1].endExclusive)
+            text.substring(ranges[1].start, ranges[1].endExclusive),
         )
     }
 

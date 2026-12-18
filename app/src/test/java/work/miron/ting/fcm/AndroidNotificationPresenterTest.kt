@@ -20,7 +20,6 @@ import work.miron.ting.data.AlertEntity
 
 @RunWith(RobolectricTestRunner::class)
 class AndroidNotificationPresenterTest {
-
     @Test
     fun `posts public notification when lock screen redaction is disabled`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -37,8 +36,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "gatus",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
 
         val posted = shadowManager.getNotification(42)
@@ -63,8 +62,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "gatus",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
 
         val posted = shadowManager.getNotification(43)
@@ -109,8 +108,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "cron",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
 
         val posted = shadowManager.getNotification(51)
@@ -143,8 +142,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "gatus",
                 url = "https://ci.homelab.local/job/42",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
 
         val posted = shadowManager.getNotification(52)
@@ -173,8 +172,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "gatus",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
         presenter.present(
             AlertEntity(
@@ -184,8 +183,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "",
                 url = "",
-                receivedAtEpochMs = 2_000L
-            )
+                receivedAtEpochMs = 2_000L,
+            ),
         )
 
         val gatusChild = shadowManager.getNotification(60)
@@ -193,9 +192,10 @@ class AndroidNotificationPresenterTest {
         assertEquals(AndroidNotificationPresenter.groupKeyFor("gatus"), gatusChild.group)
         assertEquals(0, gatusChild.flags and Notification.FLAG_GROUP_SUMMARY)
 
-        val gatusSummary = shadowManager.getNotification(
-            AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor("gatus"))
-        )
+        val gatusSummary =
+            shadowManager.getNotification(
+                AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor("gatus")),
+            )
         assertNotNull(gatusSummary)
         assertEquals(AndroidNotificationPresenter.groupKeyFor("gatus"), gatusSummary.group)
         assertTrue((gatusSummary.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
@@ -205,9 +205,10 @@ class AndroidNotificationPresenterTest {
         assertNotNull(alertsChild)
         assertEquals(AndroidNotificationPresenter.groupKeyFor(""), alertsChild.group)
 
-        val alertsSummary = shadowManager.getNotification(
-            AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor(""))
-        )
+        val alertsSummary =
+            shadowManager.getNotification(
+                AndroidNotificationPresenter.summaryIdFor(AndroidNotificationPresenter.groupKeyFor("")),
+            )
         assertNotNull(alertsSummary)
         assertEquals(AndroidNotificationPresenter.groupKeyFor(""), alertsSummary.group)
         assertTrue((alertsSummary.flags and Notification.FLAG_GROUP_SUMMARY) != 0)
@@ -221,10 +222,11 @@ class AndroidNotificationPresenterTest {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val enabledPresenter = AndroidNotificationPresenter(
-            app,
-            insistentHighPriorityProvider = { true }
-        )
+        val enabledPresenter =
+            AndroidNotificationPresenter(
+                app,
+                insistentHighPriorityProvider = { true },
+            )
         enabledPresenter.present(
             AlertEntity(
                 id = 70L,
@@ -233,8 +235,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "nut",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
         enabledPresenter.present(
             AlertEntity(
@@ -244,8 +246,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "nut",
                 url = "",
-                receivedAtEpochMs = 2_000L
-            )
+                receivedAtEpochMs = 2_000L,
+            ),
         )
 
         val highPosted = shadowManager.getNotification(70)
@@ -256,10 +258,11 @@ class AndroidNotificationPresenterTest {
         assertNotNull(normalPosted)
         assertFalse((normalPosted.flags and Notification.FLAG_INSISTENT) != 0)
 
-        val disabledPresenter = AndroidNotificationPresenter(
-            app,
-            insistentHighPriorityProvider = { false }
-        )
+        val disabledPresenter =
+            AndroidNotificationPresenter(
+                app,
+                insistentHighPriorityProvider = { false },
+            )
         disabledPresenter.present(
             AlertEntity(
                 id = 72L,
@@ -268,8 +271,8 @@ class AndroidNotificationPresenterTest {
                 priority = "high",
                 source = "nut",
                 url = "",
-                receivedAtEpochMs = 3_000L
-            )
+                receivedAtEpochMs = 3_000L,
+            ),
         )
         val highDisabledPosted = shadowManager.getNotification(72)
         assertNotNull(highDisabledPosted)
@@ -292,8 +295,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "gatus",
                 url = "",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
         presenter.present(
             AlertEntity(
@@ -303,8 +306,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "gatus",
                 url = "",
-                receivedAtEpochMs = 2_000L
-            )
+                receivedAtEpochMs = 2_000L,
+            ),
         )
 
         val alert1 = shadowManager.getNotification(1)
@@ -337,8 +340,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "gatus",
                 url = "javascript:alert(1)",
-                receivedAtEpochMs = 1_000L
-            )
+                receivedAtEpochMs = 1_000L,
+            ),
         )
         presenter.present(
             AlertEntity(
@@ -348,8 +351,8 @@ class AndroidNotificationPresenterTest {
                 priority = "normal",
                 source = "gatus",
                 url = "file:///etc/passwd",
-                receivedAtEpochMs = 2_000L
-            )
+                receivedAtEpochMs = 2_000L,
+            ),
         )
 
         val notif80 = shadowManager.getNotification(80)

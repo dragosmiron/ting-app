@@ -12,19 +12,26 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class TopicSubscriptionState {
     PENDING,
     SUBSCRIBED,
-    FAILED
+    FAILED,
 }
 
 interface FirebaseInitializer {
     val subscriptionState: StateFlow<TopicSubscriptionState>
     val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>>
         get() = MutableStateFlow(emptyMap())
+
     fun initialize(config: FirebaseConfig)
+
     fun reinitialize(config: FirebaseConfig)
+
     fun retryTopicSubscription()
+
     fun subscribeTopic(topic: String) {}
+
     fun unsubscribeTopic(topic: String) {}
+
     fun syncTopics(topics: List<String>) {}
+
     fun updateTopic(newTopic: String) {
         syncTopics(listOf(newTopic))
     }
@@ -32,24 +39,38 @@ interface FirebaseInitializer {
 
 interface TopicSubscriptionClient {
     fun isFirebaseInitialized(): Boolean
+
     fun initializeApp(config: FirebaseConfig)
+
     fun deleteApps()
-    fun subscribeToTopic(topic: String, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)
-    fun unsubscribeFromTopic(topic: String, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)
+
+    fun subscribeToTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    )
+
+    fun unsubscribeFromTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    )
 }
 
 class AndroidTopicSubscriptionClient(
-    private val context: Context
+    private val context: Context,
 ) : TopicSubscriptionClient {
     override fun isFirebaseInitialized(): Boolean = FirebaseApp.getApps(context).isNotEmpty()
 
     override fun initializeApp(config: FirebaseConfig) {
-        val options = FirebaseOptions.Builder()
-            .setProjectId(config.projectId)
-            .setApplicationId(config.applicationId)
-            .setApiKey(config.apiKey)
-            .setGcmSenderId(config.gcmSenderId)
-            .build()
+        val options =
+            FirebaseOptions
+                .Builder()
+                .setProjectId(config.projectId)
+                .setApplicationId(config.applicationId)
+                .setApiKey(config.apiKey)
+                .setGcmSenderId(config.gcmSenderId)
+                .build()
 
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context, options)
@@ -65,10 +86,12 @@ class AndroidTopicSubscriptionClient(
     override fun subscribeToTopic(
         topic: String,
         onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
     ) {
         runCatching {
-            FirebaseMessaging.getInstance().subscribeToTopic(topic)
+            FirebaseMessaging
+                .getInstance()
+                .subscribeToTopic(topic)
                 .addOnSuccessListener { onSuccess() }
                 .addOnFailureListener { e -> onFailure(e) }
         }.onFailure { e ->
@@ -79,10 +102,12 @@ class AndroidTopicSubscriptionClient(
     override fun unsubscribeFromTopic(
         topic: String,
         onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit
+        onFailure: (Exception) -> Unit,
     ) {
         runCatching {
-            FirebaseMessaging.getInstance().unsubscribeFromTopic(topic)
+            FirebaseMessaging
+                .getInstance()
+                .unsubscribeFromTopic(topic)
                 .addOnSuccessListener { onSuccess() }
                 .addOnFailureListener { e -> onFailure(e) }
         }.onFailure { e ->
@@ -98,9 +123,8 @@ class AndroidTopicSubscriptionClient(
 class AndroidFirebaseInitializer(
     private val context: Context,
     private val topicsProvider: () -> List<String> = { listOf(TingPreferences.DEFAULT_TOPIC) },
-    private val client: TopicSubscriptionClient = AndroidTopicSubscriptionClient(context)
+    private val client: TopicSubscriptionClient = AndroidTopicSubscriptionClient(context),
 ) : FirebaseInitializer {
-
     private val stateLock = Any()
 
     private val _topicSubscriptionStates = MutableStateFlow<Map<String, TopicSubscriptionState>>(emptyMap())
@@ -134,10 +158,11 @@ class AndroidFirebaseInitializer(
     override fun retryTopicSubscription() {
         if (!client.isFirebaseInitialized()) return
         val topics = normalizedTopics(topicsProvider())
-        val toRetry = synchronized(stateLock) {
-            val current = _topicSubscriptionStates.value
-            topics.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
-        }
+        val toRetry =
+            synchronized(stateLock) {
+                val current = _topicSubscriptionStates.value
+                topics.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
+            }
         toRetry.forEach { subscribeToTopicInternal(it) }
     }
 
@@ -160,7 +185,7 @@ class AndroidFirebaseInitializer(
                 onSuccess = {},
                 onFailure = { e ->
                     Log.w(TAG, "Failed to unsubscribe from topic '$trimmed'", e)
-                }
+                },
             )
         }
     }
@@ -168,15 +193,17 @@ class AndroidFirebaseInitializer(
     override fun syncTopics(topics: List<String>) {
         val target = normalizedTopics(topics)
         val targetSet = target.toSet()
-        val toRemove = synchronized(stateLock) {
-            _topicSubscriptionStates.value.keys - targetSet
-        }
+        val toRemove =
+            synchronized(stateLock) {
+                _topicSubscriptionStates.value.keys - targetSet
+            }
         toRemove.forEach { unsubscribeTopic(it) }
         if (!client.isFirebaseInitialized()) return
-        val toSubscribe = synchronized(stateLock) {
-            val current = _topicSubscriptionStates.value
-            target.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
-        }
+        val toSubscribe =
+            synchronized(stateLock) {
+                val current = _topicSubscriptionStates.value
+                target.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
+            }
         toSubscribe.forEach { subscribeToTopicInternal(it) }
     }
 
@@ -205,21 +232,21 @@ class AndroidFirebaseInitializer(
                         updateOverallStateLocked()
                     }
                 }
-            }
+            },
         )
     }
 
     private fun updateOverallStateLocked() {
         val states = _topicSubscriptionStates.value.values
-        _subscriptionState.value = when {
-            states.any { it == TopicSubscriptionState.FAILED } -> TopicSubscriptionState.FAILED
-            states.any { it == TopicSubscriptionState.PENDING } -> TopicSubscriptionState.PENDING
-            else -> TopicSubscriptionState.SUBSCRIBED
-        }
+        _subscriptionState.value =
+            when {
+                states.any { it == TopicSubscriptionState.FAILED } -> TopicSubscriptionState.FAILED
+                states.any { it == TopicSubscriptionState.PENDING } -> TopicSubscriptionState.PENDING
+                else -> TopicSubscriptionState.SUBSCRIBED
+            }
     }
 
-    private fun normalizedTopics(raw: List<String>): List<String> =
-        raw.map { it.trim() }.filter { isValidFcmTopic(it) }.distinct()
+    private fun normalizedTopics(raw: List<String>): List<String> = raw.map { it.trim() }.filter { isValidFcmTopic(it) }.distinct()
 
     companion object {
         const val ALERTS_TOPIC = TingPreferences.DEFAULT_TOPIC

@@ -10,7 +10,6 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class FirebaseConfigRepositoryTest {
-
     @Test
     fun `saves loads and clears FirebaseConfig`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -19,12 +18,13 @@ class FirebaseConfigRepositoryTest {
 
         assertNull(repo.load())
 
-        val config = FirebaseConfig(
-            projectId = "homelab-proj",
-            applicationId = "1:111:android:222",
-            apiKey = "test-api-key",
-            gcmSenderId = "111"
-        )
+        val config =
+            FirebaseConfig(
+                projectId = "homelab-proj",
+                applicationId = "1:111:android:222",
+                apiKey = "test-api-key",
+                gcmSenderId = "111",
+            )
         repo.save(config)
         assertEquals(config, repo.load())
 

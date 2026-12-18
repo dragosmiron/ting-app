@@ -21,7 +21,7 @@ class AlertIngestionCoordinator(
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val autoPruner: AutoPruner? = null,
-    private val snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler
+    private val snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
 ) {
     suspend fun ingest(data: Map<String, String>): AlertEntity? {
         val nowEpochMs = clockEpochMs()
@@ -30,12 +30,13 @@ class AlertIngestionCoordinator(
 
         if (isClear) {
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) } ?: return null
-            val cleared = existing.copy(
-                isRead = true,
-                isResolved = true,
-                snoozedUntilEpochMs = null,
-                updatedAtEpochMs = nowEpochMs
-            )
+            val cleared =
+                existing.copy(
+                    isRead = true,
+                    isResolved = true,
+                    snoozedUntilEpochMs = null,
+                    updatedAtEpochMs = nowEpochMs,
+                )
             alertDao.update(cleared)
             snoozeScheduler.cancel(existing.id)
             notificationPresenter.cancel(existing.id)
@@ -44,40 +45,43 @@ class AlertIngestionCoordinator(
 
         val payload = parsePayload(data, nowEpochMs)
         val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
-        val persisted = if (existing != null) {
-            val updated = existing.copy(
-                title = payload.title,
-                body = payload.body,
-                priority = payload.priority.wireValue,
-                source = payload.source,
-                url = payload.url,
-                receivedAtEpochMs = payload.receivedAtEpochMs,
-                isRead = false,
-                isResolved = false,
-                imageUrl = payload.imageUrl,
-                snoozedUntilEpochMs = null,
-                updateCount = existing.updateCount + 1,
-                updatedAtEpochMs = nowEpochMs
-            )
-            alertDao.update(updated)
-            if (existing.snoozedUntilEpochMs != null) {
-                snoozeScheduler.cancel(existing.id)
+        val persisted =
+            if (existing != null) {
+                val updated =
+                    existing.copy(
+                        title = payload.title,
+                        body = payload.body,
+                        priority = payload.priority.wireValue,
+                        source = payload.source,
+                        url = payload.url,
+                        receivedAtEpochMs = payload.receivedAtEpochMs,
+                        isRead = false,
+                        isResolved = false,
+                        imageUrl = payload.imageUrl,
+                        snoozedUntilEpochMs = null,
+                        updateCount = existing.updateCount + 1,
+                        updatedAtEpochMs = nowEpochMs,
+                    )
+                alertDao.update(updated)
+                if (existing.snoozedUntilEpochMs != null) {
+                    snoozeScheduler.cancel(existing.id)
+                }
+                updated
+            } else {
+                val draft =
+                    AlertEntity(
+                        title = payload.title,
+                        body = payload.body,
+                        priority = payload.priority.wireValue,
+                        source = payload.source,
+                        url = payload.url,
+                        receivedAtEpochMs = payload.receivedAtEpochMs,
+                        imageUrl = payload.imageUrl,
+                        dedupeKey = dedupeKey,
+                    )
+                val insertedId = alertDao.insert(draft)
+                draft.copy(id = insertedId)
             }
-            updated
-        } else {
-            val draft = AlertEntity(
-                title = payload.title,
-                body = payload.body,
-                priority = payload.priority.wireValue,
-                source = payload.source,
-                url = payload.url,
-                receivedAtEpochMs = payload.receivedAtEpochMs,
-                imageUrl = payload.imageUrl,
-                dedupeKey = dedupeKey
-            )
-            val insertedId = alertDao.insert(draft)
-            draft.copy(id = insertedId)
-        }
 
         if (!shouldSuppressNotification(persisted, nowEpochMs)) {
             notificationPresenter.present(persisted)
@@ -86,7 +90,10 @@ class AlertIngestionCoordinator(
         return persisted
     }
 
-    private suspend fun shouldSuppressNotification(alert: AlertEntity, nowEpochMs: Long): Boolean {
+    private suspend fun shouldSuppressNotification(
+        alert: AlertEntity,
+        nowEpochMs: Long,
+    ): Boolean {
         if (alert.source.isNotEmpty() && mutedSourceDao != null) {
             val mute = mutedSourceDao.getBySource(alert.source)
             if (mute != null) {
@@ -113,7 +120,10 @@ class AlertIngestionCoordinator(
         return false
     }
 
-    private fun parsePayload(data: Map<String, String>, nowEpochMs: Long): ParsedAlertPayload =
+    private fun parsePayload(
+        data: Map<String, String>,
+        nowEpochMs: Long,
+    ): ParsedAlertPayload =
         ParsedAlertPayload(
             title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
             body = data["body"]?.trim().orEmpty(),
@@ -121,7 +131,7 @@ class AlertIngestionCoordinator(
             source = data["source"]?.trim().orEmpty(),
             url = data["url"]?.trim().orEmpty(),
             imageUrl = data["image"]?.trim().orEmpty(),
-            receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs
+            receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs,
         )
 
     private data class ParsedAlertPayload(
@@ -131,7 +141,7 @@ class AlertIngestionCoordinator(
         val source: String,
         val url: String,
         val imageUrl: String,
-        val receivedAtEpochMs: Long
+        val receivedAtEpochMs: Long,
     )
 
     private fun parseTimestamp(raw: String?): Long? {

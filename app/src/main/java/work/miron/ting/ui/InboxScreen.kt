@@ -123,7 +123,7 @@ fun InboxScreen(
     mutedSources: Set<String> = emptySet(),
     onMuteSource: (source: String, durationMs: Long?) -> Unit = { _, _ -> },
     onUnmuteSource: (String) -> Unit = {},
-    onSnoozeAlert: (AlertEntity, SnoozePreset) -> Unit = { _, _ -> }
+    onSnoozeAlert: (AlertEntity, SnoozePreset) -> Unit = { _, _ -> },
 ) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -170,7 +170,7 @@ fun InboxScreen(
             onSelectDuration = { durationMs ->
                 onMuteSource(sourceToMute, durationMs)
                 muteDialogSource = null
-            }
+            },
         )
     }
 
@@ -180,7 +180,7 @@ fun InboxScreen(
             onSelectPreset = { preset ->
                 onSnoozeAlert(alertToSnooze, preset)
                 snoozeDialogAlert = null
-            }
+            },
         )
     }
 
@@ -195,7 +195,7 @@ fun InboxScreen(
                         showClearConfirm = false
                         onClearAll()
                     },
-                    modifier = Modifier.testTag("confirm_clear_all_button")
+                    modifier = Modifier.testTag("confirm_clear_all_button"),
                 ) {
                     Text("Clear all")
                 }
@@ -204,7 +204,7 @@ fun InboxScreen(
                 TextButton(onClick = { showClearConfirm = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -233,134 +233,139 @@ fun InboxScreen(
                             onDeleteAlerts(deletedAlerts.map { it.id })
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
-                                val message = if (deletedAlerts.size == 1) {
-                                    "Alert deleted"
-                                } else {
-                                    "${deletedAlerts.size} alerts deleted"
-                                }
-                                val result = snackbarHostState.showSnackbar(
-                                    message = message,
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Short
-                                )
+                                val message =
+                                    if (deletedAlerts.size == 1) {
+                                        "Alert deleted"
+                                    } else {
+                                        "${deletedAlerts.size} alerts deleted"
+                                    }
+                                val result =
+                                    snackbarHostState.showSnackbar(
+                                        message = message,
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Short,
+                                    )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     onRestoreAlerts(deletedAlerts)
                                 }
                             }
                         }
-                    }
+                    },
                 )
             } else {
                 TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Ting")
-                        if (unreadCount > 0) {
-                            Badge(
-                                modifier = Modifier.testTag("unread_count_pill")
-                            ) {
-                                Text(
-                                    text = unreadCount.toString(),
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Ting")
+                            if (unreadCount > 0) {
+                                Badge(
+                                    modifier = Modifier.testTag("unread_count_pill"),
+                                ) {
+                                    Text(
+                                        text = unreadCount.toString(),
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            if (searchExpanded) {
-                                searchExpanded = false
-                                onSearchQueryChange("")
-                            } else {
-                                searchExpanded = true
-                            }
-                        },
-                        modifier = Modifier.testTag("inbox_search_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search alerts"
-                        )
-                    }
-                    if (unreadCount > 0) {
+                    },
+                    actions = {
                         IconButton(
-                            onClick = onMarkAllRead,
-                            modifier = Modifier.testTag("mark_all_read_button")
+                            onClick = {
+                                if (searchExpanded) {
+                                    searchExpanded = false
+                                    onSearchQueryChange("")
+                                } else {
+                                    searchExpanded = true
+                                }
+                            },
+                            modifier = Modifier.testTag("inbox_search_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DoneAll,
-                                contentDescription = "Mark all read"
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search alerts",
                             )
                         }
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings"
-                        )
-                    }
-                    if (alerts.isNotEmpty()) {
-                        Box {
+                        if (unreadCount > 0) {
                             IconButton(
-                                onClick = { overflowExpanded = true },
-                                modifier = Modifier.testTag("inbox_overflow_button")
+                                onClick = onMarkAllRead,
+                                modifier = Modifier.testTag("mark_all_read_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More options"
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = overflowExpanded,
-                                onDismissRequest = { overflowExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Clear all") },
-                                    onClick = {
-                                        overflowExpanded = false
-                                        showClearConfirm = true
-                                    },
-                                    modifier = Modifier.testTag("clear_all_button")
+                                    imageVector = Icons.Default.DoneAll,
+                                    contentDescription = "Mark all read",
                                 )
                             }
                         }
-                    }
-                }
-            )
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings",
+                            )
+                        }
+                        if (alerts.isNotEmpty()) {
+                            Box {
+                                IconButton(
+                                    onClick = { overflowExpanded = true },
+                                    modifier = Modifier.testTag("inbox_overflow_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More options",
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = overflowExpanded,
+                                    onDismissRequest = { overflowExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Clear all") },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showClearConfirm = true
+                                        },
+                                        modifier = Modifier.testTag("clear_all_button"),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
-        }
+        },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
         ) {
             if (!hasNotificationPermission) {
                 InboxWarningBanner(
                     message = "Notifications are disabled. Grant permission to receive alert popups.",
                     actionLabel = "Grant permission",
                     onAction = onRequestNotificationPermission,
-                    testTag = "permission_warning_banner"
+                    testTag = "permission_warning_banner",
                 )
             }
             if (subscriptionState == TopicSubscriptionState.FAILED) {
-                val failedTopics = subscribedTopics.filter {
-                    topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
-                }.ifEmpty { subscribedTopics }
+                val failedTopics =
+                    subscribedTopics
+                        .filter {
+                            topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
+                        }.ifEmpty { subscribedTopics }
                 val topicSummary = failedTopics.joinToString(", ").ifEmpty { TingPreferences.DEFAULT_TOPIC }
                 InboxWarningBanner(
                     message = "Failed to subscribe to '$topicSummary'. Check network and retry.",
                     actionLabel = "Retry subscribe",
                     onAction = onRetryTopicSubscription,
-                    testTag = "subscription_warning_banner"
+                    testTag = "subscription_warning_banner",
                 )
             }
 
@@ -376,33 +381,35 @@ fun InboxScreen(
                                 onSearchQueryChange("")
                                 searchExpanded = false
                             },
-                            modifier = Modifier.testTag("inbox_search_clear_button")
+                            modifier = Modifier.testTag("inbox_search_clear_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search"
+                                contentDescription = "Clear search",
                             )
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("inbox_search_input")
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("inbox_search_input"),
                 )
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilterChip(
                     selected = unreadOnly,
                     onClick = onToggleUnreadOnly,
                     label = { Text("Unread") },
-                    modifier = Modifier.testTag("filter_chip_unread")
+                    modifier = Modifier.testTag("filter_chip_unread"),
                 )
                 AlertPriority.entries.forEach { priority ->
                     val label = priority.wireValue.replaceFirstChar { it.uppercase() }
@@ -412,24 +419,25 @@ fun InboxScreen(
                             onSelectPriority(if (selectedPriority == priority) null else priority)
                         },
                         label = { Text(label) },
-                        modifier = Modifier.testTag("filter_chip_priority_${priority.wireValue}")
+                        modifier = Modifier.testTag("filter_chip_priority_${priority.wireValue}"),
                     )
                 }
             }
 
             if (sources.isNotEmpty()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
                         selected = selectedSource == null,
                         onClick = { onSelectSource(null) },
                         label = { Text("All") },
-                        modifier = Modifier.testTag("source_chip_all")
+                        modifier = Modifier.testTag("source_chip_all"),
                     )
                     sources.forEach { source ->
                         val isMuted = source in mutedSources
@@ -441,23 +449,25 @@ fun InboxScreen(
                             label = {
                                 Text(
                                     text = source,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = FontFamily.Monospace
-                                    )
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                        ),
                                 )
                             },
-                            trailingIcon = if (isMuted) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.NotificationsOff,
-                                        contentDescription = "Muted",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.testTag("source_chip_$source")
+                            trailingIcon =
+                                if (isMuted) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.NotificationsOff,
+                                            contentDescription = "Muted",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            modifier = Modifier.testTag("source_chip_$source"),
                         )
                     }
                 }
@@ -465,22 +475,23 @@ fun InboxScreen(
                 if (activeSource != null) {
                     val isSelectedMuted = activeSource in mutedSources
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.Start
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.Start,
                     ) {
                         if (isSelectedMuted) {
                             TextButton(
                                 onClick = { onUnmuteSource(activeSource) },
-                                modifier = Modifier.testTag("unmute_source_button")
+                                modifier = Modifier.testTag("unmute_source_button"),
                             ) {
                                 Text("Unmute $activeSource")
                             }
                         } else {
                             TextButton(
                                 onClick = { muteDialogSource = activeSource },
-                                modifier = Modifier.testTag("mute_source_button")
+                                modifier = Modifier.testTag("mute_source_button"),
                             ) {
                                 Text("Mute $activeSource")
                             }
@@ -489,34 +500,37 @@ fun InboxScreen(
                 }
             }
 
-            val hasActiveFilters = searchQuery.isNotBlank() ||
-                unreadOnly ||
-                selectedPriority != null ||
-                selectedSource != null
+            val hasActiveFilters =
+                searchQuery.isNotBlank() ||
+                    unreadOnly ||
+                    selectedPriority != null ||
+                    selectedSource != null
 
             if (alerts.isEmpty()) {
                 val activeSource = selectedSource
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp)
-                        .testTag(if (hasActiveFilters) "empty_filtered_inbox" else "empty_inbox"),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(24.dp)
+                            .testTag(if (hasActiveFilters) "empty_filtered_inbox" else "empty_inbox"),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val emptyTitle = when {
-                            !hasActiveFilters -> "No alerts yet"
-                            activeSource != null && !unreadOnly && selectedPriority == null && searchQuery.isBlank() ->
-                                "No alerts for $activeSource"
-                            else -> "No matching alerts"
-                        }
+                        val emptyTitle =
+                            when {
+                                !hasActiveFilters -> "No alerts yet"
+                                activeSource != null && !unreadOnly && selectedPriority == null && searchQuery.isBlank() ->
+                                    "No alerts for $activeSource"
+                                else -> "No matching alerts"
+                            }
                         Text(
                             text = emptyTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         if (hasActiveFilters) {
                             TextButton(
@@ -524,7 +538,7 @@ fun InboxScreen(
                                     searchExpanded = false
                                     onClearFilters()
                                 },
-                                modifier = Modifier.testTag("empty_state_clear_filter_button")
+                                modifier = Modifier.testTag("empty_state_clear_filter_button"),
                             ) {
                                 Text("Show all alerts")
                             }
@@ -533,7 +547,7 @@ fun InboxScreen(
                                 text = "Send a test POST to your ting-server /notify endpoint to see alerts here.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
                             )
                             SetupHealthChecklist(
                                 hasFirebaseConfig = hasFirebaseConfig,
@@ -545,7 +559,7 @@ fun InboxScreen(
                                 onRequestNotificationPermission = onRequestNotificationPermission,
                                 onRetryTopicSubscription = onRetryTopicSubscription,
                                 onRequestExactAlarmPermission = onRequestExactAlarmPermission,
-                                modifier = Modifier.padding(top = 12.dp)
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
                     }
@@ -554,11 +568,12 @@ fun InboxScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("alerts_list"),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .testTag("alerts_list"),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(alerts, key = { it.id }) { alert ->
                             val isSelected = alert.id in selectedIds
@@ -568,11 +583,12 @@ fun InboxScreen(
                                 isSelected = isSelected,
                                 onClick = {
                                     if (isMultiSelect) {
-                                        selectedIds = if (isSelected) {
-                                            selectedIds - alert.id
-                                        } else {
-                                            selectedIds + alert.id
-                                        }
+                                        selectedIds =
+                                            if (isSelected) {
+                                                selectedIds - alert.id
+                                            } else {
+                                                selectedIds + alert.id
+                                            }
                                     } else {
                                         onOpenAlert(alert.id)
                                     }
@@ -586,16 +602,17 @@ fun InboxScreen(
                                     onDeleteAlert(alert.id)
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
-                                        val result = snackbarHostState.showSnackbar(
-                                            message = "Alert deleted",
-                                            actionLabel = "Undo",
-                                            duration = SnackbarDuration.Short
-                                        )
+                                        val result =
+                                            snackbarHostState.showSnackbar(
+                                                message = "Alert deleted",
+                                                actionLabel = "Undo",
+                                                duration = SnackbarDuration.Short,
+                                            )
                                         if (result == SnackbarResult.ActionPerformed) {
                                             onRestoreAlert(alert)
                                         }
                                     }
-                                }
+                                },
                             )
                         }
                     }
@@ -609,17 +626,19 @@ fun InboxScreen(
                                 }
                             },
                             shape = CircleShape,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 12.dp)
-                                .testTag("jump_to_newest_pill")
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                                    .testTag("jump_to_newest_pill"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ArrowUpward,
                                 contentDescription = null,
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(16.dp)
+                                modifier =
+                                    Modifier
+                                        .padding(end = 6.dp)
+                                        .size(16.dp),
                             )
                             Text("Jump to newest")
                         }
@@ -638,65 +657,65 @@ private fun MultiSelectTopAppBar(
     onSelectAll: () -> Unit,
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
 ) {
     TopAppBar(
         modifier = Modifier.testTag("multi_select_top_bar"),
         navigationIcon = {
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.testTag("multi_select_close_button")
+                modifier = Modifier.testTag("multi_select_close_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Exit selection"
+                    contentDescription = "Exit selection",
                 )
             }
         },
         title = {
             Text(
                 text = "$selectedCount selected",
-                modifier = Modifier.testTag("multi_select_count")
+                modifier = Modifier.testTag("multi_select_count"),
             )
         },
         actions = {
             IconButton(
                 onClick = onSelectAll,
-                modifier = Modifier.testTag("multi_select_select_all_button")
+                modifier = Modifier.testTag("multi_select_select_all_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.SelectAll,
-                    contentDescription = "Select all"
+                    contentDescription = "Select all",
                 )
             }
             IconButton(
                 onClick = onMarkRead,
-                modifier = Modifier.testTag("multi_select_mark_read_button")
+                modifier = Modifier.testTag("multi_select_mark_read_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.MarkEmailRead,
-                    contentDescription = "Mark read"
+                    contentDescription = "Mark read",
                 )
             }
             IconButton(
                 onClick = onMarkUnread,
-                modifier = Modifier.testTag("multi_select_mark_unread_button")
+                modifier = Modifier.testTag("multi_select_mark_unread_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.MarkEmailUnread,
-                    contentDescription = "Mark unread"
+                    contentDescription = "Mark unread",
                 )
             }
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.testTag("multi_select_delete_button")
+                modifier = Modifier.testTag("multi_select_delete_button"),
             ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete selected"
+                    contentDescription = "Delete selected",
                 )
             }
-        }
+        },
     )
 }
 
@@ -710,25 +729,26 @@ private fun AlertRow(
     onLongClick: () -> Unit,
     onToggleRead: () -> Unit,
     onSnoozeClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val currentOnToggleRead by rememberUpdatedState(onToggleRead)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    currentOnDismiss()
-                    true
+    val dismissState =
+        rememberSwipeToDismissBoxState(
+            confirmValueChange = { value ->
+                when (value) {
+                    SwipeToDismissBoxValue.EndToStart -> {
+                        currentOnDismiss()
+                        true
+                    }
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        currentOnToggleRead()
+                        false
+                    }
+                    SwipeToDismissBoxValue.Settled -> false
                 }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    currentOnToggleRead()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
+            },
+        )
 
     SwipeToDismissBox(
         state = dismissState,
@@ -737,103 +757,115 @@ private fun AlertRow(
         backgroundContent = {
             val isStartToEnd = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        color = if (isStartToEnd) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        },
-                        shape = MaterialTheme.shapes.medium
-                    )
-                    .padding(horizontal = 20.dp),
-                contentAlignment = if (isStartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            color =
+                                if (isStartToEnd) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                },
+                            shape = MaterialTheme.shapes.medium,
+                        ).padding(horizontal = 20.dp),
+                contentAlignment = if (isStartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 if (isStartToEnd) {
                     Icon(
-                        imageVector = if (alert.isRead) {
-                            Icons.Default.MarkEmailUnread
-                        } else {
-                            Icons.Default.MarkEmailRead
-                        },
+                        imageVector =
+                            if (alert.isRead) {
+                                Icons.Default.MarkEmailUnread
+                            } else {
+                                Icons.Default.MarkEmailRead
+                            },
                         contentDescription = if (alert.isRead) "Mark unread" else "Mark read",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Delete alert",
-                        tint = MaterialTheme.colorScheme.onErrorContainer
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
             }
         },
-        modifier = Modifier.testTag("alert_item_${alert.id}")
+        modifier = Modifier.testTag("alert_item_${alert.id}"),
     ) {
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick
-                ),
-            colors = when {
-                isSelected -> CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-                alert.isRead -> CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        .copy(alpha = 0.35f)
-                        .compositeOver(MaterialTheme.colorScheme.surface)
-                )
-                else -> CardDefaults.cardColors()
-            },
-            elevation = if (alert.isRead && !isSelected) {
-                CardDefaults.cardElevation(defaultElevation = 0.dp)
-            } else {
-                CardDefaults.cardElevation()
-            }
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    ),
+            colors =
+                when {
+                    isSelected ->
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        )
+                    alert.isRead ->
+                        CardDefaults.cardColors(
+                            containerColor =
+                                MaterialTheme.colorScheme.surfaceVariant
+                                    .copy(alpha = 0.35f)
+                                    .compositeOver(MaterialTheme.colorScheme.surface),
+                        )
+                    else -> CardDefaults.cardColors()
+                },
+            elevation =
+                if (alert.isRead && !isSelected) {
+                    CardDefaults.cardElevation(defaultElevation = 0.dp)
+                } else {
+                    CardDefaults.cardElevation()
+                },
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (alert.isRead && !isSelected) 0.6f else 1f)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .alpha(if (alert.isRead && !isSelected) 0.6f else 1f)
+                        .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (isMultiSelect) {
                         Icon(
-                            imageVector = if (isSelected) {
-                                Icons.Default.CheckCircle
-                            } else {
-                                Icons.Default.RadioButtonUnchecked
-                            },
+                            imageVector =
+                                if (isSelected) {
+                                    Icons.Default.CheckCircle
+                                } else {
+                                    Icons.Default.RadioButtonUnchecked
+                                },
                             contentDescription = if (isSelected) "Selected" else "Not selected",
-                            tint = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .size(18.dp)
+                            tint =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            modifier =
+                                Modifier
+                                    .padding(end = 8.dp)
+                                    .size(18.dp),
                         )
                     } else if (!alert.isRead) {
                         Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .size(8.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    shape = CircleShape
-                                )
-                                .testTag("unread_dot_${alert.id}")
+                            modifier =
+                                Modifier
+                                    .padding(end = 8.dp)
+                                    .size(8.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = CircleShape,
+                                    ).testTag("unread_dot_${alert.id}"),
                         )
                     }
                     Text(
@@ -842,7 +874,7 @@ private fun AlertRow(
                         fontWeight = if (!alert.isRead) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     PriorityBadge(priority = alert.alertPriority)
                 }
@@ -853,36 +885,37 @@ private fun AlertRow(
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = alert.source.ifBlank { "unknown" },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("alert_source_${alert.id}")
+                        modifier = Modifier.testTag("alert_source_${alert.id}"),
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (alert.isResolved) {
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("alert_resolved_badge_${alert.id}")
+                                modifier = Modifier.testTag("alert_resolved_badge_${alert.id}"),
                             ) {
                                 Text(
                                     text = "Resolved",
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 4.dp),
                                 )
                             }
                         }
@@ -890,11 +923,11 @@ private fun AlertRow(
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.testTag("alert_updated_badge_${alert.id}")
+                                modifier = Modifier.testTag("alert_updated_badge_${alert.id}"),
                             ) {
                                 Text(
                                     text = "Updated ${alert.updateCount}x",
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 4.dp),
                                 )
                             }
                         }
@@ -902,11 +935,11 @@ private fun AlertRow(
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.testTag("alert_snoozed_badge_${alert.id}")
+                                modifier = Modifier.testTag("alert_snoozed_badge_${alert.id}"),
                             ) {
                                 Text(
                                     text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 4.dp),
                                 )
                             }
                         }
@@ -915,31 +948,34 @@ private fun AlertRow(
                                 imageVector = Icons.Default.Link,
                                 contentDescription = "Has link",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .testTag("alert_link_icon_${alert.id}")
+                                modifier =
+                                    Modifier
+                                        .size(14.dp)
+                                        .testTag("alert_link_icon_${alert.id}"),
                             )
                         }
                         Text(
                             text = formatRelativeTimestamp(alert.receivedAtEpochMs),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("alert_timestamp_${alert.id}")
+                            modifier = Modifier.testTag("alert_timestamp_${alert.id}"),
                         )
                         if (!isMultiSelect) {
                             IconButton(
                                 onClick = onSnoozeClick,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .testTag("snooze_alert_button_${alert.id}")
+                                modifier =
+                                    Modifier
+                                        .size(24.dp)
+                                        .testTag("snooze_alert_button_${alert.id}"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Snooze,
                                     contentDescription = "Snooze alert",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
@@ -955,11 +991,11 @@ fun PriorityBadge(priority: AlertPriority) {
     val colors = priorityColors(priority)
     Badge(
         containerColor = colors.container,
-        contentColor = colors.onContainer
+        contentColor = colors.onContainer,
     ) {
         Text(
             text = priority.wireValue.uppercase(),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         )
     }
 }
@@ -969,29 +1005,32 @@ private fun InboxWarningBanner(
     message: String,
     actionLabel: String,
     onAction: () -> Unit,
-    testTag: String
+    testTag: String,
 ) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .testTag(testTag)
+        colors =
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .testTag(testTag),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onAction) {
                 Text(actionLabel)

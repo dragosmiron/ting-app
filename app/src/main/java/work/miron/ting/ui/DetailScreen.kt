@@ -71,17 +71,22 @@ import work.miron.ting.fcm.AndroidNotificationPresenter
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.fcm.loadAlertBitmap
 
-val LocalAlertImageLoader = staticCompositionLocalOf<suspend (String) -> ImageBitmap?> {
-    { url ->
-        withContext(Dispatchers.IO) {
-            loadAlertBitmap(url)?.asImageBitmap()
+val LocalAlertImageLoader =
+    staticCompositionLocalOf<suspend (String) -> ImageBitmap?> {
+        { url ->
+            withContext(Dispatchers.IO) {
+                loadAlertBitmap(url)?.asImageBitmap()
+            }
         }
     }
-}
 
 private sealed interface AlertImageState {
     data object Loading : AlertImageState
-    data class Loaded(val bitmap: ImageBitmap) : AlertImageState
+
+    data class Loaded(
+        val bitmap: ImageBitmap,
+    ) : AlertImageState
+
     data object Error : AlertImageState
 }
 
@@ -96,7 +101,7 @@ fun DetailScreen(
     onMuteSource: (durationMs: Long?) -> Unit = {},
     onUnmuteSource: () -> Unit = {},
     onSnooze: (SnoozePreset) -> Unit = {},
-    onCancelSnooze: () -> Unit = {}
+    onCancelSnooze: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -112,7 +117,7 @@ fun DetailScreen(
             onSelectDuration = { durationMs ->
                 onMuteSource(durationMs)
                 showMuteDialog = false
-            }
+            },
         )
     }
 
@@ -122,7 +127,7 @@ fun DetailScreen(
             onSelectPreset = { preset ->
                 onSnooze(preset)
                 showSnoozeDialog = false
-            }
+            },
         )
     }
 
@@ -134,11 +139,11 @@ fun DetailScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("detail_back_button")
+                        modifier = Modifier.testTag("detail_back_button"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Back",
                         )
                     }
                 },
@@ -147,21 +152,21 @@ fun DetailScreen(
                         if (alert.isRead) {
                             IconButton(
                                 onClick = { onMarkUnread(alert.id) },
-                                modifier = Modifier.testTag("detail_mark_unread_button")
+                                modifier = Modifier.testTag("detail_mark_unread_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.MarkEmailUnread,
-                                    contentDescription = "Mark unread"
+                                    contentDescription = "Mark unread",
                                 )
                             }
                         }
                         IconButton(
                             onClick = { showSnoozeDialog = true },
-                            modifier = Modifier.testTag("detail_snooze_button")
+                            modifier = Modifier.testTag("detail_snooze_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Snooze,
-                                contentDescription = "Snooze alert"
+                                contentDescription = "Snooze alert",
                             )
                         }
                         IconButton(
@@ -171,51 +176,53 @@ fun DetailScreen(
                                     snackbarHostState.showSnackbar("Copied to clipboard")
                                 }
                             },
-                            modifier = Modifier.testTag("detail_copy_button")
+                            modifier = Modifier.testTag("detail_copy_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy alert"
+                                contentDescription = "Copy alert",
                             )
                         }
                         IconButton(
                             onClick = {
                                 runCatching {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, alert.title)
-                                        putExtra(Intent.EXTRA_TEXT, formatAlertShareText(alert))
-                                    }
+                                    val sendIntent =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, alert.title)
+                                            putExtra(Intent.EXTRA_TEXT, formatAlertShareText(alert))
+                                        }
                                     context.startActivity(Intent.createChooser(sendIntent, "Share alert"))
                                 }
                             },
-                            modifier = Modifier.testTag("detail_share_button")
+                            modifier = Modifier.testTag("detail_share_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Share alert"
+                                contentDescription = "Share alert",
                             )
                         }
                         IconButton(
                             onClick = { onDelete(alert.id) },
-                            modifier = Modifier.testTag("detail_delete_button")
+                            modifier = Modifier.testTag("detail_delete_button"),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete alert"
+                                contentDescription = "Delete alert",
                             )
                         }
                     }
-                }
+                },
             )
-        }
+        },
     ) { innerPadding ->
         if (alert == null) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                contentAlignment = Alignment.Center,
             ) {
                 Text("Alert not found")
             }
@@ -223,24 +230,26 @@ fun DetailScreen(
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = alert.title,
                     style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("detail_title")
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .testTag("detail_title"),
                 )
                 Box(modifier = Modifier.testTag("detail_priority_badge")) {
                     PriorityBadge(priority = alert.alertPriority)
@@ -250,29 +259,30 @@ fun DetailScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.Top,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Source: ${alert.source.ifBlank { "unknown" }}",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
+                        style =
+                            MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.testTag("detail_source")
+                        modifier = Modifier.testTag("detail_source"),
                     )
                     if (alert.source.isNotBlank()) {
                         if (isSourceMuted) {
                             TextButton(
                                 onClick = onUnmuteSource,
-                                modifier = Modifier.testTag("detail_unmute_source_button")
+                                modifier = Modifier.testTag("detail_unmute_source_button"),
                             ) {
                                 Text("Unmute source")
                             }
                         } else {
                             TextButton(
                                 onClick = { showMuteDialog = true },
-                                modifier = Modifier.testTag("detail_mute_source_button")
+                                modifier = Modifier.testTag("detail_mute_source_button"),
                             ) {
                                 Text("Mute source")
                             }
@@ -282,19 +292,21 @@ fun DetailScreen(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = formatTimestamp(alert.receivedAtEpochMs),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
+                        style =
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("detail_timestamp")
+                        modifier = Modifier.testTag("detail_timestamp"),
                     )
                     Text(
                         text = formatRelativeTimestamp(alert.receivedAtEpochMs),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("detail_relative_timestamp")
+                        modifier = Modifier.testTag("detail_relative_timestamp"),
                     )
                 }
             }
@@ -304,17 +316,17 @@ fun DetailScreen(
             if (alert.isResolved || alert.updateCount > 0) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (alert.isResolved) {
                         Badge(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("detail_resolved_badge")
+                            modifier = Modifier.testTag("detail_resolved_badge"),
                         ) {
                             Text(
                                 text = "Resolved",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -322,11 +334,11 @@ fun DetailScreen(
                         Badge(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.testTag("detail_updated_badge")
+                            modifier = Modifier.testTag("detail_updated_badge"),
                         ) {
                             Text(
                                 text = "Updated ${alert.updateCount}x",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -337,21 +349,21 @@ fun DetailScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Badge(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.testTag("detail_snoozed_badge")
+                        modifier = Modifier.testTag("detail_snoozed_badge"),
                     ) {
                         Text(
                             text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
                     TextButton(
                         onClick = onCancelSnooze,
-                        modifier = Modifier.testTag("detail_cancel_snooze_button")
+                        modifier = Modifier.testTag("detail_cancel_snooze_button"),
                     ) {
                         Text("Cancel snooze")
                     }
@@ -362,23 +374,24 @@ fun DetailScreen(
             val linkColor = MaterialTheme.colorScheme.primary
             val urlRanges = remember(bodyText) { extractUrlRanges(bodyText) }
             val bodyContent: @Composable () -> Unit = {
-                val annotatedBody = remember(bodyText, linkColor, urlRanges) {
-                    buildLinkifiedBody(
-                        text = bodyText,
-                        linkColor = linkColor,
-                        urlRanges = urlRanges,
-                        onOpenUrl = { url ->
-                            runCatching {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                context.startActivity(intent)
-                            }
-                        }
-                    )
-                }
+                val annotatedBody =
+                    remember(bodyText, linkColor, urlRanges) {
+                        buildLinkifiedBody(
+                            text = bodyText,
+                            linkColor = linkColor,
+                            urlRanges = urlRanges,
+                            onOpenUrl = { url ->
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    context.startActivity(intent)
+                                }
+                            },
+                        )
+                    }
                 Text(
                     text = annotatedBody,
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.testTag("detail_body")
+                    modifier = Modifier.testTag("detail_body"),
                 )
             }
             if (urlRanges.isEmpty()) {
@@ -397,18 +410,20 @@ fun DetailScreen(
                 LaunchedEffect(alert.imageUrl) {
                     imageState = AlertImageState.Loading
                     val loaded = runCatching { imageLoader(alert.imageUrl) }.getOrNull()
-                    imageState = if (loaded != null) {
-                        AlertImageState.Loaded(loaded)
-                    } else {
-                        AlertImageState.Error
-                    }
+                    imageState =
+                        if (loaded != null) {
+                            AlertImageState.Loaded(loaded)
+                        } else {
+                            AlertImageState.Error
+                        }
                 }
                 when (val state = imageState) {
                     AlertImageState.Loading -> {
                         LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_image_loading")
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("detail_image_loading"),
                         )
                     }
                     is AlertImageState.Loaded -> {
@@ -416,25 +431,27 @@ fun DetailScreen(
                             bitmap = state.bitmap,
                             contentDescription = "Alert image preview",
                             contentScale = ContentScale.FillWidth,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .testTag("detail_image_preview")
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .testTag("detail_image_preview"),
                         )
                     }
                     AlertImageState.Error -> {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("detail_image_error")
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("detail_image_error"),
                         ) {
                             Text(
                                 text = "Image preview unavailable",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp)
+                                modifier = Modifier.padding(12.dp),
                             )
                         }
                     }
@@ -449,14 +466,15 @@ fun DetailScreen(
                             context.startActivity(intent)
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("detail_open_url_button")
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("detail_open_url_button"),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier.padding(end = 8.dp),
                     )
                     Text("Open URL")
                 }
@@ -465,24 +483,25 @@ fun DetailScreen(
     }
 }
 
-fun formatAlertShareText(alert: AlertEntity): String = buildString {
-    append(alert.title)
-    if (alert.source.isNotBlank()) {
-        append("\nSource: ").append(alert.source)
+fun formatAlertShareText(alert: AlertEntity): String =
+    buildString {
+        append(alert.title)
+        if (alert.source.isNotBlank()) {
+            append("\nSource: ").append(alert.source)
+        }
+        append("\nPriority: ").append(alert.alertPriority.wireValue)
+        if (alert.body.isNotBlank()) {
+            append("\n\n").append(alert.body)
+        }
+        if (alert.url.isNotBlank()) {
+            append("\n\n").append(alert.url)
+        }
     }
-    append("\nPriority: ").append(alert.alertPriority.wireValue)
-    if (alert.body.isNotBlank()) {
-        append("\n\n").append(alert.body)
-    }
-    if (alert.url.isNotBlank()) {
-        append("\n\n").append(alert.url)
-    }
-}
 
 data class UrlRange(
     val url: String,
     val start: Int,
-    val endExclusive: Int
+    val endExclusive: Int,
 )
 
 private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
@@ -490,52 +509,58 @@ private val TRAILING_PUNCTUATION = setOf('.', ',', ';', ':', '!', '?', ']', '}')
 
 fun extractUrlRanges(text: String): List<UrlRange> {
     if (text.isEmpty()) return emptyList()
-    return URL_REGEX.findAll(text).mapNotNull { match ->
-        var end = match.range.last + 1
-        while (end > match.range.first) {
-            val lastChar = text[end - 1]
-            if (lastChar in TRAILING_PUNCTUATION) {
-                end--
-            } else if (lastChar == ')') {
-                val candidate = text.substring(match.range.first, end)
-                val openParens = candidate.count { it == '(' }
-                val closeParens = candidate.count { it == ')' }
-                if (closeParens > openParens) {
+    return URL_REGEX
+        .findAll(text)
+        .mapNotNull { match ->
+            var end = match.range.last + 1
+            while (end > match.range.first) {
+                val lastChar = text[end - 1]
+                if (lastChar in TRAILING_PUNCTUATION) {
                     end--
+                } else if (lastChar == ')') {
+                    val candidate = text.substring(match.range.first, end)
+                    val openParens = candidate.count { it == '(' }
+                    val closeParens = candidate.count { it == ')' }
+                    if (closeParens > openParens) {
+                        end--
+                    } else {
+                        break
+                    }
                 } else {
                     break
                 }
-            } else {
-                break
             }
-        }
-        val url = text.substring(match.range.first, end)
-        if (url == "http://" || url == "https://") null else UrlRange(url, match.range.first, end)
-    }.toList()
+            val url = text.substring(match.range.first, end)
+            if (url == "http://" || url == "https://") null else UrlRange(url, match.range.first, end)
+        }.toList()
 }
 
 fun buildLinkifiedBody(
     text: String,
     linkColor: Color,
     urlRanges: List<UrlRange> = extractUrlRanges(text),
-    onOpenUrl: (String) -> Unit
-): AnnotatedString = buildAnnotatedString {
-    append(text)
-    val linkStyles = TextLinkStyles(
-        style = SpanStyle(
-            color = linkColor,
-            textDecoration = TextDecoration.Underline
-        )
-    )
-    urlRanges.forEach { range ->
-        addLink(
-            url = LinkAnnotation.Url(
-                url = range.url,
-                styles = linkStyles,
-                linkInteractionListener = { onOpenUrl(range.url) }
-            ),
-            start = range.start,
-            end = range.endExclusive
-        )
+    onOpenUrl: (String) -> Unit,
+): AnnotatedString =
+    buildAnnotatedString {
+        append(text)
+        val linkStyles =
+            TextLinkStyles(
+                style =
+                    SpanStyle(
+                        color = linkColor,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+            )
+        urlRanges.forEach { range ->
+            addLink(
+                url =
+                    LinkAnnotation.Url(
+                        url = range.url,
+                        styles = linkStyles,
+                        linkInteractionListener = { onOpenUrl(range.url) },
+                    ),
+                start = range.start,
+                end = range.endExclusive,
+            )
+        }
     }
-}

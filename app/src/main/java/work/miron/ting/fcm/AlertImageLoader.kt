@@ -14,40 +14,46 @@ private const val MAX_BITMAP_DIMENSION = 1024
  * Downloads and decodes an HTTP/HTTPS image URL into a [Bitmap], returning null on
  * invalid schemes, timeouts, HTTP errors, or decode failures.
  */
-fun loadAlertBitmap(rawUrl: String): Bitmap? = runCatching {
-    val trimmed = rawUrl.trim()
-    val url = URL(trimmed)
-    val protocol = url.protocol.lowercase()
-    if (protocol != "http" && protocol != "https") return null
+fun loadAlertBitmap(rawUrl: String): Bitmap? =
+    runCatching {
+        val trimmed = rawUrl.trim()
+        val url = URL(trimmed)
+        val protocol = url.protocol.lowercase()
+        if (protocol != "http" && protocol != "https") return null
 
-    val conn = (url.openConnection() as HttpURLConnection).apply {
-        connectTimeout = IMAGE_TIMEOUT_MS
-        readTimeout = IMAGE_TIMEOUT_MS
-        instanceFollowRedirects = true
-        requestMethod = "GET"
-    }
-    try {
-        if (conn.responseCode !in 200..299) return null
-        val bytes = conn.inputStream.use { input ->
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                total += read
-                if (total > MAX_IMAGE_BYTES) return null
-                out.write(buf, 0, read)
+        val conn =
+            (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = IMAGE_TIMEOUT_MS
+                readTimeout = IMAGE_TIMEOUT_MS
+                instanceFollowRedirects = true
+                requestMethod = "GET"
             }
-            out.toByteArray()
+        try {
+            if (conn.responseCode !in 200..299) return null
+            val bytes =
+                conn.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_IMAGE_BYTES) return null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
+            decodeSampledBitmap(bytes, MAX_BITMAP_DIMENSION)
+        } finally {
+            conn.disconnect()
         }
-        decodeSampledBitmap(bytes, MAX_BITMAP_DIMENSION)
-    } finally {
-        conn.disconnect()
-    }
-}.getOrNull()
+    }.getOrNull()
 
-internal fun decodeSampledBitmap(bytes: ByteArray, maxDimension: Int): Bitmap? {
+internal fun decodeSampledBitmap(
+    bytes: ByteArray,
+    maxDimension: Int,
+): Bitmap? {
     val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
     if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null

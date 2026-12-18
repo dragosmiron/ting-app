@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RelativeTimestampTest {
-
     @Test
     fun `formats relative timestamps across seconds minutes hours and days`() {
         val now = 1_700_000_000_000L

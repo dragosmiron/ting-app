@@ -19,31 +19,31 @@ import work.miron.ting.config.GoogleServicesParser
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnboardingScreen(
-    onConfigSaved: (FirebaseConfig) -> Unit
-) {
+fun OnboardingScreen(onConfigSaved: (FirebaseConfig) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(title = { Text("Set up Ting") })
-        }
+        },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = "Bring Your Own Firebase",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
             Text(
-                text = "Register Android package '${GoogleServicesParser.DEFAULT_PACKAGE_NAME}' " +
-                    "in your Firebase project (leave SHA-1 blank), download google-services.json, " +
-                    "and import it below.",
-                style = MaterialTheme.typography.bodyMedium
+                text =
+                    "Register Android package '${GoogleServicesParser.DEFAULT_PACKAGE_NAME}' " +
+                        "in your Firebase project (leave SHA-1 blank), download google-services.json, " +
+                        "and import it below.",
+                style = MaterialTheme.typography.bodyMedium,
             )
 
             FirebaseConfigEditor(
@@ -54,7 +54,7 @@ fun OnboardingScreen(
                 manualSaveLabel = "Save & Connect",
                 manualSaveTag = "save_manual_config_button",
                 errorTag = "onboarding_error",
-                onConfigSubmitted = onConfigSaved
+                onConfigSubmitted = onConfigSaved,
             )
         }
     }

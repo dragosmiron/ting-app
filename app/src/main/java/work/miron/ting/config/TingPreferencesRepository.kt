@@ -11,7 +11,7 @@ import org.json.JSONException
 data class TingPreferences(
     val subscribedTopics: List<String> = listOf(DEFAULT_TOPIC),
     val redactLockScreen: Boolean = false,
-    val insistentHighPriority: Boolean = false
+    val insistentHighPriority: Boolean = false,
 ) {
     val topicName: String
         get() = subscribedTopics.firstOrNull() ?: DEFAULT_TOPIC
@@ -23,12 +23,19 @@ data class TingPreferences(
 
 interface TingPreferencesRepository {
     val preferences: StateFlow<TingPreferences>
+
     fun load(): TingPreferences
+
     fun setSubscribedTopics(topics: List<String>)
+
     fun addTopic(topicName: String)
+
     fun removeTopic(topicName: String)
+
     fun setTopicName(topicName: String)
+
     fun setRedactLockScreen(redact: Boolean)
+
     fun setInsistentHighPriority(enabled: Boolean)
 }
 
@@ -41,11 +48,10 @@ fun isValidFcmTopic(topic: String): Boolean = FCM_TOPIC_REGEX.matches(topic.trim
  * AndroidNotificationPresenter can read Topic and privacy settings without async races.
  */
 class SharedPreferencesTingPreferencesRepository(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) : TingPreferencesRepository {
-
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
     private val _preferences = MutableStateFlow(readFromPrefs())
@@ -97,22 +103,23 @@ class SharedPreferencesTingPreferencesRepository(
     }
 
     private fun readFromPrefs(): TingPreferences {
-        val topics = if (prefs.contains(KEY_SUBSCRIBED_TOPICS)) {
-            parseTopicsJson(prefs.getString(KEY_SUBSCRIBED_TOPICS, null))
-        } else {
-            val storedTopic = prefs.getString(KEY_TOPIC_NAME, null)?.trim()
-            if (storedTopic != null && isValidFcmTopic(storedTopic)) {
-                listOf(storedTopic)
+        val topics =
+            if (prefs.contains(KEY_SUBSCRIBED_TOPICS)) {
+                parseTopicsJson(prefs.getString(KEY_SUBSCRIBED_TOPICS, null))
             } else {
-                listOf(TingPreferences.DEFAULT_TOPIC)
+                val storedTopic = prefs.getString(KEY_TOPIC_NAME, null)?.trim()
+                if (storedTopic != null && isValidFcmTopic(storedTopic)) {
+                    listOf(storedTopic)
+                } else {
+                    listOf(TingPreferences.DEFAULT_TOPIC)
+                }
             }
-        }
         val redact = prefs.getBoolean(KEY_REDACT_LOCK_SCREEN, false)
         val insistent = prefs.getBoolean(KEY_INSISTENT_HIGH_PRIORITY, false)
         return TingPreferences(
             subscribedTopics = topics,
             redactLockScreen = redact,
-            insistentHighPriority = insistent
+            insistentHighPriority = insistent,
         )
     }
 
@@ -157,7 +164,7 @@ private fun normalizeAndValidateTopics(topics: List<String>): List<String> {
 }
 
 class InMemoryTingPreferencesRepository(
-    initial: TingPreferences = TingPreferences()
+    initial: TingPreferences = TingPreferences(),
 ) : TingPreferencesRepository {
     private val _preferences = MutableStateFlow(initial)
     override val preferences: StateFlow<TingPreferences> = _preferences.asStateFlow()
@@ -184,9 +191,10 @@ class InMemoryTingPreferencesRepository(
         val trimmed = topicName.trim()
         val current = _preferences.value.subscribedTopics
         if (trimmed in current) {
-            _preferences.value = _preferences.value.copy(
-                subscribedTopics = current.filterNot { it == trimmed }
-            )
+            _preferences.value =
+                _preferences.value.copy(
+                    subscribedTopics = current.filterNot { it == trimmed },
+                )
         }
     }
 

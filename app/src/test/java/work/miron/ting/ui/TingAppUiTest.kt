@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -16,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -31,12 +31,11 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -65,36 +64,37 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import java.io.File
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
-import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.SnoozeScheduler
 import work.miron.ting.ui.theme.TingTheme
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class TingAppUiTest {
-
     private val composeRule = createComposeRule()
 
     @get:Rule
-    val ruleChain: RuleChain = RuleChain
-        .outerRule(object : ExternalResource() {
-            override fun after() {
-                if (::db.isInitialized) {
-                    db.close()
-                }
-            }
-        })
-        .around(composeRule)
+    val ruleChain: RuleChain =
+        RuleChain
+            .outerRule(
+                object : ExternalResource() {
+                    override fun after() {
+                        if (::db.isInitialized) {
+                            db.close()
+                        }
+                    }
+                },
+            ).around(composeRule)
 
     private lateinit var db: TingDatabase
     private lateinit var configRepo: InMemoryConfigRepo
@@ -104,12 +104,15 @@ class TingAppUiTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        configRepo = InMemoryConfigRepo(
-            FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1")
-        )
+        db =
+            Room
+                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        configRepo =
+            InMemoryConfigRepo(
+                FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1"),
+            )
         initializer = FakeFirebaseInitializer()
         presenter = FakeNotificationPresenter()
 
@@ -121,8 +124,8 @@ class TingAppUiTest {
                     priority = "high",
                     source = "gatus",
                     url = "https://gatus.miron.work",
-                    receivedAtEpochMs = 2_000L
-                )
+                    receivedAtEpochMs = 2_000L,
+                ),
             )
             db.alertDao().insert(
                 AlertEntity(
@@ -131,8 +134,8 @@ class TingAppUiTest {
                     priority = "low",
                     source = "cron",
                     url = "",
-                    receivedAtEpochMs = 1_000L
-                )
+                    receivedAtEpochMs = 1_000L,
+                ),
             )
         }
     }
@@ -162,7 +165,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -184,7 +187,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -237,7 +240,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -251,25 +254,26 @@ class TingAppUiTest {
     @Test
     fun `detail screen displays priority source exact and relative timestamp full title and hides open url when blank`() {
         val fiveMinutesAgo = System.currentTimeMillis() - 5 * 60_000L
-        val insertedId = runBlocking {
-            db.alertDao().insert(
-                AlertEntity(
-                    title = "Backup Disk Almost Full on Proxmox Node",
-                    body = "Pool tank reached 91% capacity",
-                    priority = "normal",
-                    source = "proxmox",
-                    url = "",
-                    receivedAtEpochMs = fiveMinutesAgo
+        val insertedId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Backup Disk Almost Full on Proxmox Node",
+                        body = "Pool tank reached 91% capacity",
+                        priority = "normal",
+                        source = "proxmox",
+                        url = "",
+                        receivedAtEpochMs = fiveMinutesAgo,
+                    ),
                 )
-            )
-        }
+            }
 
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -301,7 +305,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -313,7 +317,12 @@ class TingAppUiTest {
         // Copy alert to clipboard
         composeRule.onNodeWithTag("detail_copy_button").performClick()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        val copied =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+                .orEmpty()
         assertTrue(copied.contains("Gatus Down"))
         assertTrue(copied.contains("Service unreachable"))
         assertTrue(copied.contains("https://gatus.miron.work"))
@@ -322,9 +331,10 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("detail_share_button").performClick()
         val startedIntent = Shadows.shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, startedIntent?.action)
-        val shareIntent = startedIntent?.let {
-            IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java)
-        }
+        val shareIntent =
+            startedIntent?.let {
+                IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java)
+            }
         assertEquals(Intent.ACTION_SEND, shareIntent?.action)
         assertTrue(shareIntent?.getStringExtra(Intent.EXTRA_TEXT)?.contains("Gatus Down") == true)
 
@@ -346,7 +356,7 @@ class TingAppUiTest {
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
                     deepLinkAlertId = deepLinkId,
-                    onDeepLinkConsumed = { deepLinkId = null }
+                    onDeepLinkConsumed = { deepLinkId = null },
                 )
             }
         }
@@ -373,7 +383,7 @@ class TingAppUiTest {
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
                     deepLinkAlertId = deepLinkId,
-                    onDeepLinkConsumed = { deepLinkId = null }
+                    onDeepLinkConsumed = { deepLinkId = null },
                 )
             }
         }
@@ -406,7 +416,7 @@ class TingAppUiTest {
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
                     deepLinkAlertId = deepLinkId,
-                    onDeepLinkConsumed = { deepLinkId = null }
+                    onDeepLinkConsumed = { deepLinkId = null },
                 )
             }
         }
@@ -426,7 +436,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -455,7 +465,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -493,7 +503,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -529,7 +539,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -538,7 +548,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_notification_channels_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
         composeRule.onNodeWithTag("settings_notification_channels_button").performScrollTo().performClick()
 
@@ -557,7 +567,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -566,19 +576,19 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_clear_inbox_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
 
         // Cancel leaves alerts and tray intact
         composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_cancel_clear_inbox_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
         composeRule.onNodeWithTag("settings_cancel_clear_inbox_button").performClick()
         composeRule.waitUntilDoesNotExist(
             hasTestTag("settings_cancel_clear_inbox_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
         assertEquals(0, presenter.cancelAllCalls)
 
@@ -586,12 +596,12 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_confirm_clear_inbox_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
         composeRule.onNodeWithTag("settings_confirm_clear_inbox_button").performClick()
         composeRule.waitUntilDoesNotExist(
             hasTestTag("settings_confirm_clear_inbox_button"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
         composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)
@@ -609,7 +619,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -632,8 +642,8 @@ class TingAppUiTest {
                     priority = "normal",
                     source = "",
                     url = "",
-                    receivedAtEpochMs = 3_000L
-                )
+                    receivedAtEpochMs = 3_000L,
+                ),
             )
         }
 
@@ -642,7 +652,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -659,7 +669,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -693,7 +703,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -724,8 +734,8 @@ class TingAppUiTest {
                         priority = "normal",
                         source = "gatus",
                         url = "",
-                        receivedAtEpochMs = i * 1_000L
-                    )
+                        receivedAtEpochMs = i * 1_000L,
+                    ),
                 )
             }
         }
@@ -735,7 +745,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -753,8 +763,8 @@ class TingAppUiTest {
                     priority = "high",
                     source = "gatus",
                     url = "",
-                    receivedAtEpochMs = 26_000L
-                )
+                    receivedAtEpochMs = 26_000L,
+                ),
             )
         }
 
@@ -775,16 +785,17 @@ class TingAppUiTest {
         runBlocking {
             db.alertDao().deleteAll()
             for (i in 1..25) {
-                val id = db.alertDao().insert(
-                    AlertEntity(
-                        title = "Alert $i",
-                        body = "Body $i",
-                        priority = "normal",
-                        source = "gatus",
-                        url = "",
-                        receivedAtEpochMs = i * 1_000L
+                val id =
+                    db.alertDao().insert(
+                        AlertEntity(
+                            title = "Alert $i",
+                            body = "Body $i",
+                            priority = "normal",
+                            source = "gatus",
+                            url = "",
+                            receivedAtEpochMs = i * 1_000L,
+                        ),
                     )
-                )
                 if (i == 25) {
                     topAlertId = id
                 }
@@ -796,7 +807,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -838,7 +849,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -882,7 +893,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -911,7 +922,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -936,7 +947,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     hasNotificationPermission = false,
-                    onRequestNotificationPermission = { permissionRequested = true }
+                    onRequestNotificationPermission = { permissionRequested = true },
                 )
             }
         }
@@ -977,20 +988,22 @@ class TingAppUiTest {
                 "api_key": [{ "current_key": "key" }]
               }]
             }
-            """.trimIndent()
+            """.trimIndent(),
         )
-        val registryOwner = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(
-                    requestCode: Int,
-                    contract: ActivityResultContract<I, O>,
-                    input: I,
-                    options: ActivityOptionsCompat?
-                ) {
-                    dispatchResult(requestCode, Uri.fromFile(tempFile))
-                }
+        val registryOwner =
+            object : ActivityResultRegistryOwner {
+                override val activityResultRegistry =
+                    object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            requestCode: Int,
+                            contract: ActivityResultContract<I, O>,
+                            input: I,
+                            options: ActivityOptionsCompat?,
+                        ) {
+                            dispatchResult(requestCode, Uri.fromFile(tempFile))
+                        }
+                    }
             }
-        }
         var permissionRequested = false
 
         composeRule.setContent {
@@ -1001,7 +1014,7 @@ class TingAppUiTest {
                         configRepository = configRepo,
                         firebaseInitializer = initializer,
                         hasNotificationPermission = false,
-                        onRequestNotificationPermission = { permissionRequested = true }
+                        onRequestNotificationPermission = { permissionRequested = true },
                     )
                 }
             }
@@ -1009,7 +1022,8 @@ class TingAppUiTest {
 
         composeRule.onNodeWithTag("import_google_services_button").performClick()
         composeRule.onNodeWithTag("onboarding_error").assertIsDisplayed()
-        composeRule.onNodeWithText("No client entry found for package 'work.miron.ting'", substring = true)
+        composeRule
+            .onNodeWithText("No client entry found for package 'work.miron.ting'", substring = true)
             .assertIsDisplayed()
 
         tempFile.writeText(
@@ -1024,7 +1038,7 @@ class TingAppUiTest {
                 "api_key": [{ "current_key": "AIzaSyValid" }]
               }]
             }
-            """.trimIndent()
+            """.trimIndent(),
         )
 
         composeRule.onNodeWithTag("import_google_services_button").performClick()
@@ -1048,7 +1062,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     hasNotificationPermission = false,
-                    onRequestNotificationPermission = { permissionRequestCount++ }
+                    onRequestNotificationPermission = { permissionRequestCount++ },
                 )
             }
         }
@@ -1083,7 +1097,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     mutedSourceDao = db.mutedSourceDao(),
-                    quietHoursRepository = quietRepo
+                    quietHoursRepository = quietRepo,
                 )
             }
         }
@@ -1124,7 +1138,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     mutedSourceDao = db.mutedSourceDao(),
-                    quietHoursRepository = quietRepo
+                    quietHoursRepository = quietRepo,
                 )
             }
         }
@@ -1159,7 +1173,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -1188,7 +1202,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -1221,7 +1235,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -1272,7 +1286,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
@@ -1306,8 +1320,8 @@ class TingAppUiTest {
                     source = "proxmox",
                     url = "",
                     receivedAtEpochMs = 3_000L,
-                    isRead = true
-                )
+                    isRead = true,
+                ),
             )
             db.alertDao().insert(
                 AlertEntity(
@@ -1317,8 +1331,8 @@ class TingAppUiTest {
                     source = "gatus",
                     url = "",
                     receivedAtEpochMs = 2_500L,
-                    isRead = true
-                )
+                    isRead = true,
+                ),
             )
         }
 
@@ -1327,7 +1341,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -1372,19 +1386,20 @@ class TingAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `detail screen displays inline image preview when imageUrl loads`() {
-        val insertedId = runBlocking {
-            db.alertDao().insert(
-                AlertEntity(
-                    title = "Front Door Motion",
-                    body = "Person detected",
-                    priority = "normal",
-                    source = "frigate",
-                    url = "",
-                    receivedAtEpochMs = 5_000L,
-                    imageUrl = "https://cam.example.com/snap.jpg"
+        val insertedId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Front Door Motion",
+                        body = "Person detected",
+                        priority = "normal",
+                        source = "frigate",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        imageUrl = "https://cam.example.com/snap.jpg",
+                    ),
                 )
-            )
-        }
+            }
         val sampleBitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap()
 
         composeRule.setContent {
@@ -1393,7 +1408,7 @@ class TingAppUiTest {
                     TingAppRoot(
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
-                        firebaseInitializer = initializer
+                        firebaseInitializer = initializer,
                     )
                 }
             }
@@ -1419,8 +1434,8 @@ class TingAppUiTest {
                     priority = "high",
                     source = "cron",
                     url = "",
-                    receivedAtEpochMs = 3_000L
-                )
+                    receivedAtEpochMs = 3_000L,
+                ),
             )
         }
 
@@ -1429,7 +1444,7 @@ class TingAppUiTest {
                 TingAppRoot(
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
-                    firebaseInitializer = initializer
+                    firebaseInitializer = initializer,
                 )
             }
         }
@@ -1438,10 +1453,11 @@ class TingAppUiTest {
         composeRule.onNodeWithText("Backup Failed").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
 
-        composeRule.onNode(
-            hasParent(hasTestTag("detail_body")) and hasClickAction(),
-            useUnmergedTree = true
-        ).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule
+            .onNode(
+                hasParent(hasTestTag("detail_body")) and hasClickAction(),
+                useUnmergedTree = true,
+            ).performSemanticsAction(SemanticsActions.OnClick)
 
         val app = ApplicationProvider.getApplicationContext<Application>()
         val started = Shadows.shadowOf(app).nextStartedActivity
@@ -1465,8 +1481,8 @@ class TingAppUiTest {
                     source = "cron",
                     url = "",
                     receivedAtEpochMs = tenDaysAgo,
-                    isRead = true
-                )
+                    isRead = true,
+                ),
             )
             db.alertDao().insert(
                 AlertEntity(
@@ -1476,8 +1492,8 @@ class TingAppUiTest {
                     source = "gatus",
                     url = "",
                     receivedAtEpochMs = tenDaysAgo,
-                    isRead = false
-                )
+                    isRead = false,
+                ),
             )
             db.alertDao().insert(
                 AlertEntity(
@@ -1487,8 +1503,8 @@ class TingAppUiTest {
                     source = "cron",
                     url = "",
                     receivedAtEpochMs = nowMs - 1_000L,
-                    isRead = true
-                )
+                    isRead = true,
+                ),
             )
         }
 
@@ -1500,7 +1516,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    retentionPreferencesRepository = retentionRepo
+                    retentionPreferencesRepository = retentionRepo,
                 )
             }
         }
@@ -1535,7 +1551,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    preferencesRepository = prefsRepo
+                    preferencesRepository = prefsRepo,
                 )
             }
         }
@@ -1580,13 +1596,15 @@ class TingAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `settings displays per-topic partial failure status and retries on click`() {
-        val prefsRepo = InMemoryTingPreferencesRepository(
-            TingPreferences(subscribedTopics = listOf("alerts", "proxmox"))
-        )
-        initializer.topicStates.value = mapOf(
-            "alerts" to TopicSubscriptionState.SUBSCRIBED,
-            "proxmox" to TopicSubscriptionState.FAILED
-        )
+        val prefsRepo =
+            InMemoryTingPreferencesRepository(
+                TingPreferences(subscribedTopics = listOf("alerts", "proxmox")),
+            )
+        initializer.topicStates.value =
+            mapOf(
+                "alerts" to TopicSubscriptionState.SUBSCRIBED,
+                "proxmox" to TopicSubscriptionState.FAILED,
+            )
         initializer.state.value = TopicSubscriptionState.FAILED
 
         composeRule.setContent {
@@ -1595,7 +1613,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    preferencesRepository = prefsRepo
+                    preferencesRepository = prefsRepo,
                 )
             }
         }
@@ -1617,12 +1635,14 @@ class TingAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `settings shows unrecorded topic as Pending when other topics have recorded states`() {
-        val prefsRepo = InMemoryTingPreferencesRepository(
-            TingPreferences(subscribedTopics = listOf("alerts", "proxmox"))
-        )
-        initializer.topicStates.value = mapOf(
-            "alerts" to TopicSubscriptionState.FAILED
-        )
+        val prefsRepo =
+            InMemoryTingPreferencesRepository(
+                TingPreferences(subscribedTopics = listOf("alerts", "proxmox")),
+            )
+        initializer.topicStates.value =
+            mapOf(
+                "alerts" to TopicSubscriptionState.FAILED,
+            )
         initializer.state.value = TopicSubscriptionState.FAILED
 
         composeRule.setContent {
@@ -1631,7 +1651,7 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    preferencesRepository = prefsRepo
+                    preferencesRepository = prefsRepo,
                 )
             }
         }
@@ -1657,7 +1677,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
-                    preferencesRepository = prefsRepo
+                    preferencesRepository = prefsRepo,
                 )
             }
         }
@@ -1666,7 +1686,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag("settings_redact_lock_screen_switch"),
-            timeoutMillis = 5_000
+            timeoutMillis = 5_000,
         )
 
         composeRule.onNodeWithTag("settings_redact_lock_screen_switch").performScrollTo().performClick()
@@ -1691,7 +1711,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     hasNotificationPermission = true,
-                    hasExactAlarmPermission = false
+                    hasExactAlarmPermission = false,
                 )
             }
         }
@@ -1715,7 +1735,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     hasNotificationPermission = false,
-                    hasExactAlarmPermission = false
+                    hasExactAlarmPermission = false,
                 )
             }
         }
@@ -1732,20 +1752,25 @@ class TingAppUiTest {
     }
 
     private class InMemoryRetentionRepo(
-        private var prefs: work.miron.ting.config.RetentionPreferences = work.miron.ting.config.RetentionPreferences()
+        private var prefs: work.miron.ting.config.RetentionPreferences =
+            work.miron.ting.config
+                .RetentionPreferences(),
     ) : work.miron.ting.config.RetentionPreferencesRepository {
         override fun load() = prefs
+
         override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
             prefs = preferences
         }
     }
 
     private class InMemoryQuietHoursRepository(
-        initial: QuietHoursConfig = QuietHoursConfig()
+        initial: QuietHoursConfig = QuietHoursConfig(),
     ) : QuietHoursRepository {
         private val state = MutableStateFlow(initial)
         override val config: StateFlow<QuietHoursConfig> = state
+
         override fun load(): QuietHoursConfig = state.value
+
         override fun save(config: QuietHoursConfig) {
             state.value = config
         }
@@ -1754,19 +1779,20 @@ class TingAppUiTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `detail screen shows graceful error fallback when imageUrl fails to load`() {
-        val insertedId = runBlocking {
-            db.alertDao().insert(
-                AlertEntity(
-                    title = "Garage Motion",
-                    body = "Snapshot unreachable",
-                    priority = "low",
-                    source = "frigate",
-                    url = "",
-                    receivedAtEpochMs = 5_000L,
-                    imageUrl = "https://cam.example.com/broken.jpg"
+        val insertedId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Garage Motion",
+                        body = "Snapshot unreachable",
+                        priority = "low",
+                        source = "frigate",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        imageUrl = "https://cam.example.com/broken.jpg",
+                    ),
                 )
-            )
-        }
+            }
 
         composeRule.setContent {
             TingTheme {
@@ -1774,7 +1800,7 @@ class TingAppUiTest {
                     TingAppRoot(
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
-                        firebaseInitializer = initializer
+                        firebaseInitializer = initializer,
                     )
                 }
             }
@@ -1799,7 +1825,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
-                    snoozeScheduler = scheduler
+                    snoozeScheduler = scheduler,
                 )
             }
         }
@@ -1817,8 +1843,10 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("snooze_duration_15m").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("alert_snoozed_badge_1", useUnmergedTree = true)
-                .fetchSemanticsNodes().size == 1
+            composeRule
+                .onAllNodesWithTag("alert_snoozed_badge_1", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .size == 1
         }
         composeRule.onNodeWithTag("alert_snoozed_badge_1", useUnmergedTree = true).assertIsDisplayed()
         assertTrue(presenter.cancelledIds.contains(1L))
@@ -1837,7 +1865,7 @@ class TingAppUiTest {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
-                    snoozeScheduler = scheduler
+                    snoozeScheduler = scheduler,
                 )
             }
         }
@@ -1878,7 +1906,7 @@ class TingAppUiTest {
                         isRead = false,
                         dedupeKey = "cpu-neo2",
                         updateCount = 3,
-                        updatedAtEpochMs = now + 3_000L
+                        updatedAtEpochMs = now + 3_000L,
                     ),
                     AlertEntity(
                         id = 11L,
@@ -1892,7 +1920,7 @@ class TingAppUiTest {
                         dedupeKey = "disk-neo2",
                         updateCount = 1,
                         updatedAtEpochMs = now + 2_000L,
-                        isResolved = true
+                        isResolved = true,
                     ),
                     AlertEntity(
                         id = 12L,
@@ -1906,9 +1934,9 @@ class TingAppUiTest {
                         dedupeKey = "mem-neo2",
                         updateCount = 1,
                         updatedAtEpochMs = now + 1_000L,
-                        isResolved = false
-                    )
-                )
+                        isResolved = false,
+                    ),
+                ),
             )
         }
 
@@ -1918,14 +1946,16 @@ class TingAppUiTest {
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
-                    notificationPresenter = presenter
+                    notificationPresenter = presenter,
                 )
             }
         }
 
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag("alert_updated_badge_10", useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
+            composeRule
+                .onAllNodesWithTag("alert_updated_badge_10", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
         composeRule.onNodeWithTag("alert_updated_badge_10", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Updated 3x", useUnmergedTree = true).assertIsDisplayed()
@@ -1950,9 +1980,14 @@ class TingAppUiTest {
     private class FakeSnoozeScheduler : SnoozeScheduler {
         val scheduled = mutableListOf<Pair<Long, Long>>()
         val cancelled = mutableListOf<Long>()
-        override fun schedule(alertId: Long, triggerAtEpochMs: Long) {
+
+        override fun schedule(
+            alertId: Long,
+            triggerAtEpochMs: Long,
+        ) {
             scheduled.add(alertId to triggerAtEpochMs)
         }
+
         override fun cancel(alertId: Long) {
             cancelled.add(alertId)
         }
@@ -1963,18 +1998,20 @@ class TingAppUiTest {
     fun settingsExportAlertsAsJsonAndCsvWritesValidFiles() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val exportFile = File(context.cacheDir, "exported-alerts.out").apply { delete() }
-        val registryOwner = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(
-                    requestCode: Int,
-                    contract: ActivityResultContract<I, O>,
-                    input: I,
-                    options: ActivityOptionsCompat?
-                ) {
-                    dispatchResult(requestCode, Uri.fromFile(exportFile))
-                }
+        val registryOwner =
+            object : ActivityResultRegistryOwner {
+                override val activityResultRegistry =
+                    object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            requestCode: Int,
+                            contract: ActivityResultContract<I, O>,
+                            input: I,
+                            options: ActivityOptionsCompat?,
+                        ) {
+                            dispatchResult(requestCode, Uri.fromFile(exportFile))
+                        }
+                    }
             }
-        }
 
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
@@ -1982,7 +2019,7 @@ class TingAppUiTest {
                     TingAppRoot(
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
-                        firebaseInitializer = initializer
+                        firebaseInitializer = initializer,
                     )
                 }
             }
@@ -2014,37 +2051,57 @@ class TingAppUiTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.cacheDir, "ting-backup.json").apply { delete() }
         val prefsRepo = InMemoryTingPreferencesRepository()
-        val retentionRepo = object : work.miron.ting.config.RetentionPreferencesRepository {
-            var current = work.miron.ting.config.RetentionPreferences(enabled = true, maxAgeDays = 14, maxCount = 200)
-            override fun load() = current
-            override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
-                current = preferences
-            }
-        }
-        val quietRepo = object : QuietHoursRepository {
-            private val _cfg = MutableStateFlow(QuietHoursConfig(enabled = true, startMinuteOfDay = 22 * 60, endMinuteOfDay = 7 * 60))
-            override val config: StateFlow<QuietHoursConfig> = _cfg
-            override fun load() = _cfg.value
-            override fun save(config: QuietHoursConfig) {
-                _cfg.value = config
-            }
-        }
-        runBlocking {
-            db.mutedSourceDao().upsert(work.miron.ting.data.MutedSourceEntity("cron", null))
-        }
+        val retentionRepo =
+            object : work.miron.ting.config.RetentionPreferencesRepository {
+                var current =
+                    work.miron.ting.config
+                        .RetentionPreferences(enabled = true, maxAgeDays = 14, maxCount = 200)
 
-        val registryOwner = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(
-                    requestCode: Int,
-                    contract: ActivityResultContract<I, O>,
-                    input: I,
-                    options: ActivityOptionsCompat?
-                ) {
-                    dispatchResult(requestCode, Uri.fromFile(backupFile))
+                override fun load() = current
+
+                override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
+                    current = preferences
                 }
             }
+        val quietRepo =
+            object : QuietHoursRepository {
+                private val cfgState =
+                    MutableStateFlow(
+                        QuietHoursConfig(
+                            enabled = true,
+                            startMinuteOfDay = 22 * 60,
+                            endMinuteOfDay = 7 * 60,
+                        ),
+                    )
+                override val config: StateFlow<QuietHoursConfig> = cfgState
+
+                override fun load() = cfgState.value
+
+                override fun save(config: QuietHoursConfig) {
+                    cfgState.value = config
+                }
+            }
+        runBlocking {
+            db.mutedSourceDao().upsert(
+                work.miron.ting.data
+                    .MutedSourceEntity("cron", null),
+            )
         }
+
+        val registryOwner =
+            object : ActivityResultRegistryOwner {
+                override val activityResultRegistry =
+                    object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            requestCode: Int,
+                            contract: ActivityResultContract<I, O>,
+                            input: I,
+                            options: ActivityOptionsCompat?,
+                        ) {
+                            dispatchResult(requestCode, Uri.fromFile(backupFile))
+                        }
+                    }
+            }
 
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
@@ -2056,7 +2113,7 @@ class TingAppUiTest {
                         preferencesRepository = prefsRepo,
                         retentionPreferencesRepository = retentionRepo,
                         mutedSourceDao = db.mutedSourceDao(),
-                        quietHoursRepository = quietRepo
+                        quietHoursRepository = quietRepo,
                     )
                 }
             }
@@ -2097,7 +2154,7 @@ class TingAppUiTest {
               "quietHours": { "enabled": false, "startMinuteOfDay": 1200, "endMinuteOfDay": 360, "allowHighPriorityBypass": false },
               "mutedSources": [ { "source": "gatus", "mutedUntilEpochMs": null } ]
             }
-            """.trimIndent()
+            """.trimIndent(),
         )
         composeRule.onNodeWithTag("settings_restore_backup_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
@@ -2110,11 +2167,15 @@ class TingAppUiTest {
         }
     }
 
-    private class InMemoryConfigRepo(private var config: FirebaseConfig?) : FirebaseConfigRepository {
+    private class InMemoryConfigRepo(
+        private var config: FirebaseConfig?,
+    ) : FirebaseConfigRepository {
         override fun load(): FirebaseConfig? = config
+
         override fun save(config: FirebaseConfig) {
             this.config = config
         }
+
         override fun clear() {
             config = null
         }
@@ -2130,19 +2191,25 @@ class TingAppUiTest {
         val subscribedTopicsCalls = mutableListOf<String>()
         val unsubscribedTopicsCalls = mutableListOf<String>()
         val syncedTopicsCalls = mutableListOf<List<String>>()
+
         override fun initialize(config: FirebaseConfig) {}
+
         override fun reinitialize(config: FirebaseConfig) {
             reinitCalls++
         }
+
         override fun retryTopicSubscription() {
             retryCalls++
         }
+
         override fun subscribeTopic(topic: String) {
             subscribedTopicsCalls.add(topic)
         }
+
         override fun unsubscribeTopic(topic: String) {
             unsubscribedTopicsCalls.add(topic)
         }
+
         override fun syncTopics(topics: List<String>) {
             syncedTopicsCalls.add(topics)
         }
@@ -2152,14 +2219,19 @@ class TingAppUiTest {
         val cancelledIds = mutableListOf<Long>()
         var cancelAllCalls = 0
         var testNotificationCalls = 0
+
         override fun ensureChannels() {}
+
         override fun present(alert: AlertEntity) {}
+
         override fun presentTestNotification() {
             testNotificationCalls++
         }
+
         override fun cancel(alertId: Long) {
             cancelledIds.add(alertId)
         }
+
         override fun cancelAll() {
             cancelAllCalls++
         }

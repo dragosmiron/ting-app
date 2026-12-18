@@ -12,8 +12,10 @@ import work.miron.ting.TingApplication
  * Re-schedules pending Alert Snooze alarms after device reboot (AlarmManager clears alarms on boot).
  */
 class BootCompletedReceiver : BroadcastReceiver() {
-
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext as? TingApplication ?: return
         val pendingResult = goAsync()

@@ -26,7 +26,6 @@ import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
-import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
@@ -55,7 +54,7 @@ fun TingAppRoot(
     onRequestExactAlarmPermission: () -> Unit = {},
     mutedSourceDao: MutedSourceDao? = null,
     quietHoursRepository: QuietHoursRepository? = null,
-    snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler
+    snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -64,16 +63,18 @@ fun TingAppRoot(
         mutableStateOf(retentionPreferencesRepository?.load() ?: RetentionPreferences())
     }
     var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
-    val autoPruner = remember(alertDao, retentionPreferencesRepository) {
-        retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
-    }
-    val snoozeCoordinator = remember(alertDao, notificationPresenter, snoozeScheduler) {
-        SnoozeCoordinator(
-            alertDao = alertDao,
-            notificationPresenter = notificationPresenter,
-            snoozeScheduler = snoozeScheduler
-        )
-    }
+    val autoPruner =
+        remember(alertDao, retentionPreferencesRepository) {
+            retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
+        }
+    val snoozeCoordinator =
+        remember(alertDao, notificationPresenter, snoozeScheduler) {
+            SnoozeCoordinator(
+                alertDao = alertDao,
+                notificationPresenter = notificationPresenter,
+                snoozeScheduler = snoozeScheduler,
+            )
+        }
 
     LaunchedEffect(autoPruner) {
         autoPruner?.pruneIfEnabled()
@@ -84,14 +85,15 @@ fun TingAppRoot(
     var selectedSource by remember { mutableStateOf<String?>(null) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
 
-    val alertsFlow = remember(searchQuery, unreadOnly, selectedPriority, selectedSource) {
-        alertDao.observeFilteredNewestFirst(
-            query = searchQuery.trim(),
-            unreadOnly = unreadOnly,
-            priority = selectedPriority?.wireValue,
-            source = selectedSource
-        )
-    }
+    val alertsFlow =
+        remember(searchQuery, unreadOnly, selectedPriority, selectedSource) {
+            alertDao.observeFilteredNewestFirst(
+                query = searchQuery.trim(),
+                unreadOnly = unreadOnly,
+                priority = selectedPriority?.wireValue,
+                source = selectedSource,
+            )
+        }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
     val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
@@ -100,16 +102,20 @@ fun TingAppRoot(
     val allMutedSources by remember(mutedSourceDao) {
         mutedSourceDao?.observeAll() ?: flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val activeMutedSources = remember(allMutedSources) {
-        val now = System.currentTimeMillis()
-        allMutedSources.filter { it.isActiveAt(now) }
-    }
-    val mutedSourceNames = remember(activeMutedSources) {
-        activeMutedSources.map { it.source }.toSet()
-    }
-    val quietHoursConfig by (quietHoursRepository?.config ?: remember {
-        kotlinx.coroutines.flow.MutableStateFlow(QuietHoursConfig())
-    }).collectAsStateWithLifecycle()
+    val activeMutedSources =
+        remember(allMutedSources) {
+            val now = System.currentTimeMillis()
+            allMutedSources.filter { it.isActiveAt(now) }
+        }
+    val mutedSourceNames =
+        remember(activeMutedSources) {
+            activeMutedSources.map { it.source }.toSet()
+        }
+    val quietHoursConfig by (
+        quietHoursRepository?.config ?: remember {
+            kotlinx.coroutines.flow.MutableStateFlow(QuietHoursConfig())
+        }
+    ).collectAsStateWithLifecycle()
 
     val muteSource: (String, Long?) -> Unit = { source, durationMs ->
         if (mutedSourceDao != null && source.isNotBlank()) {
@@ -158,7 +164,7 @@ fun TingAppRoot(
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
     ) {
         composable(ROUTE_ONBOARDING) {
             OnboardingScreen(
@@ -170,7 +176,7 @@ fun TingAppRoot(
                     navController.navigate(ROUTE_INBOX) {
                         popUpTo(ROUTE_ONBOARDING) { inclusive = true }
                     }
-                }
+                },
             )
         }
 
@@ -258,13 +264,13 @@ fun TingAppRoot(
                     scope.launch {
                         snoozeCoordinator.snooze(alert.id, preset)
                     }
-                }
+                },
             )
         }
 
         composable(
             route = ROUTE_DETAIL,
-            arguments = listOf(navArgument("alertId") { type = NavType.LongType })
+            arguments = listOf(navArgument("alertId") { type = NavType.LongType }),
         ) { backStackEntry ->
             val alertId = backStackEntry.arguments?.getLong("alertId") ?: -1L
             var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
@@ -330,7 +336,7 @@ fun TingAppRoot(
                         snoozeCoordinator.cancelSnooze(targetId)
                         alert = alert?.copy(snoozedUntilEpochMs = null)
                     }
-                }
+                },
             )
         }
 
@@ -352,74 +358,80 @@ fun TingAppRoot(
                     currentConfig = newConfig
                 },
                 onClearInbox = clearInbox,
-                privacy = SettingsPrivacyState(
-                    redactLockScreen = preferences.redactLockScreen,
-                    onToggleRedactLockScreen = { redact ->
-                        preferencesRepository.setRedactLockScreen(redact)
-                    },
-                    insistentHighPriority = preferences.insistentHighPriority,
-                    onToggleInsistentHighPriority = { enabled ->
-                        preferencesRepository.setInsistentHighPriority(enabled)
-                    }
-                ),
-                health = SettingsHealthState(
-                    hasNotificationPermission = hasNotificationPermission,
-                    onRequestNotificationPermission = onRequestNotificationPermission,
-                    hasExactAlarmPermission = hasExactAlarmPermission,
-                    onRequestExactAlarmPermission = onRequestExactAlarmPermission,
-                    subscriptionState = subscriptionState,
-                    topicSubscriptionStates = topicSubscriptionStates,
-                    onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
-                    onSendTestNotification = { notificationPresenter.presentTestNotification() }
-                ),
-                retention = SettingsRetentionState(
-                    preferences = retentionPrefs,
-                    onSave = { updated ->
-                        retentionPreferencesRepository?.save(updated)
-                        retentionPrefs = updated
-                        scope.launch {
-                            val pruned = autoPruner?.pruneIfEnabled() ?: 0
-                            retentionStatusMessage = if (updated.enabled) {
-                                "Auto-prune saved. Pruned $pruned read alert(s)."
+                privacy =
+                    SettingsPrivacyState(
+                        redactLockScreen = preferences.redactLockScreen,
+                        onToggleRedactLockScreen = { redact ->
+                            preferencesRepository.setRedactLockScreen(redact)
+                        },
+                        insistentHighPriority = preferences.insistentHighPriority,
+                        onToggleInsistentHighPriority = { enabled ->
+                            preferencesRepository.setInsistentHighPriority(enabled)
+                        },
+                    ),
+                health =
+                    SettingsHealthState(
+                        hasNotificationPermission = hasNotificationPermission,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        hasExactAlarmPermission = hasExactAlarmPermission,
+                        onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                        subscriptionState = subscriptionState,
+                        topicSubscriptionStates = topicSubscriptionStates,
+                        onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
+                        onSendTestNotification = { notificationPresenter.presentTestNotification() },
+                    ),
+                retention =
+                    SettingsRetentionState(
+                        preferences = retentionPrefs,
+                        onSave = { updated ->
+                            retentionPreferencesRepository?.save(updated)
+                            retentionPrefs = updated
+                            scope.launch {
+                                val pruned = autoPruner?.pruneIfEnabled() ?: 0
+                                retentionStatusMessage =
+                                    if (updated.enabled) {
+                                        "Auto-prune saved. Pruned $pruned read alert(s)."
+                                    } else {
+                                        "Auto-prune disabled."
+                                    }
+                            }
+                        },
+                        statusMessage = retentionStatusMessage,
+                    ),
+                quietHours =
+                    SettingsQuietHoursState(
+                        config = quietHoursConfig,
+                        onUpdate = { updated -> quietHoursRepository?.save(updated) },
+                        mutedSources = activeMutedSources,
+                        onUnmuteSource = unmuteSource,
+                    ),
+                backup =
+                    SettingsBackupState(
+                        onLoadAllAlerts = { alertDao.getAllNewestFirst() },
+                        onRestoreBackup = { backup ->
+                            preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
+                            preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
+                            preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
+                            retentionPreferencesRepository?.save(backup.retention)
+                            retentionPrefs = backup.retention
+                            quietHoursRepository?.save(backup.quietHours)
+                            scope.launch {
+                                mutedSourceDao?.let { dao ->
+                                    dao.deleteAll()
+                                    backup.mutedSources.forEach { dao.upsert(it) }
+                                }
+                            }
+                            val restoredConfig = backup.firebaseConfig
+                            if (restoredConfig != null) {
+                                configRepository.save(restoredConfig)
+                                firebaseInitializer.reinitialize(restoredConfig)
+                                currentConfig = restoredConfig
                             } else {
-                                "Auto-prune disabled."
+                                firebaseInitializer.syncTopics(backup.preferences.subscribedTopics)
                             }
-                        }
-                    },
-                    statusMessage = retentionStatusMessage
-                ),
-                quietHours = SettingsQuietHoursState(
-                    config = quietHoursConfig,
-                    onUpdate = { updated -> quietHoursRepository?.save(updated) },
-                    mutedSources = activeMutedSources,
-                    onUnmuteSource = unmuteSource
-                ),
-                backup = SettingsBackupState(
-                    onLoadAllAlerts = { alertDao.getAllNewestFirst() },
-                    onRestoreBackup = { backup ->
-                        preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
-                        preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
-                        preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
-                        retentionPreferencesRepository?.save(backup.retention)
-                        retentionPrefs = backup.retention
-                        quietHoursRepository?.save(backup.quietHours)
-                        scope.launch {
-                            mutedSourceDao?.let { dao ->
-                                dao.deleteAll()
-                                backup.mutedSources.forEach { dao.upsert(it) }
-                            }
-                        }
-                        val restoredConfig = backup.firebaseConfig
-                        if (restoredConfig != null) {
-                            configRepository.save(restoredConfig)
-                            firebaseInitializer.reinitialize(restoredConfig)
-                            currentConfig = restoredConfig
-                        } else {
-                            firebaseInitializer.syncTopics(backup.preferences.subscribedTopics)
-                        }
-                    }
-                ),
-                onBack = { navController.popBackStack() }
+                        },
+                    ),
+                onBack = { navController.popBackStack() },
             )
         }
     }

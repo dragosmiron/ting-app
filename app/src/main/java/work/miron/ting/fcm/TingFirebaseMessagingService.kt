@@ -12,7 +12,6 @@ import work.miron.ting.TingApplication
  * Never defers notification display to WorkManager.
  */
 class TingFirebaseMessagingService : FirebaseMessagingService() {
-
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         val data = remoteMessage.data
         if (data.isEmpty()) {

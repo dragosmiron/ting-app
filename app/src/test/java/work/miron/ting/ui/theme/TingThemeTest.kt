@@ -17,7 +17,6 @@ import work.miron.ting.data.AlertPriority
 
 @RunWith(RobolectricTestRunner::class)
 class TingThemeTest {
-
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -94,10 +93,11 @@ class TingThemeTest {
             }
         }
 
-        val cases = listOf(
-            listOf(lightScheme, lightHigh, lightNormal, lightLow),
-            listOf(darkScheme, darkHigh, darkNormal, darkLow)
-        )
+        val cases =
+            listOf(
+                listOf(lightScheme, lightHigh, lightNormal, lightLow),
+                listOf(darkScheme, darkHigh, darkNormal, darkLow),
+            )
         for (case in cases) {
             val colorScheme = requireNotNull(case[0] as ColorScheme?)
             val highColors = requireNotNull(case[1] as PriorityColors?)

@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 data class MutedSourceEntity(
     @PrimaryKey
     val source: String,
-    val mutedUntilEpochMs: Long? = null
+    val mutedUntilEpochMs: Long? = null,
 ) {
     fun isActiveAt(nowEpochMs: Long): Boolean {
         val until = mutedUntilEpochMs ?: return true

@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 class AutoPruner(
     private val alertDao: AlertDao,
     private val preferencesRepository: RetentionPreferencesRepository,
-    private val clockEpochMs: () -> Long = { System.currentTimeMillis() }
+    private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) {
     suspend fun pruneIfEnabled(): Int {
         val prefs = preferencesRepository.load()

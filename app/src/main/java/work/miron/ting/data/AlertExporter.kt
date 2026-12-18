@@ -7,7 +7,6 @@ import org.json.JSONObject
  * Formats Alert history for portable JSON and RFC 4180 CSV export.
  */
 object AlertExporter {
-
     private const val EXPORT_VERSION = 1
     private const val CSV_HEADER =
         "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read"
@@ -26,7 +25,7 @@ object AlertExporter {
                     put("imageUrl", alert.imageUrl)
                     put("receivedAtEpochMs", alert.receivedAtEpochMs)
                     put("isRead", alert.isRead)
-                }
+                },
             )
         }
         return JSONObject()
@@ -35,25 +34,27 @@ object AlertExporter {
             .toString(2)
     }
 
-    fun toCsv(alerts: List<AlertEntity>): String = buildString {
-        append(CSV_HEADER)
-        append('\n')
-        alerts.forEach { alert ->
-            val fields = listOf(
-                alert.id.toString(),
-                alert.title,
-                alert.body,
-                alert.priority,
-                alert.source,
-                alert.url,
-                alert.imageUrl,
-                alert.receivedAtEpochMs.toString(),
-                alert.isRead.toString()
-            )
-            append(fields.joinToString(",") { escapeCsvField(it) })
+    fun toCsv(alerts: List<AlertEntity>): String =
+        buildString {
+            append(CSV_HEADER)
             append('\n')
+            alerts.forEach { alert ->
+                val fields =
+                    listOf(
+                        alert.id.toString(),
+                        alert.title,
+                        alert.body,
+                        alert.priority,
+                        alert.source,
+                        alert.url,
+                        alert.imageUrl,
+                        alert.receivedAtEpochMs.toString(),
+                        alert.isRead.toString(),
+                    )
+                append(fields.joinToString(",") { escapeCsvField(it) })
+                append('\n')
+            }
         }
-    }
 
     private fun escapeCsvField(value: String): String {
         val needsQuoting = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
