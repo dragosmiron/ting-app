@@ -342,71 +342,77 @@ fun TingAppRoot(
                     preferencesRepository.setTopicName(newTopic)
                     firebaseInitializer.updateTopic(newTopic)
                 },
-                redactLockScreen = preferences.redactLockScreen,
-                onToggleRedactLockScreen = { redact ->
-                    preferencesRepository.setRedactLockScreen(redact)
-                },
-                insistentHighPriority = preferences.insistentHighPriority,
-                onToggleInsistentHighPriority = { enabled ->
-                    preferencesRepository.setInsistentHighPriority(enabled)
-                },
-                onSendTestNotification = {
-                    notificationPresenter.presentTestNotification()
-                },
-                hasNotificationPermission = hasNotificationPermission,
-                onRequestNotificationPermission = onRequestNotificationPermission,
-                hasExactAlarmPermission = hasExactAlarmPermission,
-                onRequestExactAlarmPermission = onRequestExactAlarmPermission,
-                subscriptionState = subscriptionState,
-                onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 onSwapConfig = { newConfig: FirebaseConfig ->
                     configRepository.save(newConfig)
                     firebaseInitializer.reinitialize(newConfig)
                     currentConfig = newConfig
                 },
                 onClearInbox = clearInbox,
-                retentionPreferences = retentionPrefs,
-                onSaveRetentionPreferences = { updated ->
-                    retentionPreferencesRepository?.save(updated)
-                    retentionPrefs = updated
-                    scope.launch {
-                        val pruned = autoPruner?.pruneIfEnabled() ?: 0
-                        retentionStatusMessage = if (updated.enabled) {
-                            "Auto-prune saved. Pruned $pruned read alert(s)."
-                        } else {
-                            "Auto-prune disabled."
+                privacy = SettingsPrivacyState(
+                    redactLockScreen = preferences.redactLockScreen,
+                    onToggleRedactLockScreen = { redact ->
+                        preferencesRepository.setRedactLockScreen(redact)
+                    },
+                    insistentHighPriority = preferences.insistentHighPriority,
+                    onToggleInsistentHighPriority = { enabled ->
+                        preferencesRepository.setInsistentHighPriority(enabled)
+                    }
+                ),
+                health = SettingsHealthState(
+                    hasNotificationPermission = hasNotificationPermission,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    hasExactAlarmPermission = hasExactAlarmPermission,
+                    onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                    subscriptionState = subscriptionState,
+                    onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
+                    onSendTestNotification = { notificationPresenter.presentTestNotification() }
+                ),
+                retention = SettingsRetentionState(
+                    preferences = retentionPrefs,
+                    onSave = { updated ->
+                        retentionPreferencesRepository?.save(updated)
+                        retentionPrefs = updated
+                        scope.launch {
+                            val pruned = autoPruner?.pruneIfEnabled() ?: 0
+                            retentionStatusMessage = if (updated.enabled) {
+                                "Auto-prune saved. Pruned $pruned read alert(s)."
+                            } else {
+                                "Auto-prune disabled."
+                            }
+                        }
+                    },
+                    statusMessage = retentionStatusMessage
+                ),
+                quietHours = SettingsQuietHoursState(
+                    config = quietHoursConfig,
+                    onUpdate = { updated -> quietHoursRepository?.save(updated) },
+                    mutedSources = activeMutedSources,
+                    onUnmuteSource = unmuteSource
+                ),
+                backup = SettingsBackupState(
+                    onLoadAllAlerts = { alertDao.getAllNewestFirst() },
+                    onRestoreBackup = { backup ->
+                        preferencesRepository.setTopicName(backup.preferences.topicName)
+                        preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
+                        preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
+                        firebaseInitializer.updateTopic(backup.preferences.topicName)
+                        retentionPreferencesRepository?.save(backup.retention)
+                        retentionPrefs = backup.retention
+                        quietHoursRepository?.save(backup.quietHours)
+                        scope.launch {
+                            mutedSourceDao?.let { dao ->
+                                dao.deleteAll()
+                                backup.mutedSources.forEach { dao.upsert(it) }
+                            }
+                        }
+                        backup.firebaseConfig?.let { restoredConfig ->
+                            configRepository.save(restoredConfig)
+                            firebaseInitializer.reinitialize(restoredConfig)
+                            currentConfig = restoredConfig
                         }
                     }
-                },
-                retentionStatusMessage = retentionStatusMessage,
-                onBack = { navController.popBackStack() },
-                mutedSources = activeMutedSources,
-                onUnmuteSource = unmuteSource,
-                quietHoursConfig = quietHoursConfig,
-                onUpdateQuietHours = { updated ->
-                    quietHoursRepository?.save(updated)
-                },
-                onLoadAllAlerts = { alertDao.getAllNewestFirst() },
-                onRestoreSettingsBackup = { backup ->
-                    preferencesRepository.setTopicName(backup.preferences.topicName)
-                    preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
-                    preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
-                    firebaseInitializer.updateTopic(backup.preferences.topicName)
-                    retentionPreferencesRepository?.save(backup.retention)
-                    retentionPrefs = backup.retention
-                    quietHoursRepository?.save(backup.quietHours)
-                    scope.launch {
-                        mutedSourceDao?.let { dao ->
-                            dao.deleteAll()
-                            backup.mutedSources.forEach { dao.upsert(it) }
-                        }
-                    }
-                    backup.firebaseConfig?.let { restoredConfig ->
-                        configRepository.save(restoredConfig)
-                        firebaseInitializer.reinitialize(restoredConfig)
-                        currentConfig = restoredConfig
-                    }
-                }
+                ),
+                onBack = { navController.popBackStack() }
             )
         }
     }

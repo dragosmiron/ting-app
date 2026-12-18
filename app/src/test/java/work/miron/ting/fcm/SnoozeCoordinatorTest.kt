@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -174,6 +175,60 @@ class SnoozeCoordinatorTest {
         assertNull(db.alertDao().getById(id))
         assertTrue(scheduler.cancelled.contains(id))
         assertEquals(emptyList<AlertEntity>(), presenter.presented)
+    }
+
+    @Test
+    fun `rescheduleAllPendingSnoozes schedules future reminders and fires overdue ones`() = runTest {
+        val dao = db.alertDao()
+        val now = 1_700_000_000_000L
+        val futureId = dao.insert(
+            AlertEntity(
+                title = "Future",
+                body = "Later",
+                priority = "normal",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = now - 10_000L,
+                snoozedUntilEpochMs = now + 60_000L
+            )
+        )
+        val overdueId = dao.insert(
+            AlertEntity(
+                title = "Overdue",
+                body = "Now",
+                priority = "high",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = now - 20_000L,
+                snoozedUntilEpochMs = now - 1_000L
+            )
+        )
+        val readId = dao.insert(
+            AlertEntity(
+                title = "Already Read",
+                body = "Skip",
+                priority = "normal",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = now - 30_000L,
+                isRead = true,
+                snoozedUntilEpochMs = now + 60_000L
+            )
+        )
+
+        val coordinator = SnoozeCoordinator(
+            alertDao = dao,
+            notificationPresenter = presenter,
+            snoozeScheduler = scheduler,
+            clockEpochMs = { now }
+        )
+
+        coordinator.rescheduleAllPendingSnoozes()
+
+        assertEquals(listOf(futureId to (now + 60_000L)), scheduler.scheduled)
+        assertEquals(listOf(overdueId), presenter.presented.map { it.id })
+        assertEquals(null, dao.getById(overdueId)?.snoozedUntilEpochMs)
+        assertFalse(scheduler.scheduled.any { it.first == readId })
     }
 
     private class FakeNotificationPresenter : NotificationPresenter {

@@ -91,7 +91,7 @@ class AndroidNotificationPresenter(
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            alert.id.toInt(),
+            requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -148,8 +148,8 @@ class AndroidNotificationPresenter(
                 )
             )
 
-        if (alert.url.isNotBlank()) {
-            val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url))
+        if (isSafeHttpUrl(alert.url)) {
+            val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
             val openUrlPendingIntent = PendingIntent.getActivity(
                 context,
                 requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
@@ -277,9 +277,18 @@ class AndroidNotificationPresenter(
         const val DEFAULT_GROUP_NAME = "Alerts"
         private const val GROUP_KEY_PREFIX = "ting_source_"
         private const val SUMMARY_ID_BASE = -1_000_000
+        private const val REQUEST_OFFSET_OPEN_CONTENT = 0
         private const val REQUEST_OFFSET_MARK_READ = 1
         private const val REQUEST_OFFSET_SNOOZE = 2
         private const val REQUEST_OFFSET_OPEN_URL = 3
+
+        fun isSafeHttpUrl(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return false
+            val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+            val scheme = uri.scheme?.lowercase()
+            return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+        }
 
         fun groupNameFor(source: String): String =
             source.trim().ifBlank { DEFAULT_GROUP_NAME }
