@@ -508,6 +508,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("swap_clear_alerts_button").performClick()
 
         composeRule.waitUntilDoesNotExist(hasTestTag("swap_clear_alerts_button"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, initializer.reinitCalls)
         assertEquals("proj-3", configRepo.load()?.projectId)
         assertEquals(1, presenter.cancelAllCalls)
@@ -590,6 +591,7 @@ class TingAppUiTest {
             hasTestTag("settings_confirm_clear_inbox_button"),
             timeoutMillis = 5_000
         )
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)
 
         composeRule.onNodeWithTag("settings_back_button").performClick()
@@ -865,6 +867,7 @@ class TingAppUiTest {
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_2"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Cron Complete", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)
     }
 
@@ -894,6 +897,7 @@ class TingAppUiTest {
         composeRule.onNodeWithTag("clear_all_button").performClick()
         composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)
     }
 
