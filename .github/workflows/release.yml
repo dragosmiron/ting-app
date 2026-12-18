@@ -45,9 +45,13 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASS"
             rm -f release.keystore
-            echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            APK_NAME="ting-${GITHUB_REF_NAME}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+            echo "apk_path=$APK_NAME" >> "$GITHUB_OUTPUT"
           else
-            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            APK_NAME="ting-${GITHUB_REF_NAME}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+            echo "apk_path=$APK_NAME" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish GitHub Release
