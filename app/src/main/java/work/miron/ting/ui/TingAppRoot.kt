@@ -385,6 +385,27 @@ fun TingAppRoot(
                 quietHoursConfig = quietHoursConfig,
                 onUpdateQuietHours = { updated ->
                     quietHoursRepository?.save(updated)
+                },
+                onLoadAllAlerts = { alertDao.getAllNewestFirst() },
+                onRestoreSettingsBackup = { backup ->
+                    preferencesRepository.setTopicName(backup.preferences.topicName)
+                    preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
+                    preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
+                    firebaseInitializer.updateTopic(backup.preferences.topicName)
+                    retentionPreferencesRepository?.save(backup.retention)
+                    retentionPrefs = backup.retention
+                    quietHoursRepository?.save(backup.quietHours)
+                    scope.launch {
+                        mutedSourceDao?.let { dao ->
+                            dao.deleteAll()
+                            backup.mutedSources.forEach { dao.upsert(it) }
+                        }
+                    }
+                    backup.firebaseConfig?.let { restoredConfig ->
+                        configRepository.save(restoredConfig)
+                        firebaseInitializer.reinitialize(restoredConfig)
+                        currentConfig = restoredConfig
+                    }
                 }
             )
         }

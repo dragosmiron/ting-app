@@ -58,6 +58,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
@@ -78,8 +80,18 @@ import work.miron.ting.ui.theme.TingTheme
 @RunWith(RobolectricTestRunner::class)
 class TingAppUiTest {
 
+    private val composeRule = createComposeRule()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val ruleChain: RuleChain = RuleChain
+        .outerRule(object : ExternalResource() {
+            override fun after() {
+                if (::db.isInitialized) {
+                    db.close()
+                }
+            }
+        })
+        .around(composeRule)
 
     private lateinit var db: TingDatabase
     private lateinit var configRepo: InMemoryConfigRepo
@@ -124,7 +136,7 @@ class TingAppUiTest {
 
     @After
     fun tearDown() {
-        db.close()
+        composeRule.waitForIdle()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -1829,6 +1841,158 @@ class TingAppUiTest {
         }
         override fun cancel(alertId: Long) {
             cancelled.add(alertId)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun settingsExportAlertsAsJsonAndCsvWritesValidFiles() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val exportFile = File(context.cacheDir, "exported-alerts.out").apply { delete() }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?
+                ) {
+                    dispatchResult(requestCode, Uri.fromFile(exportFile))
+                }
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_alerts_json_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_export_alerts_json_button").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
+        val jsonContent = exportFile.readText()
+        assertTrue(jsonContent.contains("\"Gatus Down\""))
+        assertTrue(jsonContent.contains("\"Cron Complete\""))
+
+        composeRule.onNodeWithTag("settings_export_alerts_csv_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            exportFile.readText().startsWith("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read")
+        }
+        val csvContent = exportFile.readText()
+        assertTrue(csvContent.contains("Gatus Down"))
+        assertTrue(csvContent.contains("Cron Complete"))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun settingsBackupExcludesFirebaseConfigByDefaultAndValidatesRestore() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File(context.cacheDir, "ting-backup.json").apply { delete() }
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        val retentionRepo = object : work.miron.ting.config.RetentionPreferencesRepository {
+            var current = work.miron.ting.config.RetentionPreferences(enabled = true, maxAgeDays = 14, maxCount = 200)
+            override fun load() = current
+            override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
+                current = preferences
+            }
+        }
+        val quietRepo = object : QuietHoursRepository {
+            private val _cfg = MutableStateFlow(QuietHoursConfig(enabled = true, startMinuteOfDay = 22 * 60, endMinuteOfDay = 7 * 60))
+            override val config: StateFlow<QuietHoursConfig> = _cfg
+            override fun load() = _cfg.value
+            override fun save(config: QuietHoursConfig) {
+                _cfg.value = config
+            }
+        }
+        runBlocking {
+            db.mutedSourceDao().upsert(work.miron.ting.data.MutedSourceEntity("cron", null))
+        }
+
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?
+                ) {
+                    dispatchResult(requestCode, Uri.fromFile(backupFile))
+                }
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer,
+                        preferencesRepository = prefsRepo,
+                        retentionPreferencesRepository = retentionRepo,
+                        mutedSourceDao = db.mutedSourceDao(),
+                        quietHoursRepository = quietRepo
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+
+        // Default export excludes Firebase Config credentials
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_export_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
+        val defaultBackup = backupFile.readText()
+        assertTrue(!defaultBackup.contains("firebaseConfig"))
+        assertTrue(!defaultBackup.contains("key-1"))
+
+        // Opt-in export includes Firebase Config
+        composeRule.onNodeWithTag("settings_backup_include_firebase_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_export_backup_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            backupFile.readText().contains("firebaseConfig")
+        }
+        assertTrue(backupFile.readText().contains("key-1"))
+
+        // Invalid backup file reports clear error
+        backupFile.writeText("""{"version":99}""")
+        composeRule.onNodeWithTag("settings_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_error"), timeoutMillis = 5_000)
+
+        // Valid backup file restores preferences and muted sources
+        backupFile.writeText(
+            """
+            {
+              "version": 1,
+              "topicName": "restored-topic",
+              "redactLockScreen": true,
+              "retention": { "enabled": false, "maxAgeDays": null, "maxCount": null },
+              "quietHours": { "enabled": false, "startMinuteOfDay": 1200, "endMinuteOfDay": 360, "allowHighPriorityBypass": false },
+              "mutedSources": [ { "source": "gatus", "mutedUntilEpochMs": null } ]
+            }
+            """.trimIndent()
+        )
+        composeRule.onNodeWithTag("settings_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
+        assertEquals("restored-topic", prefsRepo.load().topicName)
+        assertTrue(prefsRepo.load().redactLockScreen)
+        assertEquals(false, retentionRepo.load().enabled)
+        assertEquals(1200, quietRepo.load().startMinuteOfDay)
+        runBlocking {
+            assertEquals(listOf("gatus"), db.mutedSourceDao().getAll().map { it.source })
         }
     }
 
