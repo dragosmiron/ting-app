@@ -27,7 +27,7 @@ import work.miron.ting.config.TopicSubscriptionState
 private enum class HealthItemStatus {
     OK,
     PENDING,
-    WARN
+    WARN,
 }
 
 @Composable
@@ -41,26 +41,27 @@ fun SetupHealthChecklist(
     onRequestNotificationPermission: (() -> Unit)? = null,
     onRetryTopicSubscription: (() -> Unit)? = null,
     onRequestExactAlarmPermission: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("setup_health_checklist")
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("setup_health_checklist"),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = "Setup & Health Checklist",
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
             )
             HealthChecklistRow(
                 label = "Firebase Config",
                 statusText = if (hasFirebaseConfig) "Loaded" else "Missing",
                 status = if (hasFirebaseConfig) HealthItemStatus.OK else HealthItemStatus.WARN,
-                testTag = "health_item_firebase_config"
+                testTag = "health_item_firebase_config",
             )
             HealthChecklistRow(
                 label = "Notification permission",
@@ -68,27 +69,29 @@ fun SetupHealthChecklist(
                 status = if (hasNotificationPermission) HealthItemStatus.OK else HealthItemStatus.WARN,
                 actionLabel = if (!hasNotificationPermission && onRequestNotificationPermission != null) "Grant" else null,
                 onAction = onRequestNotificationPermission,
-                testTag = "health_item_post_notifications"
+                testTag = "health_item_post_notifications",
             )
-            val failedTopics = subscribedTopics.filter {
-                topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
-            }
-            val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
-            val (topicStatusText, topicStatus) = when (subscriptionState) {
-                TopicSubscriptionState.SUBSCRIBED -> "Subscribed ($topicsLabel)" to HealthItemStatus.OK
-                TopicSubscriptionState.PENDING -> "Pending ($topicsLabel)" to HealthItemStatus.PENDING
-                TopicSubscriptionState.FAILED -> {
-                    val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
-                    "Failed ($failedLabel)" to HealthItemStatus.WARN
+            val failedTopics =
+                subscribedTopics.filter {
+                    topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
                 }
-            }
+            val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
+            val (topicStatusText, topicStatus) =
+                when (subscriptionState) {
+                    TopicSubscriptionState.SUBSCRIBED -> "Subscribed ($topicsLabel)" to HealthItemStatus.OK
+                    TopicSubscriptionState.PENDING -> "Pending ($topicsLabel)" to HealthItemStatus.PENDING
+                    TopicSubscriptionState.FAILED -> {
+                        val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
+                        "Failed ($failedLabel)" to HealthItemStatus.WARN
+                    }
+                }
             HealthChecklistRow(
                 label = "Topic subscription",
                 statusText = topicStatusText,
                 status = topicStatus,
                 actionLabel = if (subscriptionState == TopicSubscriptionState.FAILED && onRetryTopicSubscription != null) "Retry" else null,
                 onAction = onRetryTopicSubscription,
-                testTag = "health_item_topic_subscription"
+                testTag = "health_item_topic_subscription",
             )
             HealthChecklistRow(
                 label = "Exact-alarm (Snooze)",
@@ -96,7 +99,7 @@ fun SetupHealthChecklist(
                 status = if (hasExactAlarmPermission) HealthItemStatus.OK else HealthItemStatus.WARN,
                 actionLabel = if (!hasExactAlarmPermission && onRequestExactAlarmPermission != null) "Allow" else null,
                 onAction = onRequestExactAlarmPermission,
-                testTag = "health_item_exact_alarm"
+                testTag = "health_item_exact_alarm",
             )
         }
     }
@@ -109,50 +112,53 @@ private fun HealthChecklistRow(
     status: HealthItemStatus,
     testTag: String,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
 ) {
-    val icon = when (status) {
-        HealthItemStatus.OK -> Icons.Default.CheckCircle
-        HealthItemStatus.PENDING -> Icons.Default.Schedule
-        HealthItemStatus.WARN -> Icons.Default.Warning
-    }
-    val tint = when (status) {
-        HealthItemStatus.OK -> MaterialTheme.colorScheme.primary
-        HealthItemStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
-        HealthItemStatus.WARN -> MaterialTheme.colorScheme.error
-    }
+    val icon =
+        when (status) {
+            HealthItemStatus.OK -> Icons.Default.CheckCircle
+            HealthItemStatus.PENDING -> Icons.Default.Schedule
+            HealthItemStatus.WARN -> Icons.Default.Warning
+        }
+    val tint =
+        when (status) {
+            HealthItemStatus.OK -> MaterialTheme.colorScheme.primary
+            HealthItemStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+            HealthItemStatus.WARN -> MaterialTheme.colorScheme.error
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = statusText,
             tint = tint,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(16.dp),
         )
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = statusText,
             style = MaterialTheme.typography.labelSmall,
-            color = tint
+            color = tint,
         )
         if (actionLabel != null && onAction != null) {
             TextButton(
                 onClick = onAction,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
             ) {
                 Text(
                     text = actionLabel,
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }

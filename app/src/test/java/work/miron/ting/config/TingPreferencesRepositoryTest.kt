@@ -11,7 +11,6 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class TingPreferencesRepositoryTest {
-
     @Test
     fun `defaults to alerts topic and unredacted lock screen and persists updates`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -45,7 +44,11 @@ class TingPreferencesRepositoryTest {
     fun `migrates legacy single topic_name when subscribed_topics is absent`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("test_ting_prefs_legacy", Context.MODE_PRIVATE)
-        prefs.edit().clear().putString("topic_name", "legacy-topic").commit()
+        prefs
+            .edit()
+            .clear()
+            .putString("topic_name", "legacy-topic")
+            .commit()
 
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals(listOf("legacy-topic"), repo.load().subscribedTopics)

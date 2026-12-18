@@ -7,7 +7,7 @@ data class FirebaseConfig(
     val projectId: String,
     val applicationId: String,
     val apiKey: String,
-    val gcmSenderId: String
+    val gcmSenderId: String,
 ) {
     fun isValid(): Boolean =
         projectId.isNotBlank() &&

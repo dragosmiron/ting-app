@@ -21,16 +21,16 @@ import work.miron.ting.ui.TingAppRoot
 import work.miron.ting.ui.theme.TingTheme
 
 class MainActivity : ComponentActivity() {
-
     private var deepLinkAlertId by mutableStateOf<Long?>(null)
     private var hasNotificationPermission by mutableStateOf(true)
     private var hasExactAlarmPermission by mutableStateOf(true)
 
-    private val requestNotificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasNotificationPermission = granted || checkNotificationPermission()
-    }
+    private val requestNotificationPermission =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            hasNotificationPermission = granted || checkNotificationPermission()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
                     onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() },
                     mutedSourceDao = app.database.mutedSourceDao(),
                     quietHoursRepository = app.quietHoursRepository,
-                    snoozeScheduler = app.snoozeScheduler
+                    snoozeScheduler = app.snoozeScheduler,
                 )
             }
         }
@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         return ContextCompat.checkSelfPermission(
             this,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -109,10 +109,11 @@ class MainActivity : ComponentActivity() {
     private fun requestExactAlarmPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !checkExactAlarmPermission()) {
             runCatching {
-                val intent = Intent(
-                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                    Uri.parse("package:$packageName")
-                )
+                val intent =
+                    Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName"),
+                    )
                 startActivity(intent)
             }
         }

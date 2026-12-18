@@ -5,10 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GoogleServicesParserTest {
-
     @Test
     fun `parses matching work_miron_ting client`() {
-        val json = """
+        val json =
+            """
             {
               "project_info": {
                 "project_number": "123456789012",
@@ -35,7 +35,7 @@ class GoogleServicesParserTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val result = GoogleServicesParser.parse(json)
         assertTrue(result.isSuccess)
@@ -44,15 +44,16 @@ class GoogleServicesParserTest {
                 projectId = "my-homelab-ting",
                 applicationId = "1:123456789012:android:abcdef123456",
                 apiKey = "AIzaSyTestKeyValue",
-                gcmSenderId = "123456789012"
+                gcmSenderId = "123456789012",
             ),
-            result.getOrThrow()
+            result.getOrThrow(),
         )
     }
 
     @Test
     fun `rejects package mismatch with clear error`() {
-        val json = """
+        val json =
+            """
             {
               "project_info": {
                 "project_number": "123456789012",
@@ -70,7 +71,7 @@ class GoogleServicesParserTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val result = GoogleServicesParser.parse(json)
         assertTrue(result.isFailure)
@@ -83,7 +84,7 @@ class GoogleServicesParserTest {
         assertTrue(GoogleServicesParser.parse("").isFailure)
         assertTrue(GoogleServicesParser.parse("{not-json").isFailure)
         assertTrue(
-            GoogleServicesParser.parse("""{"project_info":{"project_id":"a"}}""").isFailure
+            GoogleServicesParser.parse("""{"project_info":{"project_id":"a"}}""").isFailure,
         )
     }
 }

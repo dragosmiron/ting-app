@@ -6,38 +6,40 @@ import android.content.SharedPreferences
 data class RetentionPreferences(
     val enabled: Boolean = false,
     val maxAgeDays: Int? = null,
-    val maxCount: Int? = null
+    val maxCount: Int? = null,
 )
 
 interface RetentionPreferencesRepository {
     fun load(): RetentionPreferences
+
     fun save(preferences: RetentionPreferences)
 }
 
 class SharedPreferencesRetentionPreferencesRepository(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) : RetentionPreferencesRepository {
-
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
     override fun load(): RetentionPreferences {
         val enabled = prefs.getBoolean(KEY_ENABLED, false)
-        val maxAgeDays = if (prefs.contains(KEY_MAX_AGE_DAYS)) {
-            prefs.getInt(KEY_MAX_AGE_DAYS, 0).takeIf { it > 0 }
-        } else {
-            null
-        }
-        val maxCount = if (prefs.contains(KEY_MAX_COUNT)) {
-            prefs.getInt(KEY_MAX_COUNT, 0).takeIf { it > 0 }
-        } else {
-            null
-        }
+        val maxAgeDays =
+            if (prefs.contains(KEY_MAX_AGE_DAYS)) {
+                prefs.getInt(KEY_MAX_AGE_DAYS, 0).takeIf { it > 0 }
+            } else {
+                null
+            }
+        val maxCount =
+            if (prefs.contains(KEY_MAX_COUNT)) {
+                prefs.getInt(KEY_MAX_COUNT, 0).takeIf { it > 0 }
+            } else {
+                null
+            }
         return RetentionPreferences(
             enabled = enabled,
             maxAgeDays = maxAgeDays,
-            maxCount = maxCount
+            maxCount = maxCount,
         )
     }
 

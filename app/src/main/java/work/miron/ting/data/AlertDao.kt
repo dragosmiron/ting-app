@@ -34,13 +34,13 @@ interface AlertDao {
           AND (:priority IS NULL OR priority = :priority)
           AND (:source IS NULL OR source = :source)
         ORDER BY receivedAtEpochMs DESC, id DESC
-        """
+        """,
     )
     fun observeFilteredNewestFirst(
         query: String,
         unreadOnly: Boolean,
         priority: String?,
-        source: String?
+        source: String?,
     ): Flow<List<AlertEntity>>
 
     @Query("SELECT DISTINCT source FROM alerts WHERE source != '' ORDER BY source ASC")
@@ -71,7 +71,10 @@ interface AlertDao {
     suspend fun markAllRead()
 
     @Query("UPDATE alerts SET isRead = 0, snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id")
-    suspend fun setSnoozedUntil(id: Long, snoozedUntilEpochMs: Long)
+    suspend fun setSnoozedUntil(
+        id: Long,
+        snoozedUntilEpochMs: Long,
+    )
 
     @Query("UPDATE alerts SET snoozedUntilEpochMs = NULL WHERE id = :id")
     suspend fun clearSnooze(id: Long)
@@ -101,7 +104,7 @@ interface AlertDao {
               ORDER BY receivedAtEpochMs DESC, id DESC
               LIMIT MAX(0, :maxTotalCount - (SELECT COUNT(*) FROM alerts WHERE isRead = 0))
           )
-        """
+        """,
     )
     suspend fun pruneReadExceedingTotalCount(maxTotalCount: Int): Int
 

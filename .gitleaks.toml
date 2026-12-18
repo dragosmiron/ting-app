@@ -1,0 +1,18 @@
+title = "ting-app Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow synthetic Firebase Config and token fixtures in Android unit tests"
+condition = "AND"
+paths = [
+  '''^app/src/test/''',
+  '''^app/src/androidTest/''',
+]
+regexes = [
+  '''AIzaSyTestKeyValue''',
+  '''AIzaSyValidKey''',
+  '''AIzaSyValid''',
+  '''AIzaSecretKey''',
+]

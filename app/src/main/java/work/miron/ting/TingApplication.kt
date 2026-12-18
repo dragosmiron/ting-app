@@ -21,7 +21,6 @@ import work.miron.ting.fcm.SnoozeCoordinator
 import work.miron.ting.fcm.SnoozeScheduler
 
 class TingApplication : Application() {
-
     val configRepository: FirebaseConfigRepository by lazy {
         SharedPreferencesFirebaseConfigRepository(this)
     }
@@ -41,7 +40,7 @@ class TingApplication : Application() {
     val firebaseInitializer: FirebaseInitializer by lazy {
         AndroidFirebaseInitializer(
             context = this,
-            topicsProvider = { preferencesRepository.load().subscribedTopics }
+            topicsProvider = { preferencesRepository.load().subscribedTopics },
         )
     }
 
@@ -52,7 +51,7 @@ class TingApplication : Application() {
     val autoPruner: AutoPruner by lazy {
         AutoPruner(
             alertDao = database.alertDao(),
-            preferencesRepository = retentionPreferencesRepository
+            preferencesRepository = retentionPreferencesRepository,
         )
     }
 
@@ -60,7 +59,7 @@ class TingApplication : Application() {
         AndroidNotificationPresenter(
             context = this,
             redactLockScreenProvider = { preferencesRepository.load().redactLockScreen },
-            insistentHighPriorityProvider = { preferencesRepository.load().insistentHighPriority }
+            insistentHighPriorityProvider = { preferencesRepository.load().insistentHighPriority },
         )
     }
 
@@ -71,7 +70,7 @@ class TingApplication : Application() {
             autoPruner = autoPruner,
             mutedSourceDao = database.mutedSourceDao(),
             quietHoursRepository = quietHoursRepository,
-            snoozeScheduler = snoozeScheduler
+            snoozeScheduler = snoozeScheduler,
         )
     }
 
@@ -83,7 +82,7 @@ class TingApplication : Application() {
         SnoozeCoordinator(
             alertDao = database.alertDao(),
             notificationPresenter = notificationPresenter,
-            snoozeScheduler = snoozeScheduler
+            snoozeScheduler = snoozeScheduler,
         )
     }
 

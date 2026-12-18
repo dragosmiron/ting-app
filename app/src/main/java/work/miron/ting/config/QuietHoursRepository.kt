@@ -10,7 +10,7 @@ data class QuietHoursConfig(
     val enabled: Boolean = false,
     val startMinuteOfDay: Int = 22 * 60,
     val endMinuteOfDay: Int = 7 * 60,
-    val allowHighPriorityBypass: Boolean = true
+    val allowHighPriorityBypass: Boolean = true,
 ) {
     fun isQuietAt(minuteOfDay: Int): Boolean {
         if (!enabled) return false
@@ -26,16 +26,17 @@ data class QuietHoursConfig(
 
 interface QuietHoursRepository {
     val config: StateFlow<QuietHoursConfig>
+
     fun load(): QuietHoursConfig
+
     fun save(config: QuietHoursConfig)
 }
 
 class SharedPreferencesQuietHoursRepository(
-    private val prefs: SharedPreferences
+    private val prefs: SharedPreferences,
 ) : QuietHoursRepository {
-
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
     private val _config = MutableStateFlow(readFromPrefs())
@@ -44,11 +45,13 @@ class SharedPreferencesQuietHoursRepository(
     override fun load(): QuietHoursConfig = readFromPrefs().also { _config.value = it }
 
     override fun save(config: QuietHoursConfig) {
-        val normalized = config.copy(
-            startMinuteOfDay = config.startMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
-            endMinuteOfDay = config.endMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY)
-        )
-        prefs.edit()
+        val normalized =
+            config.copy(
+                startMinuteOfDay = config.startMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
+                endMinuteOfDay = config.endMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
+            )
+        prefs
+            .edit()
             .putBoolean(KEY_ENABLED, normalized.enabled)
             .putInt(KEY_START_MINUTE, normalized.startMinuteOfDay)
             .putInt(KEY_END_MINUTE, normalized.endMinuteOfDay)
@@ -57,12 +60,13 @@ class SharedPreferencesQuietHoursRepository(
         _config.value = normalized
     }
 
-    private fun readFromPrefs(): QuietHoursConfig = QuietHoursConfig(
-        enabled = prefs.getBoolean(KEY_ENABLED, false),
-        startMinuteOfDay = prefs.getInt(KEY_START_MINUTE, 22 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
-        endMinuteOfDay = prefs.getInt(KEY_END_MINUTE, 7 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
-        allowHighPriorityBypass = prefs.getBoolean(KEY_HIGH_BYPASS, true)
-    )
+    private fun readFromPrefs(): QuietHoursConfig =
+        QuietHoursConfig(
+            enabled = prefs.getBoolean(KEY_ENABLED, false),
+            startMinuteOfDay = prefs.getInt(KEY_START_MINUTE, 22 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
+            endMinuteOfDay = prefs.getInt(KEY_END_MINUTE, 7 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
+            allowHighPriorityBypass = prefs.getBoolean(KEY_HIGH_BYPASS, true),
+        )
 
     companion object {
         private const val PREFS_NAME = "ting_quiet_hours"

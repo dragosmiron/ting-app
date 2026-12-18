@@ -10,35 +10,40 @@ import org.junit.Test
 import work.miron.ting.data.MutedSourceEntity
 
 class SettingsBackupManagerTest {
-
-    private val sampleBackup = SettingsBackup(
-        preferences = TingPreferences(
-            subscribedTopics = listOf("alerts", "homelab-prod"),
-            redactLockScreen = true,
-            insistentHighPriority = true
-        ),
-        retention = RetentionPreferences(
-            enabled = true,
-            maxAgeDays = 30,
-            maxCount = 500
-        ),
-        quietHours = QuietHoursConfig(
-            enabled = true,
-            startMinuteOfDay = 23 * 60 + 15,
-            endMinuteOfDay = 6 * 60 + 45,
-            allowHighPriorityBypass = false
-        ),
-        mutedSources = listOf(
-            MutedSourceEntity(source = "cron", mutedUntilEpochMs = null),
-            MutedSourceEntity(source = "gatus", mutedUntilEpochMs = 1_800_000_000_000L)
-        ),
-        firebaseConfig = FirebaseConfig(
-            projectId = "proj-secret",
-            applicationId = "1:123:android:abc",
-            apiKey = "AIzaSecretKey",
-            gcmSenderId = "123"
+    private val sampleBackup =
+        SettingsBackup(
+            preferences =
+                TingPreferences(
+                    subscribedTopics = listOf("alerts", "homelab-prod"),
+                    redactLockScreen = true,
+                    insistentHighPriority = true,
+                ),
+            retention =
+                RetentionPreferences(
+                    enabled = true,
+                    maxAgeDays = 30,
+                    maxCount = 500,
+                ),
+            quietHours =
+                QuietHoursConfig(
+                    enabled = true,
+                    startMinuteOfDay = 23 * 60 + 15,
+                    endMinuteOfDay = 6 * 60 + 45,
+                    allowHighPriorityBypass = false,
+                ),
+            mutedSources =
+                listOf(
+                    MutedSourceEntity(source = "cron", mutedUntilEpochMs = null),
+                    MutedSourceEntity(source = "gatus", mutedUntilEpochMs = 1_800_000_000_000L),
+                ),
+            firebaseConfig =
+                FirebaseConfig(
+                    projectId = "proj-secret",
+                    applicationId = "1:123:android:abc",
+                    apiKey = "AIzaSecretKey",
+                    gcmSenderId = "123",
+                ),
         )
-    )
 
     @Test
     fun `toJson excludes firebaseConfig by default and round-trips all other settings`() {
@@ -99,45 +104,52 @@ class SettingsBackupManagerTest {
         assertTrue(badTopic.isFailure)
         assertTrue(badTopic.exceptionOrNull()?.message?.contains("topic", ignoreCase = true) == true)
 
-        val badSubscribedTopics = SettingsBackupManager.parse(
-            """{"version":1,"subscribedTopics":["alerts","bad topic"]}"""
-        )
+        val badSubscribedTopics =
+            SettingsBackupManager.parse(
+                """{"version":1,"subscribedTopics":["alerts","bad topic"]}""",
+            )
         assertTrue(badSubscribedTopics.isFailure)
         assertTrue(badSubscribedTopics.exceptionOrNull()?.message?.contains("topic", ignoreCase = true) == true)
 
-        val badQuietHours = SettingsBackupManager.parse(
-            """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":1500,"endMinuteOfDay":420,"allowHighPriorityBypass":true}}"""
-        )
+        val badQuietHours =
+            SettingsBackupManager.parse(
+                """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":1500,"endMinuteOfDay":420,"allowHighPriorityBypass":true}}""",
+            )
         assertTrue(badQuietHours.isFailure)
         assertTrue(badQuietHours.exceptionOrNull()?.message?.contains("Quiet Hours", ignoreCase = true) == true)
 
-        val badRetention = SettingsBackupManager.parse(
-            """{"version":1,"retention":{"enabled":true,"maxAgeDays":0}}"""
-        )
+        val badRetention =
+            SettingsBackupManager.parse(
+                """{"version":1,"retention":{"enabled":true,"maxAgeDays":0}}""",
+            )
         assertTrue(badRetention.isFailure)
         assertTrue(badRetention.exceptionOrNull()?.message?.contains("retention", ignoreCase = true) == true)
 
-        val badMuted = SettingsBackupManager.parse(
-            """{"version":1,"mutedSources":[{"source":"   "}]}"""
-        )
+        val badMuted =
+            SettingsBackupManager.parse(
+                """{"version":1,"mutedSources":[{"source":"   "}]}""",
+            )
         assertTrue(badMuted.isFailure)
         assertTrue(badMuted.exceptionOrNull()?.message?.contains("muted", ignoreCase = true) == true)
     }
 
     @Test
     fun `parse rejects incomplete firebaseConfig`() {
-        val incompleteConfig = SettingsBackupManager.parse(
-            """{"version":1,"firebaseConfig":{"projectId":"p1","applicationId":"","apiKey":"k","gcmSenderId":"1"}}"""
-        )
+        val incompleteConfig =
+            SettingsBackupManager.parse(
+                """{"version":1,"firebaseConfig":{"projectId":"p1","applicationId":"","apiKey":"k","gcmSenderId":"1"}}""",
+            )
         assertTrue(incompleteConfig.isFailure)
         assertTrue(incompleteConfig.exceptionOrNull()?.message?.contains("Firebase Config", ignoreCase = true) == true)
     }
 
     @Test
     fun `parse defaults insistentHighPriority to false when absent in older backups`() {
-        val legacyBackup = SettingsBackupManager.parse(
-            """{"version":1,"topicName":"alerts","redactLockScreen":true}"""
-        ).getOrThrow()
+        val legacyBackup =
+            SettingsBackupManager
+                .parse(
+                    """{"version":1,"topicName":"alerts","redactLockScreen":true}""",
+                ).getOrThrow()
         assertEquals("alerts", legacyBackup.preferences.topicName)
         assertTrue(legacyBackup.preferences.redactLockScreen)
         assertFalse(legacyBackup.preferences.insistentHighPriority)

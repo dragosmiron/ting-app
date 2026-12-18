@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class AutoPrunerTest {
-
     private lateinit var db: TingDatabase
     private lateinit var dao: AlertDao
     private lateinit var repo: RetentionPreferencesRepository
@@ -26,9 +25,11 @@ class AutoPrunerTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db = Room.inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        db =
+            Room
+                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
         dao = db.alertDao()
         val prefs = context.getSharedPreferences("test_retention_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
@@ -54,36 +55,92 @@ class AutoPrunerTest {
     }
 
     @Test
-    fun `pruneIfEnabled does nothing when disabled`() = runTest {
-        dao.insert(AlertEntity(title = "Old Read", body = "", priority = "normal", source = "", url = "", receivedAtEpochMs = 1_000L, isRead = true))
-        repo.save(RetentionPreferences(enabled = false, maxAgeDays = 1, maxCount = 0))
+    fun `pruneIfEnabled does nothing when disabled`() =
+        runTest {
+            dao.insert(
+                AlertEntity(
+                    title = "Old Read",
+                    body = "",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs = 1_000L,
+                    isRead = true,
+                ),
+            )
+            repo.save(RetentionPreferences(enabled = false, maxAgeDays = 1, maxCount = 0))
 
-        val pruner = AutoPruner(dao, repo, clockEpochMs = { TimeUnit.DAYS.toMillis(10) })
-        assertEquals(0, pruner.pruneIfEnabled())
-        assertEquals(1, dao.observeAllNewestFirst().first().size)
-    }
+            val pruner = AutoPruner(dao, repo, clockEpochMs = { TimeUnit.DAYS.toMillis(10) })
+            assertEquals(0, pruner.pruneIfEnabled())
+            assertEquals(1, dao.observeAllNewestFirst().first().size)
+        }
 
     @Test
-    fun `pruneIfEnabled applies both maxAgeDays and maxCount to read alerts only`() = runTest {
-        val nowMs = TimeUnit.DAYS.toMillis(30)
-        // 20 days old read (exceeds 10 day maxAge)
-        dao.insert(AlertEntity(title = "Too Old Read", body = "", priority = "normal", source = "", url = "", receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20), isRead = true))
-        // 20 days old unread (must NEVER be pruned)
-        dao.insert(AlertEntity(title = "Too Old Unread", body = "", priority = "normal", source = "", url = "", receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20), isRead = false))
-        // 2 days old read
-        dao.insert(AlertEntity(title = "Recent Read 1", body = "", priority = "normal", source = "", url = "", receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(2), isRead = true))
-        // 1 day old read
-        dao.insert(AlertEntity(title = "Recent Read 2", body = "", priority = "normal", source = "", url = "", receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(1), isRead = true))
+    fun `pruneIfEnabled applies both maxAgeDays and maxCount to read alerts only`() =
+        runTest {
+            val nowMs = TimeUnit.DAYS.toMillis(30)
+            // 20 days old read (exceeds 10 day maxAge)
+            dao.insert(
+                AlertEntity(
+                    title = "Too Old Read",
+                    body = "",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs =
+                        nowMs - TimeUnit.DAYS.toMillis(20),
+                    isRead = true,
+                ),
+            )
+            // 20 days old unread (must NEVER be pruned)
+            dao.insert(
+                AlertEntity(
+                    title = "Too Old Unread",
+                    body = "",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs =
+                        nowMs - TimeUnit.DAYS.toMillis(20),
+                    isRead = false,
+                ),
+            )
+            // 2 days old read
+            dao.insert(
+                AlertEntity(
+                    title = "Recent Read 1",
+                    body = "",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs =
+                        nowMs - TimeUnit.DAYS.toMillis(2),
+                    isRead = true,
+                ),
+            )
+            // 1 day old read
+            dao.insert(
+                AlertEntity(
+                    title = "Recent Read 2",
+                    body = "",
+                    priority = "normal",
+                    source = "",
+                    url = "",
+                    receivedAtEpochMs =
+                        nowMs - TimeUnit.DAYS.toMillis(1),
+                    isRead = true,
+                ),
+            )
 
-        // maxAgeDays = 10 -> deletes "Too Old Read". Remaining: 3 (1 unread, 2 read).
-        // maxCount = 2 -> keeps 1 unread + 1 newest read ("Recent Read 2"), deletes "Recent Read 1".
-        repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = 2))
+            // maxAgeDays = 10 -> deletes "Too Old Read". Remaining: 3 (1 unread, 2 read).
+            // maxCount = 2 -> keeps 1 unread + 1 newest read ("Recent Read 2"), deletes "Recent Read 1".
+            repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = 2))
 
-        val pruner = AutoPruner(dao, repo, clockEpochMs = { nowMs })
-        val pruned = pruner.pruneIfEnabled()
-        assertEquals(2, pruned)
+            val pruner = AutoPruner(dao, repo, clockEpochMs = { nowMs })
+            val pruned = pruner.pruneIfEnabled()
+            assertEquals(2, pruned)
 
-        val remaining = dao.observeAllNewestFirst().first().map { it.title }
-        assertEquals(listOf("Recent Read 2", "Too Old Unread"), remaining)
-    }
+            val remaining = dao.observeAllNewestFirst().first().map { it.title }
+            assertEquals(listOf("Recent Read 2", "Too Old Unread"), remaining)
+        }
 }

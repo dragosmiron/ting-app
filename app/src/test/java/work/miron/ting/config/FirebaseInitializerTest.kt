@@ -10,24 +10,25 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class FirebaseInitializerTest {
-
-    private val sampleConfig = FirebaseConfig(
-        projectId = "proj-1",
-        applicationId = "1:123:android:abc",
-        apiKey = "key",
-        gcmSenderId = "123"
-    )
+    private val sampleConfig =
+        FirebaseConfig(
+            projectId = "proj-1",
+            applicationId = "1:123:android:abc",
+            apiKey = "key",
+            gcmSenderId = "123",
+        )
 
     @Test
     fun `initialize subscribes to all persisted topics including default alerts`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
         val topics = mutableListOf("alerts", "proxmox")
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { topics },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { topics },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         assertEquals(listOf("alerts", "proxmox"), client.subscribeCalls)
@@ -47,11 +48,12 @@ class FirebaseInitializerTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
         val topics = mutableListOf("alerts", "proxmox")
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { topics },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { topics },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         client.completeSubscribe("alerts", success = true)
@@ -76,11 +78,12 @@ class FirebaseInitializerTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
         val topics = mutableListOf("alerts")
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { topics },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { topics },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         client.completeSubscribe("alerts", success = true)
@@ -97,7 +100,7 @@ class FirebaseInitializerTest {
         assertEquals(listOf("backups"), client.unsubscribeCalls)
         assertEquals(
             mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value
+            initializer.topicSubscriptionStates.value,
         )
         assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
     }
@@ -106,11 +109,12 @@ class FirebaseInitializerTest {
     fun `in-flight subscribe callback for removed topic does not resurrect it`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { listOf("alerts") },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { listOf("alerts") },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         client.completeSubscribe("alerts", success = true)
@@ -121,7 +125,7 @@ class FirebaseInitializerTest {
 
         assertEquals(
             mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value
+            initializer.topicSubscriptionStates.value,
         )
     }
 
@@ -129,11 +133,12 @@ class FirebaseInitializerTest {
     fun `syncTopics unsubscribes removed topics and subscribes added topics`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { listOf("alerts") },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { listOf("alerts") },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         client.completeSubscribe("alerts", success = true)
@@ -147,9 +152,9 @@ class FirebaseInitializerTest {
         assertEquals(
             mapOf(
                 "proxmox" to TopicSubscriptionState.SUBSCRIBED,
-                "backups" to TopicSubscriptionState.SUBSCRIBED
+                "backups" to TopicSubscriptionState.SUBSCRIBED,
             ),
-            initializer.topicSubscriptionStates.value
+            initializer.topicSubscriptionStates.value,
         )
         assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
     }
@@ -159,11 +164,12 @@ class FirebaseInitializerTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
         var topics = listOf("alerts", "old-topic")
-        val initializer = AndroidFirebaseInitializer(
-            context = context,
-            topicsProvider = { topics },
-            client = client
-        )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { topics },
+                client = client,
+            )
 
         initializer.initialize(sampleConfig)
         client.completeSubscribe("alerts", success = true)
@@ -176,7 +182,7 @@ class FirebaseInitializerTest {
 
         assertEquals(
             mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value
+            initializer.topicSubscriptionStates.value,
         )
         assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
     }
@@ -200,7 +206,7 @@ class FirebaseInitializerTest {
         override fun subscribeToTopic(
             topic: String,
             onSuccess: () -> Unit,
-            onFailure: (Exception) -> Unit
+            onFailure: (Exception) -> Unit,
         ) {
             subscribeCalls.add(topic)
             pendingSubscribes[topic] = onSuccess to onFailure
@@ -209,13 +215,16 @@ class FirebaseInitializerTest {
         override fun unsubscribeFromTopic(
             topic: String,
             onSuccess: () -> Unit,
-            onFailure: (Exception) -> Unit
+            onFailure: (Exception) -> Unit,
         ) {
             unsubscribeCalls.add(topic)
             onSuccess()
         }
 
-        fun completeSubscribe(topic: String, success: Boolean) {
+        fun completeSubscribe(
+            topic: String,
+            success: Boolean,
+        ) {
             val callbacks = pendingSubscribes.remove(topic) ?: return
             if (success) {
                 callbacks.first()

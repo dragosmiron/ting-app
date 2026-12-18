@@ -69,7 +69,7 @@ data class SettingsPrivacyState(
     val redactLockScreen: Boolean = false,
     val onToggleRedactLockScreen: (Boolean) -> Unit = {},
     val insistentHighPriority: Boolean = false,
-    val onToggleInsistentHighPriority: (Boolean) -> Unit = {}
+    val onToggleInsistentHighPriority: (Boolean) -> Unit = {},
 )
 
 data class SettingsHealthState(
@@ -80,25 +80,25 @@ data class SettingsHealthState(
     val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     val topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     val onRetryTopicSubscription: () -> Unit = {},
-    val onSendTestNotification: () -> Unit = {}
+    val onSendTestNotification: () -> Unit = {},
 )
 
 data class SettingsRetentionState(
     val preferences: RetentionPreferences = RetentionPreferences(),
     val onSave: (RetentionPreferences) -> Unit = {},
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
 )
 
 data class SettingsQuietHoursState(
     val config: QuietHoursConfig = QuietHoursConfig(),
     val onUpdate: (QuietHoursConfig) -> Unit = {},
     val mutedSources: List<MutedSourceEntity> = emptyList(),
-    val onUnmuteSource: (String) -> Unit = {}
+    val onUnmuteSource: (String) -> Unit = {},
 )
 
 data class SettingsBackupState(
     val onLoadAllAlerts: suspend () -> List<AlertEntity> = { emptyList() },
-    val onRestoreBackup: (SettingsBackup) -> Unit = {}
+    val onRestoreBackup: (SettingsBackup) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,7 +115,7 @@ fun SettingsScreen(
     retention: SettingsRetentionState = SettingsRetentionState(),
     quietHours: SettingsQuietHoursState = SettingsQuietHoursState(),
     backup: SettingsBackupState = SettingsBackupState(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
 ) {
     val redactLockScreen = privacy.redactLockScreen
     val onToggleRedactLockScreen = privacy.onToggleRedactLockScreen
@@ -147,7 +147,7 @@ fun SettingsScreen(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(
                 message = message,
-                duration = SnackbarDuration.Short
+                duration = SnackbarDuration.Short,
             )
         }
     }
@@ -171,122 +171,136 @@ fun SettingsScreen(
     var exportBackupStatus by remember { mutableStateOf<String?>(null) }
     var exportBackupError by remember { mutableStateOf<String?>(null) }
 
-    val exportJsonLauncher = rememberCreateDocumentLauncher(
-        mimeType = "application/json",
-        fallbackError = "Failed to export alerts as JSON.",
-        onSuccessMessage = { msg ->
-            exportBackupError = null
-            exportBackupStatus = msg
-        },
-        onErrorMessage = { msg ->
-            exportBackupStatus = null
-            exportBackupError = msg
-        }
-    ) { uri ->
-        val alerts = onLoadAllAlerts()
-        writeTextToUri(context, uri, AlertExporter.toJson(alerts))
-        "Exported ${alerts.size} alert(s) as JSON."
-    }
-
-    val exportCsvLauncher = rememberCreateDocumentLauncher(
-        mimeType = "text/csv",
-        fallbackError = "Failed to export alerts as CSV.",
-        onSuccessMessage = { msg ->
-            exportBackupError = null
-            exportBackupStatus = msg
-        },
-        onErrorMessage = { msg ->
-            exportBackupStatus = null
-            exportBackupError = msg
-        }
-    ) { uri ->
-        val alerts = onLoadAllAlerts()
-        writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
-        "Exported ${alerts.size} alert(s) as CSV."
-    }
-
-    val exportBackupLauncher = rememberCreateDocumentLauncher(
-        mimeType = "application/json",
-        fallbackError = "Failed to export settings backup.",
-        onSuccessMessage = { msg ->
-            exportBackupError = null
-            exportBackupStatus = msg
-        },
-        onErrorMessage = { msg ->
-            exportBackupStatus = null
-            exportBackupError = msg
-        }
-    ) { uri ->
-        val backup = SettingsBackup(
-            preferences = TingPreferences(
-                subscribedTopics = subscribedTopics,
-                redactLockScreen = redactLockScreen,
-                insistentHighPriority = insistentHighPriority
-            ),
-            retention = retentionPreferences,
-            quietHours = quietHoursConfig,
-            mutedSources = mutedSources,
-            firebaseConfig = currentConfig
-        )
-        val content = SettingsBackupManager.toJson(
-            backup = backup,
-            includeFirebaseConfig = includeFirebaseInBackup
-        )
-        writeTextToUri(context, uri, content)
-        if (includeFirebaseInBackup && currentConfig != null) {
-            "Settings backup exported (including Firebase Config)."
-        } else {
-            "Settings backup exported (Firebase Config excluded)."
-        }
-    }
-
-    val restoreBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val rawJson = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
-
-        if (rawJson == null) {
-            exportBackupStatus = null
-            exportBackupError = "Unable to read the selected backup file."
-            return@rememberLauncherForActivityResult
-        }
-
-        SettingsBackupManager.parse(rawJson)
-            .onSuccess { backup ->
-                onRestoreSettingsBackup(backup)
+    val exportJsonLauncher =
+        rememberCreateDocumentLauncher(
+            mimeType = "application/json",
+            fallbackError = "Failed to export alerts as JSON.",
+            onSuccessMessage = { msg ->
                 exportBackupError = null
-                exportBackupStatus = if (backup.firebaseConfig != null) {
-                    "Settings and Firebase Config restored from backup."
-                } else {
-                    "Settings restored from backup."
-                }
-            }
-            .onFailure { err ->
+                exportBackupStatus = msg
+            },
+            onErrorMessage = { msg ->
                 exportBackupStatus = null
-                exportBackupError = err.message ?: "Invalid settings backup file."
+                exportBackupError = msg
+            },
+        ) { uri ->
+            val alerts = onLoadAllAlerts()
+            writeTextToUri(context, uri, AlertExporter.toJson(alerts))
+            "Exported ${alerts.size} alert(s) as JSON."
+        }
+
+    val exportCsvLauncher =
+        rememberCreateDocumentLauncher(
+            mimeType = "text/csv",
+            fallbackError = "Failed to export alerts as CSV.",
+            onSuccessMessage = { msg ->
+                exportBackupError = null
+                exportBackupStatus = msg
+            },
+            onErrorMessage = { msg ->
+                exportBackupStatus = null
+                exportBackupError = msg
+            },
+        ) { uri ->
+            val alerts = onLoadAllAlerts()
+            writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
+            "Exported ${alerts.size} alert(s) as CSV."
+        }
+
+    val exportBackupLauncher =
+        rememberCreateDocumentLauncher(
+            mimeType = "application/json",
+            fallbackError = "Failed to export settings backup.",
+            onSuccessMessage = { msg ->
+                exportBackupError = null
+                exportBackupStatus = msg
+            },
+            onErrorMessage = { msg ->
+                exportBackupStatus = null
+                exportBackupError = msg
+            },
+        ) { uri ->
+            val backup =
+                SettingsBackup(
+                    preferences =
+                        TingPreferences(
+                            subscribedTopics = subscribedTopics,
+                            redactLockScreen = redactLockScreen,
+                            insistentHighPriority = insistentHighPriority,
+                        ),
+                    retention = retentionPreferences,
+                    quietHours = quietHoursConfig,
+                    mutedSources = mutedSources,
+                    firebaseConfig = currentConfig,
+                )
+            val content =
+                SettingsBackupManager.toJson(
+                    backup = backup,
+                    includeFirebaseConfig = includeFirebaseInBackup,
+                )
+            writeTextToUri(context, uri, content)
+            if (includeFirebaseInBackup && currentConfig != null) {
+                "Settings backup exported (including Firebase Config)."
+            } else {
+                "Settings backup exported (Firebase Config excluded)."
             }
-    }
+        }
+
+    val restoreBackupLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val rawJson =
+                runCatching {
+                    context.contentResolver
+                        .openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                }.getOrNull()
+
+            if (rawJson == null) {
+                exportBackupStatus = null
+                exportBackupError = "Unable to read the selected backup file."
+                return@rememberLauncherForActivityResult
+            }
+
+            SettingsBackupManager
+                .parse(rawJson)
+                .onSuccess { backup ->
+                    onRestoreSettingsBackup(backup)
+                    exportBackupError = null
+                    exportBackupStatus =
+                        if (backup.firebaseConfig != null) {
+                            "Settings and Firebase Config restored from backup."
+                        } else {
+                            "Settings restored from backup."
+                        }
+                }.onFailure { err ->
+                    exportBackupStatus = null
+                    exportBackupError = err.message ?: "Invalid settings backup file."
+                }
+        }
 
     editingQuietTimeField?.let { field ->
-        val initialMinutes = when (field) {
-            QuietTimeField.START -> quietHoursConfig.startMinuteOfDay
-            QuietTimeField.END -> quietHoursConfig.endMinuteOfDay
-        }
+        val initialMinutes =
+            when (field) {
+                QuietTimeField.START -> quietHoursConfig.startMinuteOfDay
+                QuietTimeField.END -> quietHoursConfig.endMinuteOfDay
+            }
         QuietHoursTimeDialog(
             title = if (field == QuietTimeField.START) "Quiet Hours Start (HH:MM)" else "Quiet Hours End (HH:MM)",
             initialMinuteOfDay = initialMinutes,
             onDismiss = { editingQuietTimeField = null },
             onConfirm = { newMinuteOfDay ->
-                val updated = when (field) {
-                    QuietTimeField.START -> quietHoursConfig.copy(startMinuteOfDay = newMinuteOfDay)
-                    QuietTimeField.END -> quietHoursConfig.copy(endMinuteOfDay = newMinuteOfDay)
-                }
+                val updated =
+                    when (field) {
+                        QuietTimeField.START -> quietHoursConfig.copy(startMinuteOfDay = newMinuteOfDay)
+                        QuietTimeField.END -> quietHoursConfig.copy(endMinuteOfDay = newMinuteOfDay)
+                    }
                 onUpdateQuietHours(updated)
                 editingQuietTimeField = null
-            }
+            },
         )
     }
 
@@ -303,7 +317,7 @@ fun SettingsScreen(
                         showKeepOrClearDialog = false
                         onClearInbox()
                     },
-                    modifier = Modifier.testTag("swap_clear_alerts_button")
+                    modifier = Modifier.testTag("swap_clear_alerts_button"),
                 ) {
                     Text("Clear alerts")
                 }
@@ -311,11 +325,11 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showKeepOrClearDialog = false },
-                    modifier = Modifier.testTag("swap_keep_alerts_button")
+                    modifier = Modifier.testTag("swap_keep_alerts_button"),
                 ) {
                     Text("Keep alerts")
                 }
-            }
+            },
         )
     }
 
@@ -333,7 +347,7 @@ fun SettingsScreen(
                         onClearInbox()
                         showFeedback("Inbox cleared.")
                     },
-                    modifier = Modifier.testTag("settings_confirm_clear_inbox_button")
+                    modifier = Modifier.testTag("settings_confirm_clear_inbox_button"),
                 ) {
                     Text("Clear inbox")
                 }
@@ -341,11 +355,11 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showClearInboxConfirm = false },
-                    modifier = Modifier.testTag("settings_cancel_clear_inbox_button")
+                    modifier = Modifier.testTag("settings_cancel_clear_inbox_button"),
                 ) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 
@@ -357,58 +371,61 @@ fun SettingsScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("settings_back_button")
+                        modifier = Modifier.testTag("settings_back_button"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Back",
                         )
                     }
-                }
+                },
             )
-        }
+        },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = "Current Firebase Config",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         text = "Project ID: ${currentConfig?.projectId ?: "Not configured"}",
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag("settings_project_id")
+                        modifier = Modifier.testTag("settings_project_id"),
                     )
                     Text(
                         text = "Topics: ${subscribedTopics.joinToString(", ").ifEmpty { "None" }}",
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag("settings_topic")
+                        modifier = Modifier.testTag("settings_topic"),
                     )
-                    val statusLabel = when (subscriptionState) {
-                        TopicSubscriptionState.SUBSCRIBED -> "Subscribed"
-                        TopicSubscriptionState.PENDING -> "Pending"
-                        TopicSubscriptionState.FAILED -> "Failed"
-                    }
+                    val statusLabel =
+                        when (subscriptionState) {
+                            TopicSubscriptionState.SUBSCRIBED -> "Subscribed"
+                            TopicSubscriptionState.PENDING -> "Pending"
+                            TopicSubscriptionState.FAILED -> "Failed"
+                        }
                     Text(
                         text = "Topic status: $statusLabel",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (subscriptionState == TopicSubscriptionState.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.testTag("settings_topic_status")
+                        color =
+                            if (subscriptionState == TopicSubscriptionState.FAILED) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        modifier = Modifier.testTag("settings_topic_status"),
                     )
                     if (subscriptionState == TopicSubscriptionState.FAILED) {
                         OutlinedButton(
@@ -416,9 +433,10 @@ fun SettingsScreen(
                                 onRetryTopicSubscription()
                                 showFeedback("Retrying topic subscription...")
                             },
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .testTag("settings_retry_subscribe_button")
+                            modifier =
+                                Modifier
+                                    .padding(top = 4.dp)
+                                    .testTag("settings_retry_subscribe_button"),
                         ) {
                             Text("Retry subscribe")
                         }
@@ -428,7 +446,7 @@ fun SettingsScreen(
 
             Text(
                 text = "Replace Firebase Config",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
             )
 
             FirebaseConfigEditor(
@@ -445,63 +463,67 @@ fun SettingsScreen(
                     onSwapConfig(updated)
                     statusMessage = "Swapped Firebase project to '${updated.projectId}'."
                     showKeepOrClearDialog = true
-                }
+                },
             )
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "FCM Topics",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         text = "FCM Topics subscribed by this device (matches ting-server).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (subscribedTopics.isEmpty()) {
                         Text(
                             text = "No topics subscribed. Add a topic below to receive alerts.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("settings_topics_empty")
+                            modifier = Modifier.testTag("settings_topics_empty"),
                         )
                     } else {
                         subscribedTopics.forEach { topic ->
-                            val perTopicState = topicSubscriptionStates[topic] ?: if (topicSubscriptionStates.isEmpty()) {
-                                subscriptionState
-                            } else {
-                                TopicSubscriptionState.PENDING
-                            }
-                            val perTopicStatusLabel = when (perTopicState) {
-                                TopicSubscriptionState.SUBSCRIBED -> "Subscribed"
-                                TopicSubscriptionState.PENDING -> "Pending"
-                                TopicSubscriptionState.FAILED -> "Failed"
-                            }
+                            val perTopicState =
+                                topicSubscriptionStates[topic] ?: if (topicSubscriptionStates.isEmpty()) {
+                                    subscriptionState
+                                } else {
+                                    TopicSubscriptionState.PENDING
+                                }
+                            val perTopicStatusLabel =
+                                when (perTopicState) {
+                                    TopicSubscriptionState.SUBSCRIBED -> "Subscribed"
+                                    TopicSubscriptionState.PENDING -> "Pending"
+                                    TopicSubscriptionState.FAILED -> "Failed"
+                                }
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_topic_item_$topic"),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_topic_item_$topic"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
                                     text = topic,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 )
                                 Text(
                                     text = perTopicStatusLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (perTopicState == TopicSubscriptionState.FAILED) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.testTag("settings_topic_status_$topic")
+                                    color =
+                                        if (perTopicState == TopicSubscriptionState.FAILED) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    modifier = Modifier.testTag("settings_topic_status_$topic"),
                                 )
                                 IconButton(
                                     onClick = {
@@ -511,11 +533,11 @@ fun SettingsScreen(
                                         topicStatusMessage = msg
                                         showFeedback(msg)
                                     },
-                                    modifier = Modifier.testTag("settings_remove_topic_$topic")
+                                    modifier = Modifier.testTag("settings_remove_topic_$topic"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove topic $topic"
+                                        contentDescription = "Remove topic $topic",
                                     )
                                 }
                             }
@@ -530,16 +552,17 @@ fun SettingsScreen(
                         },
                         label = { Text("Add topic") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_topic_input")
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_topic_input"),
                     )
                     if (topicError != null) {
                         Text(
                             text = topicError!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("settings_topic_error")
+                            modifier = Modifier.testTag("settings_topic_error"),
                         )
                     }
                     topicStatusMessage?.let { msg ->
@@ -547,12 +570,12 @@ fun SettingsScreen(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_topic_status_message")
+                            modifier = Modifier.testTag("settings_topic_status_message"),
                         )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.End,
                     ) {
                         OutlinedButton(
                             onClick = {
@@ -572,7 +595,7 @@ fun SettingsScreen(
                                     showFeedback(msg)
                                 }
                             },
-                            modifier = Modifier.testTag("settings_add_topic_button")
+                            modifier = Modifier.testTag("settings_add_topic_button"),
                         ) {
                             Text("Add Topic")
                         }
@@ -585,22 +608,22 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Auto-Prune Read Alerts",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
                                 text = "Only read alerts are deleted. Unread alerts are never pruned.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
@@ -609,7 +632,7 @@ fun SettingsScreen(
                                 retentionEnabled = it
                                 retentionError = null
                             },
-                            modifier = Modifier.testTag("settings_autoprune_switch")
+                            modifier = Modifier.testTag("settings_autoprune_switch"),
                         )
                     }
 
@@ -623,9 +646,10 @@ fun SettingsScreen(
                         label = { Text("Max age (days, optional)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_autoprune_max_age_input")
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_autoprune_max_age_input"),
                     )
 
                     OutlinedTextField(
@@ -638,9 +662,10 @@ fun SettingsScreen(
                         label = { Text("Max alert count (optional)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_autoprune_max_count_input")
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_autoprune_max_count_input"),
                     )
 
                     retentionError?.let { error ->
@@ -648,7 +673,7 @@ fun SettingsScreen(
                             text = error,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("settings_autoprune_error")
+                            modifier = Modifier.testTag("settings_autoprune_error"),
                         )
                     }
 
@@ -657,7 +682,7 @@ fun SettingsScreen(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_autoprune_status")
+                            modifier = Modifier.testTag("settings_autoprune_status"),
                         )
                     }
 
@@ -665,16 +690,18 @@ fun SettingsScreen(
                         onClick = {
                             val ageTrimmed = maxAgeInput.trim()
                             val countTrimmed = maxCountInput.trim()
-                            val parsedAge = if (ageTrimmed.isEmpty()) {
-                                null
-                            } else {
-                                ageTrimmed.toIntOrNull()?.takeIf { it > 0 }
-                            }
-                            val parsedCount = if (countTrimmed.isEmpty()) {
-                                null
-                            } else {
-                                countTrimmed.toIntOrNull()?.takeIf { it > 0 }
-                            }
+                            val parsedAge =
+                                if (ageTrimmed.isEmpty()) {
+                                    null
+                                } else {
+                                    ageTrimmed.toIntOrNull()?.takeIf { it > 0 }
+                                }
+                            val parsedCount =
+                                if (countTrimmed.isEmpty()) {
+                                    null
+                                } else {
+                                    countTrimmed.toIntOrNull()?.takeIf { it > 0 }
+                                }
 
                             when {
                                 ageTrimmed.isNotEmpty() && parsedAge == null -> {
@@ -692,15 +719,16 @@ fun SettingsScreen(
                                         RetentionPreferences(
                                             enabled = retentionEnabled,
                                             maxAgeDays = parsedAge,
-                                            maxCount = parsedCount
-                                        )
+                                            maxCount = parsedCount,
+                                        ),
                                     )
                                 }
                             }
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_autoprune_save_button")
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_autoprune_save_button"),
                     ) {
                         Text("Save & Prune Now")
                     }
@@ -712,54 +740,54 @@ fun SettingsScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
                         text = "Privacy & Diagnostics",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = "Hide alert details on lock screen",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
                                 text = "Shows a generic notification on the lock screen (VISIBILITY_PRIVATE).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
                             checked = redactLockScreen,
                             onCheckedChange = onToggleRedactLockScreen,
-                            modifier = Modifier.testTag("settings_redact_lock_screen_switch")
+                            modifier = Modifier.testTag("settings_redact_lock_screen_switch"),
                         )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = "Insistent high-priority sound",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
                                 text = "Repeats sound until dismissed for high Priority alerts (FLAG_INSISTENT).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
                             checked = insistentHighPriority,
                             onCheckedChange = onToggleInsistentHighPriority,
-                            modifier = Modifier.testTag("settings_insistent_high_priority_switch")
+                            modifier = Modifier.testTag("settings_insistent_high_priority_switch"),
                         )
                     }
                     testNotificationStatus?.let { msg ->
@@ -767,7 +795,7 @@ fun SettingsScreen(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_test_notification_status")
+                            modifier = Modifier.testTag("settings_test_notification_status"),
                         )
                     }
                     OutlinedButton(
@@ -777,9 +805,10 @@ fun SettingsScreen(
                             testNotificationStatus = msg
                             showFeedback(msg)
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_send_test_notification_button")
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_send_test_notification_button"),
                     ) {
                         Text("Send test notification")
                     }
@@ -789,28 +818,29 @@ fun SettingsScreen(
             HorizontalDivider()
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_quiet_hours_section")
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_quiet_hours_section"),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Quiet Hours",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
                                 text = "Suppress notifications daily while saving alerts",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
@@ -818,27 +848,29 @@ fun SettingsScreen(
                             onCheckedChange = { enabled ->
                                 onUpdateQuietHours(quietHoursConfig.copy(enabled = enabled))
                             },
-                            modifier = Modifier.testTag("settings_quiet_hours_switch")
+                            modifier = Modifier.testTag("settings_quiet_hours_switch"),
                         )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
                             onClick = { editingQuietTimeField = QuietTimeField.START },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_quiet_hours_start_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_quiet_hours_start_button"),
                         ) {
                             Text("Start: ${formatMinuteOfDay(quietHoursConfig.startMinuteOfDay)}")
                         }
                         OutlinedButton(
                             onClick = { editingQuietTimeField = QuietTimeField.END },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_quiet_hours_end_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_quiet_hours_end_button"),
                         ) {
                             Text("End: ${formatMinuteOfDay(quietHoursConfig.endMinuteOfDay)}")
                         }
@@ -847,75 +879,78 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Allow high priority bypass",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
                                 text = "High priority alerts still notify during Quiet Hours",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
                             checked = quietHoursConfig.allowHighPriorityBypass,
                             onCheckedChange = { bypass ->
                                 onUpdateQuietHours(
-                                    quietHoursConfig.copy(allowHighPriorityBypass = bypass)
+                                    quietHoursConfig.copy(allowHighPriorityBypass = bypass),
                                 )
                             },
-                            modifier = Modifier.testTag("settings_quiet_hours_bypass_switch")
+                            modifier = Modifier.testTag("settings_quiet_hours_bypass_switch"),
                         )
                     }
                 }
             }
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_muted_sources_section")
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_muted_sources_section"),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "Muted Sources",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     if (mutedSources.isEmpty()) {
                         Text(
                             text = "No muted sources",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("settings_no_muted_sources")
+                            modifier = Modifier.testTag("settings_no_muted_sources"),
                         )
                     } else {
                         mutedSources.forEach { muted ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = muted.source,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontFamily = FontFamily.Monospace
-                                        )
+                                        style =
+                                            MaterialTheme.typography.bodyMedium.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                            ),
                                     )
                                     val until = muted.mutedUntilEpochMs
                                     Text(
-                                        text = if (until == null) {
-                                            "Until unmuted"
-                                        } else {
-                                            "Until ${formatTimestamp(until)}"
-                                        },
+                                        text =
+                                            if (until == null) {
+                                                "Until unmuted"
+                                            } else {
+                                                "Until ${formatTimestamp(until)}"
+                                            },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 TextButton(
@@ -923,7 +958,7 @@ fun SettingsScreen(
                                         onUnmuteSource(muted.source)
                                         showFeedback("Unmuted ${muted.source}.")
                                     },
-                                    modifier = Modifier.testTag("settings_unmute_${muted.source}")
+                                    modifier = Modifier.testTag("settings_unmute_${muted.source}"),
                                 ) {
                                     Text("Unmute")
                                 }
@@ -936,38 +971,41 @@ fun SettingsScreen(
             HorizontalDivider()
 
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_export_backup_section")
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_export_backup_section"),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "Export & Backup",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         text = "Export Alert history or back up and restore app settings.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     exportBackupError?.let { err ->
                         Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_export_backup_error")
+                            colors =
+                                CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                ),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_export_backup_error"),
                         ) {
                             Text(
                                 text = err,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(10.dp)
+                                modifier = Modifier.padding(10.dp),
                             )
                         }
                     }
@@ -977,27 +1015,29 @@ fun SettingsScreen(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_export_backup_status")
+                            modifier = Modifier.testTag("settings_export_backup_status"),
                         )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
                             onClick = { exportJsonLauncher.launch("ting-alerts.json") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_export_alerts_json_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_export_alerts_json_button"),
                         ) {
                             Text("Export JSON")
                         }
                         OutlinedButton(
                             onClick = { exportCsvLauncher.launch("ting-alerts.csv") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_export_alerts_csv_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_export_alerts_csv_button"),
                         ) {
                             Text("Export CSV")
                         }
@@ -1008,43 +1048,45 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = "Include Firebase Config (sensitive)",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
                                 text = "Excludes Firebase Config by default.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
                             checked = includeFirebaseInBackup,
                             onCheckedChange = { includeFirebaseInBackup = it },
-                            modifier = Modifier.testTag("settings_backup_include_firebase_switch")
+                            modifier = Modifier.testTag("settings_backup_include_firebase_switch"),
                         )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
                             onClick = { exportBackupLauncher.launch("ting-settings-backup.json") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_export_backup_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_export_backup_button"),
                         ) {
                             Text("Backup Settings")
                         }
                         OutlinedButton(
                             onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_restore_backup_button")
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .testTag("settings_restore_backup_button"),
                         ) {
                             Text("Restore Settings")
                         }
@@ -1063,35 +1105,39 @@ fun SettingsScreen(
                 hasExactAlarmPermission = hasExactAlarmPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onRetryTopicSubscription = onRetryTopicSubscription,
-                onRequestExactAlarmPermission = onRequestExactAlarmPermission
+                onRequestExactAlarmPermission = onRequestExactAlarmPermission,
             )
             OutlinedButton(
                 onClick = {
                     runCatching {
-                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            if (context !is Activity) {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val intent =
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                if (context !is Activity) {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
                             }
-                        }
                         context.startActivity(intent)
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_notification_channels_button")
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_notification_channels_button"),
             ) {
                 Text("Notification Channels")
             }
 
             OutlinedButton(
                 onClick = { showClearInboxConfirm = true },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_clear_inbox_button")
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_clear_inbox_button"),
             ) {
                 Text("Clear Inbox")
             }
@@ -1101,7 +1147,7 @@ fun SettingsScreen(
 
 private enum class QuietTimeField {
     START,
-    END
+    END,
 }
 
 @Composable
@@ -1109,7 +1155,7 @@ private fun QuietHoursTimeDialog(
     title: String,
     initialMinuteOfDay: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit
+    onConfirm: (Int) -> Unit,
 ) {
     var text by remember(initialMinuteOfDay) { mutableStateOf(formatMinuteOfDay(initialMinuteOfDay)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1128,15 +1174,16 @@ private fun QuietHoursTimeDialog(
                     label = { Text("24-hour time (HH:MM)") },
                     singleLine = true,
                     isError = error != null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("quiet_hours_time_input")
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("quiet_hours_time_input"),
                 )
                 error?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -1151,7 +1198,7 @@ private fun QuietHoursTimeDialog(
                         onConfirm(parsed)
                     }
                 },
-                modifier = Modifier.testTag("quiet_hours_time_confirm")
+                modifier = Modifier.testTag("quiet_hours_time_confirm"),
             ) {
                 Text("Save")
             }
@@ -1160,7 +1207,7 @@ private fun QuietHoursTimeDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
-        }
+        },
     )
 }
 
@@ -1184,11 +1231,11 @@ private fun rememberCreateDocumentLauncher(
     fallbackError: String,
     onSuccessMessage: (String) -> Unit,
     onErrorMessage: (String) -> Unit,
-    writeAction: suspend (Uri) -> String
+    writeAction: suspend (Uri) -> String,
 ): ManagedActivityResultLauncher<String, Uri?> {
     val scope = rememberCoroutineScope()
     return rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(mimeType)
+        contract = ActivityResultContracts.CreateDocument(mimeType),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -1199,9 +1246,14 @@ private fun rememberCreateDocumentLauncher(
     }
 }
 
-private fun writeTextToUri(context: android.content.Context, uri: Uri, content: String) {
-    val stream = context.contentResolver.openOutputStream(uri)
-        ?: error("Unable to open destination file for writing.")
+private fun writeTextToUri(
+    context: android.content.Context,
+    uri: Uri,
+    content: String,
+) {
+    val stream =
+        context.contentResolver.openOutputStream(uri)
+            ?: error("Unable to open destination file for writing.")
     stream.bufferedWriter().use { writer ->
         writer.write(content)
     }
