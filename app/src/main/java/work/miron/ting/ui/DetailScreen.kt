@@ -60,7 +60,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -262,12 +261,9 @@ fun DetailScreen(
                 verticalAlignment = Alignment.Top,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
+                    MonospaceText(
                         text = "Source: ${alert.source.ifBlank { "unknown" }}",
-                        style =
-                            MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("detail_source"),
                     )
@@ -290,21 +286,15 @@ fun DetailScreen(
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
+                    MonospaceText(
                         text = formatTimestamp(alert.receivedAtEpochMs),
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("detail_timestamp"),
                     )
-                    Text(
+                    MonospaceText(
                         text = formatRelativeTimestamp(alert.receivedAtEpochMs),
-                        style =
-                            MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("detail_relative_timestamp"),
                     )
@@ -481,12 +471,9 @@ fun DetailScreen(
             }
 
             if (alert.label.isNotBlank()) {
-                Text(
+                MonospaceText(
                     text = "Label: ${alert.label}",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("detail_label"),
                 )

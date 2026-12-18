@@ -72,7 +72,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -447,12 +446,9 @@ fun InboxScreen(
                                 onSelectSource(if (selectedSource == source) null else source)
                             },
                             label = {
-                                Text(
+                                MonospaceText(
                                     text = source,
-                                    style =
-                                        MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                        ),
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
                             },
                             trailingIcon =
@@ -894,12 +890,9 @@ private fun AlertRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    MonospaceText(
                         text = alert.source.ifBlank { "unknown" },
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("alert_source_${alert.id}"),
                     )
@@ -954,12 +947,9 @@ private fun AlertRow(
                                         .testTag("alert_link_icon_${alert.id}"),
                             )
                         }
-                        Text(
+                        MonospaceText(
                             text = formatRelativeTimestamp(alert.receivedAtEpochMs),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("alert_timestamp_${alert.id}"),
                         )
