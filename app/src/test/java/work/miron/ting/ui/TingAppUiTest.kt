@@ -297,6 +297,66 @@ class TingAppUiTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun `detail screen shows label metadata at bottom and inbox omits it`() {
+        val insertedId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Labeled Alert",
+                        body = "Body",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = 3_000L,
+                        label = "neo2",
+                    ),
+                )
+            }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Labeled Alert"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
+        composeRule.onNodeWithText("neo2").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("alert_item_$insertedId").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule
+            .onNodeWithTag("detail_label")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextEquals("Label: neo2")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail screen omits label metadata when label is blank`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Gatus Down").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun `detail top bar copy share and delete actions work and delete returns to inbox`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         composeRule.setContent {
