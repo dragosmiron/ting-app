@@ -231,6 +231,62 @@ class SnoozeCoordinatorTest {
         assertFalse(scheduler.scheduled.any { it.first == readId })
     }
 
+    @Test
+    fun `snoozing an already-read alert marks it unread so fireReminder presents it`() = runTest {
+        val now = 1_700_000_000_000L
+        val id = db.alertDao().insert(
+            AlertEntity(
+                title = "Read Alert",
+                body = "Opened in detail then snoozed",
+                priority = "normal",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = now - 10_000L,
+                isRead = true
+            )
+        )
+        val coordinator = SnoozeCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = presenter,
+            snoozeScheduler = scheduler,
+            clockEpochMs = { now }
+        )
+
+        coordinator.snooze(id, SnoozePreset.MINUTES_15)
+        val snoozed = db.alertDao().getById(id)
+        assertEquals(false, snoozed?.isRead)
+
+        coordinator.fireReminder(id)
+        assertEquals(listOf(id), presenter.presented.map { it.id })
+    }
+
+    @Test
+    fun `restoreAlerts reschedules active snoozed alerts`() = runTest {
+        val now = 1_700_000_000_000L
+        val futureAlert = AlertEntity(
+            id = 91L,
+            title = "Restored Snoozed",
+            body = "Undo delete",
+            priority = "normal",
+            source = "gatus",
+            url = "",
+            receivedAtEpochMs = now - 5_000L,
+            isRead = false,
+            snoozedUntilEpochMs = now + 60_000L
+        )
+        val coordinator = SnoozeCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = presenter,
+            snoozeScheduler = scheduler,
+            clockEpochMs = { now }
+        )
+
+        coordinator.restoreAlerts(listOf(futureAlert))
+
+        assertEquals(listOf(91L to (now + 60_000L)), scheduler.scheduled)
+        assertEquals(futureAlert.title, db.alertDao().getById(91L)?.title)
+    }
+
     private class FakeNotificationPresenter : NotificationPresenter {
         val presented = mutableListOf<AlertEntity>()
         val cancelled = mutableListOf<Long>()

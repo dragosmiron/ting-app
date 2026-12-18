@@ -231,14 +231,12 @@ fun TingAppRoot(
                 },
                 onRestoreAlert = { alert ->
                     scope.launch {
-                        alertDao.insert(alert)
+                        snoozeCoordinator.restoreAlerts(listOf(alert))
                     }
                 },
                 onRestoreAlerts = { restored ->
                     scope.launch {
-                        if (restored.isNotEmpty()) {
-                            alertDao.insertAll(restored)
-                        }
+                        snoozeCoordinator.restoreAlerts(restored)
                     }
                 },
                 onClearAll = clearInbox,
@@ -321,7 +319,7 @@ fun TingAppRoot(
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
                         val until = snoozeCoordinator.snooze(targetId, preset)
-                        alert = alert?.copy(snoozedUntilEpochMs = until)
+                        alert = alert?.copy(isRead = false, snoozedUntilEpochMs = until)
                     }
                 },
                 onCancelSnooze = {
