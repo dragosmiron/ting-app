@@ -22,11 +22,9 @@ data class AlertEntity(
     val snoozedUntilEpochMs: Long? = null,
     val dedupeKey: String? = null,
     val updateCount: Int = 0,
-    val updatedAtEpochMs: Long? = null
+    val updatedAtEpochMs: Long? = null,
+    val isResolved: Boolean = false
 ) {
     val alertPriority: AlertPriority
         get() = AlertPriority.fromWire(priority)
-
-    val isResolved: Boolean
-        get() = dedupeKey != null && isRead && updatedAtEpochMs != null
 }

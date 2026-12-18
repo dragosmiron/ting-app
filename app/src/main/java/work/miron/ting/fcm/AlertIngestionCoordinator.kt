@@ -32,6 +32,7 @@ class AlertIngestionCoordinator(
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) } ?: return null
             val cleared = existing.copy(
                 isRead = true,
+                isResolved = true,
                 snoozedUntilEpochMs = null,
                 updatedAtEpochMs = nowEpochMs
             )
@@ -41,19 +42,19 @@ class AlertIngestionCoordinator(
             return cleared
         }
 
-        val priority = AlertPriority.fromWire(data["priority"])
-        val receivedAt = parseTimestamp(data["timestamp"]) ?: nowEpochMs
+        val payload = parsePayload(data, nowEpochMs)
         val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
         val persisted = if (existing != null) {
             val updated = existing.copy(
-                title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
-                body = data["body"]?.trim().orEmpty(),
-                priority = priority.wireValue,
-                source = data["source"]?.trim().orEmpty(),
-                url = data["url"]?.trim().orEmpty(),
-                receivedAtEpochMs = receivedAt,
+                title = payload.title,
+                body = payload.body,
+                priority = payload.priority.wireValue,
+                source = payload.source,
+                url = payload.url,
+                receivedAtEpochMs = payload.receivedAtEpochMs,
                 isRead = false,
-                imageUrl = data["image"]?.trim().orEmpty(),
+                isResolved = false,
+                imageUrl = payload.imageUrl,
                 snoozedUntilEpochMs = null,
                 updateCount = existing.updateCount + 1,
                 updatedAtEpochMs = nowEpochMs
@@ -65,13 +66,13 @@ class AlertIngestionCoordinator(
             updated
         } else {
             val draft = AlertEntity(
-                title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
-                body = data["body"]?.trim().orEmpty(),
-                priority = priority.wireValue,
-                source = data["source"]?.trim().orEmpty(),
-                url = data["url"]?.trim().orEmpty(),
-                receivedAtEpochMs = receivedAt,
-                imageUrl = data["image"]?.trim().orEmpty(),
+                title = payload.title,
+                body = payload.body,
+                priority = payload.priority.wireValue,
+                source = payload.source,
+                url = payload.url,
+                receivedAtEpochMs = payload.receivedAtEpochMs,
+                imageUrl = payload.imageUrl,
                 dedupeKey = dedupeKey
             )
             val insertedId = alertDao.insert(draft)
@@ -111,6 +112,27 @@ class AlertIngestionCoordinator(
 
         return false
     }
+
+    private fun parsePayload(data: Map<String, String>, nowEpochMs: Long): ParsedAlertPayload =
+        ParsedAlertPayload(
+            title = data["title"]?.trim().orEmpty().ifEmpty { "Alert" },
+            body = data["body"]?.trim().orEmpty(),
+            priority = AlertPriority.fromWire(data["priority"]),
+            source = data["source"]?.trim().orEmpty(),
+            url = data["url"]?.trim().orEmpty(),
+            imageUrl = data["image"]?.trim().orEmpty(),
+            receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs
+        )
+
+    private data class ParsedAlertPayload(
+        val title: String,
+        val body: String,
+        val priority: AlertPriority,
+        val source: String,
+        val url: String,
+        val imageUrl: String,
+        val receivedAtEpochMs: Long
+    )
 
     private fun parseTimestamp(raw: String?): Long? {
         val trimmed = raw?.trim().orEmpty()
