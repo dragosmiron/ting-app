@@ -58,7 +58,6 @@ class AlertExporterTest {
         assertEquals(2L, second.getLong("id"))
         assertEquals(true, second.getBoolean("isRead"))
         assertEquals("", second.getString("label"))
-        assertTrue(second.has("label"))
     }
 
     @Test

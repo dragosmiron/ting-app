@@ -1,0 +1,52 @@
+package work.miron.ting.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import work.miron.ting.data.AlertEntity
+import work.miron.ting.ui.theme.TingTheme
+
+@RunWith(RobolectricTestRunner::class)
+class InboxScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `inbox omits token label`() {
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts =
+                        listOf(
+                            AlertEntity(
+                                id = 1L,
+                                title = "Labeled Alert",
+                                body = "Body",
+                                priority = "normal",
+                                source = "gatus",
+                                url = "",
+                                receivedAtEpochMs = 3_000L,
+                                label = "neo2",
+                            ),
+                        ),
+                    sources = listOf("gatus"),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Labeled Alert").assertIsDisplayed()
+        composeRule.onNodeWithText("neo2").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
+    }
+}
