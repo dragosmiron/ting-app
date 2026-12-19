@@ -216,7 +216,7 @@ class AndroidNotificationPresenterTest {
     }
 
     @Test
-    fun `applies FLAG_INSISTENT only to high priority notifications when enabled`() {
+    fun `applies FLAG_INSISTENT to high and urgent when enabled`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -277,6 +277,54 @@ class AndroidNotificationPresenterTest {
         val highDisabledPosted = shadowManager.getNotification(72)
         assertNotNull(highDisabledPosted)
         assertFalse((highDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
+    }
+
+    @Test
+    fun `applies FLAG_INSISTENT to urgent notifications`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val enabledPresenter =
+            AndroidNotificationPresenter(
+                app,
+                insistentHighPriorityProvider = { true },
+            )
+        enabledPresenter.present(
+            AlertEntity(
+                id = 73L,
+                title = "Urgent",
+                body = "Sumps running",
+                priority = "urgent",
+                source = "nut",
+                url = "",
+                receivedAtEpochMs = 4_000L,
+            ),
+        )
+        val urgentPosted = shadowManager.getNotification(73)
+        assertNotNull(urgentPosted)
+        assertTrue((urgentPosted.flags and Notification.FLAG_INSISTENT) != 0)
+
+        val disabledPresenter =
+            AndroidNotificationPresenter(
+                app,
+                insistentHighPriorityProvider = { false },
+            )
+        disabledPresenter.present(
+            AlertEntity(
+                id = 74L,
+                title = "Urgent Quiet",
+                body = "Sumps running",
+                priority = "urgent",
+                source = "nut",
+                url = "",
+                receivedAtEpochMs = 5_000L,
+            ),
+        )
+        val urgentDisabledPosted = shadowManager.getNotification(74)
+        assertNotNull(urgentDisabledPosted)
+        assertFalse((urgentDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
     }
 
     @Test
@@ -361,5 +409,53 @@ class AndroidNotificationPresenterTest {
         assertNotNull(notif81)
         assertFalse(notif80.actions.any { it.title == "Open URL" })
         assertFalse(notif81.actions.any { it.title == "Open URL" })
+    }
+
+    @Test
+    fun `registers dedicated urgent channel and posts urgent alerts to it`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.ensureChannels()
+
+        val urgentChannel = manager.getNotificationChannel("ting_alerts_urgent")
+        assertNotNull(urgentChannel)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, urgentChannel.importance)
+        assertTrue(urgentChannel.shouldVibrate())
+        assertNotNull(urgentChannel.vibrationPattern)
+        assertTrue(urgentChannel.description?.contains("urgent", ignoreCase = true) == true)
+
+        presenter.present(
+            AlertEntity(
+                id = 90L,
+                title = "Critical",
+                body = "Pipe burst",
+                priority = "urgent",
+                source = "home",
+                url = "",
+                receivedAtEpochMs = 1_000L,
+            ),
+        )
+        presenter.present(
+            AlertEntity(
+                id = 91L,
+                title = "High",
+                body = "Disk full",
+                priority = "high",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 2_000L,
+            ),
+        )
+
+        val urgentPosted = shadowManager.getNotification(90)
+        assertNotNull(urgentPosted)
+        assertEquals("ting_alerts_urgent", urgentPosted.channelId)
+        val highPosted = shadowManager.getNotification(91)
+        assertNotNull(highPosted)
+        assertEquals(AndroidNotificationPresenter.CHANNEL_HIGH, highPosted.channelId)
     }
 }

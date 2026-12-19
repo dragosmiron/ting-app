@@ -3,8 +3,6 @@ package work.miron.ting.fcm
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -18,7 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.QuietHoursConfig
-import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.MutedSourceEntity
@@ -95,7 +92,7 @@ class AlertIngestionCoordinatorTest {
                     mapOf(
                         "title" to "Backup finished",
                         "body" to "Snapshot complete",
-                        "priority" to "urgent",
+                        "priority" to "bogus",
                         "timestamp" to "2026-01-01T00:00:00Z",
                     ),
                 )
@@ -299,19 +296,6 @@ class AlertIngestionCoordinatorTest {
             )
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
         }
-
-    private class InMemoryQuietHoursRepository(
-        initial: QuietHoursConfig = QuietHoursConfig(),
-    ) : QuietHoursRepository {
-        private val state = MutableStateFlow(initial)
-        override val config: StateFlow<QuietHoursConfig> = state
-
-        override fun load(): QuietHoursConfig = state.value
-
-        override fun save(config: QuietHoursConfig) {
-            state.value = config
-        }
-    }
 
     @Test
     fun `persists imageUrl immediately regardless of presenter outcome`() =
@@ -690,22 +674,5 @@ class AlertIngestionCoordinatorTest {
         override fun cancel(alertId: Long) {
             cancelled.add(alertId)
         }
-    }
-
-    private class FakeNotificationPresenter : NotificationPresenter {
-        val presented = mutableListOf<AlertEntity>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun ensureChannels() {}
-
-        override fun present(alert: AlertEntity) {
-            presented.add(alert)
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelled.add(alertId)
-        }
-
-        override fun cancelAll() {}
     }
 }

@@ -49,4 +49,36 @@ class InboxScreenTest {
         composeRule.onNodeWithText("neo2").assertDoesNotExist()
         composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
     }
+
+    @Test
+    fun `inbox renders urgent priority badge`() {
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts =
+                        listOf(
+                            AlertEntity(
+                                id = 1L,
+                                title = "Pipe Burst",
+                                body = "Basement sensor wet",
+                                priority = "urgent",
+                                source = "home",
+                                url = "",
+                                receivedAtEpochMs = 3_000L,
+                            ),
+                        ),
+                    sources = listOf("home"),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Pipe Burst").assertIsDisplayed()
+        composeRule.onNodeWithText("URGENT").assertIsDisplayed()
+    }
 }

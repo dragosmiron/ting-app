@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,5 +64,21 @@ class DetailScreenTest {
 
         composeRule.onNodeWithTag("detail_body").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
+    }
+
+    @Test
+    fun `renders urgent priority badge on detail`() {
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(
+                    alert = alert("neo2").copy(priority = "urgent"),
+                    onBack = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("detail_priority_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("URGENT").assertIsDisplayed()
     }
 }

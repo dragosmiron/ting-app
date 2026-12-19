@@ -75,7 +75,19 @@ class AndroidNotificationPresenter(
                     "High Priority Alerts",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "Urgent homelab alerts"
+                    description = "High priority homelab alerts"
+                },
+                NotificationChannel(
+                    CHANNEL_URGENT,
+                    "Urgent Priority Alerts",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Time-sensitive urgent alerts"
+                    enableVibration(true)
+                    vibrationPattern = URGENT_VIBRATION_PATTERN
+                    if (manager.isNotificationPolicyAccessGranted()) {
+                        setBypassDnd(true)
+                    }
                 },
             )
         manager.createNotificationChannels(channels)
@@ -193,7 +205,7 @@ class AndroidNotificationPresenter(
 
         val notification =
             builder.build().apply {
-                if (alert.alertPriority == AlertPriority.HIGH && insistentHighPriorityProvider()) {
+                if (alert.alertPriority.isAtLeastHigh() && insistentHighPriorityProvider()) {
                     flags = flags or Notification.FLAG_INSISTENT
                 }
             }
@@ -299,6 +311,8 @@ class AndroidNotificationPresenter(
         const val CHANNEL_LOW = "ting_alerts_low"
         const val CHANNEL_NORMAL = "ting_alerts_normal"
         const val CHANNEL_HIGH = "ting_alerts_high"
+        const val CHANNEL_URGENT = "ting_alerts_urgent"
+        private val URGENT_VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500)
         const val TEST_NOTIFICATION_ID = -100L
         const val DEFAULT_GROUP_NAME = "Alerts"
         private const val GROUP_KEY_PREFIX = "ting_source_"
@@ -332,6 +346,7 @@ class AndroidNotificationPresenter(
                 AlertPriority.LOW -> CHANNEL_LOW
                 AlertPriority.NORMAL -> CHANNEL_NORMAL
                 AlertPriority.HIGH -> CHANNEL_HIGH
+                AlertPriority.URGENT -> CHANNEL_URGENT
             }
 
         private fun compatPriorityFor(priority: AlertPriority): Int =
@@ -339,6 +354,7 @@ class AndroidNotificationPresenter(
                 AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
                 AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
                 AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
+                AlertPriority.URGENT -> NotificationCompat.PRIORITY_MAX
             }
     }
 }
