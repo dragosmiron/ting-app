@@ -69,7 +69,7 @@ class NotificationPresenterTest {
         val failingPresenter =
             AndroidNotificationPresenter(
                 context = context,
-                imageLoader = { throw RuntimeException("network timeout") },
+                imageLoader = { throw java.io.IOException("network timeout") },
             )
 
         failingPresenter.present(

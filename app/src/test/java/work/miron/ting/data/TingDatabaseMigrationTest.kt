@@ -503,7 +503,9 @@ class TingDatabaseMigrationTest {
                                         )
                                         """.trimIndent(),
                                     )
-                                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)")
+                                    db.execSQL(
+                                        "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
+                                    )
                                     db.execSQL(
                                         """
                                         CREATE TABLE IF NOT EXISTS `muted_sources` (
@@ -594,7 +596,9 @@ class TingDatabaseMigrationTest {
                                         )
                                         """.trimIndent(),
                                     )
-                                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)")
+                                    db.execSQL(
+                                        "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
+                                    )
                                     db.execSQL(
                                         """
                                         CREATE TABLE IF NOT EXISTS `muted_sources` (

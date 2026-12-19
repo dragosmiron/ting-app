@@ -10,6 +10,13 @@ import work.miron.ting.data.AlertEntity
 import java.time.Instant
 import java.time.ZoneId
 
+private const val MS_PER_MINUTE = 60_000L
+private const val MINUTES_15_MS = 15 * MS_PER_MINUTE
+private const val HOURS_1_MS = 60 * MS_PER_MINUTE
+private const val HOURS_3_MS = 3 * HOURS_1_MS
+private const val TOMORROW_HOUR = 9
+private const val TOMORROW_MINUTE = 0
+
 enum class SnoozePreset(
     val label: String,
 ) {
@@ -24,16 +31,16 @@ enum class SnoozePreset(
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long =
         when (this) {
-            MINUTES_15 -> nowEpochMs + 15 * 60_000L
-            HOURS_1 -> nowEpochMs + 60 * 60_000L
-            HOURS_3 -> nowEpochMs + 3 * 60 * 60_000L
+            MINUTES_15 -> nowEpochMs + MINUTES_15_MS
+            HOURS_1 -> nowEpochMs + HOURS_1_MS
+            HOURS_3 -> nowEpochMs + HOURS_3_MS
             TOMORROW ->
                 Instant
                     .ofEpochMilli(nowEpochMs)
                     .atZone(zoneId)
                     .toLocalDate()
                     .plusDays(1)
-                    .atTime(9, 0)
+                    .atTime(TOMORROW_HOUR, TOMORROW_MINUTE)
                     .atZone(zoneId)
                     .toInstant()
                     .toEpochMilli()
@@ -120,27 +127,14 @@ class SnoozeCoordinator(
         preset: SnoozePreset,
     ): Long {
         val untilEpochMs = preset.computeUntilEpochMs(clockEpochMs(), zoneId)
-        snoozeUntil(alertId, untilEpochMs)
-        return untilEpochMs
-    }
-
-    suspend fun snoozeUntil(
-        alertId: Long,
-        untilEpochMs: Long,
-    ) {
         alertDao.setSnoozedUntil(alertId, untilEpochMs)
         notificationPresenter.cancel(alertId)
         snoozeScheduler.schedule(alertId, untilEpochMs)
+        return untilEpochMs
     }
 
     suspend fun cancelSnooze(alertId: Long) {
         alertDao.clearSnooze(alertId)
-        snoozeScheduler.cancel(alertId)
-    }
-
-    suspend fun onAlertMarkedRead(alertId: Long) {
-        alertDao.markRead(alertId)
-        notificationPresenter.cancel(alertId)
         snoozeScheduler.cancel(alertId)
     }
 
@@ -162,12 +156,6 @@ class SnoozeCoordinator(
         snoozedIds.forEach { snoozeScheduler.cancel(it) }
     }
 
-    suspend fun onAlertDeleted(alertId: Long) {
-        alertDao.deleteById(alertId)
-        notificationPresenter.cancel(alertId)
-        snoozeScheduler.cancel(alertId)
-    }
-
     suspend fun onAlertsDeleted(alertIds: List<Long>) {
         if (alertIds.isEmpty()) return
         alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
@@ -187,21 +175,21 @@ class SnoozeCoordinator(
     }
 
     suspend fun fireReminder(alertId: Long) {
-        val alert = alertDao.getById(alertId) ?: return
-        if (alert.snoozedUntilEpochMs == null) return
-        alertDao.clearSnooze(alertId)
-        if (alert.isRead) return
-        notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
+        val alert = alertDao.getById(alertId)
+        if (alert != null && alert.snoozedUntilEpochMs != null) {
+            alertDao.clearSnooze(alertId)
+            if (!alert.isRead) {
+                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
+            }
+        }
     }
 
     suspend fun rescheduleAllPendingSnoozes() {
         val nowEpochMs = clockEpochMs()
         for (alert in alertDao.getPendingSnoozedAlerts()) {
-            val snoozedUntil = alert.snoozedUntilEpochMs ?: continue
-            if (snoozedUntil <= nowEpochMs) {
-                fireReminder(alert.id)
-            } else {
-                snoozeScheduler.schedule(alert.id, snoozedUntil)
+            val snoozedUntil = alert.snoozedUntilEpochMs
+            if (snoozedUntil != null) {
+                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
             }
         }
     }
@@ -211,13 +199,22 @@ class SnoozeCoordinator(
         alertDao.insertAll(alerts)
         val nowEpochMs = clockEpochMs()
         for (alert in alerts) {
-            val snoozedUntil = alert.snoozedUntilEpochMs ?: continue
-            if (alert.isRead) continue
-            if (snoozedUntil <= nowEpochMs) {
-                fireReminder(alert.id)
-            } else {
-                snoozeScheduler.schedule(alert.id, snoozedUntil)
+            val snoozedUntil = alert.snoozedUntilEpochMs
+            if (snoozedUntil != null && !alert.isRead) {
+                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
             }
+        }
+    }
+
+    private suspend fun scheduleOrFire(
+        alertId: Long,
+        snoozedUntil: Long,
+        nowEpochMs: Long,
+    ) {
+        if (snoozedUntil <= nowEpochMs) {
+            fireReminder(alertId)
+        } else {
+            snoozeScheduler.schedule(alertId, snoozedUntil)
         }
     }
 

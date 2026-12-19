@@ -303,7 +303,7 @@ class AlertIngestionCoordinatorTest {
             val dbSnapshotBeforePresent = mutableListOf<AlertEntity>()
             val recordingPresenter =
                 object : NotificationPresenter {
-                    override fun ensureChannels() {}
+                    override fun ensureChannels() = Unit
 
                     override fun present(alert: AlertEntity) {
                         dbSnapshotBeforePresent.addAll(
@@ -311,9 +311,9 @@ class AlertIngestionCoordinatorTest {
                         )
                     }
 
-                    override fun cancel(alertId: Long) {}
+                    override fun cancel(alertId: Long) = Unit
 
-                    override fun cancelAll() {}
+                    override fun cancelAll() = Unit
                 }
 
             val coordinator =
@@ -338,7 +338,7 @@ class AlertIngestionCoordinatorTest {
         }
 
     @Test
-    fun `updates existing alert in-place on matching dedupe_key, increments updateCount, marks unread, and re-presents`() =
+    fun `updates existing alert on matching dedupe key`() =
         runTest {
             var now = 1_700_000_000_000L
             val fakeScheduler = FakeSnoozeScheduler()
@@ -439,7 +439,7 @@ class AlertIngestionCoordinatorTest {
         }
 
     @Test
-    fun `clear=true with matching dedupe_key marks alert read, records updatedAtEpochMs, cancels snooze, and dismisses notification`() =
+    fun `clear with matching dedupe key resolves alert and dismisses notification`() =
         runTest {
             var now = 1_700_000_000_000L
             val fakeScheduler = FakeSnoozeScheduler()

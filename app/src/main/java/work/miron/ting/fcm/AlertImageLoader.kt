@@ -6,6 +6,10 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+private const val MAX_RESPONSE_CODE = 299
+private const val MIN_RESPONSE_CODE = 200
+private const val READ_BUFFER_BYTES = 8192
+
 private const val IMAGE_TIMEOUT_MS = 3_000
 private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 private const val MAX_BITMAP_DIMENSION = 1024
@@ -29,11 +33,11 @@ fun loadAlertBitmap(rawUrl: String): Bitmap? =
                 requestMethod = "GET"
             }
         try {
-            if (conn.responseCode !in 200..299) return null
+            if (conn.responseCode !in MIN_RESPONSE_CODE..MAX_RESPONSE_CODE) return null
             val bytes =
                 conn.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
-                    val buf = ByteArray(8192)
+                    val buf = ByteArray(READ_BUFFER_BYTES)
                     var total = 0
                     while (true) {
                         val read = input.read(buf)

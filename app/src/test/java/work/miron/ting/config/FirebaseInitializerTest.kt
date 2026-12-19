@@ -74,6 +74,35 @@ class FirebaseInitializerTest {
     }
 
     @Test
+    fun `retryFailedTopicSubscription retries only when overall state is failed`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = FakeTopicSubscriptionClient()
+        val topics = mutableListOf("alerts")
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                topicsProvider = { topics },
+                client = client,
+            )
+
+        initializer.initialize(sampleConfig)
+        client.completeSubscribe("alerts", success = true)
+        client.subscribeCalls.clear()
+
+        initializer.retryFailedTopicSubscription()
+        assertTrue(client.subscribeCalls.isEmpty())
+
+        topics.add("proxmox")
+        initializer.syncTopics(listOf("alerts", "proxmox"))
+        client.completeSubscribe("proxmox", success = false)
+        assertEquals(TopicSubscriptionState.FAILED, initializer.subscriptionState.value)
+        client.subscribeCalls.clear()
+
+        initializer.retryFailedTopicSubscription()
+        assertEquals(listOf("proxmox"), client.subscribeCalls)
+    }
+
+    @Test
     fun `subscribeTopic and unsubscribeTopic sync with client and update per-topic status`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()

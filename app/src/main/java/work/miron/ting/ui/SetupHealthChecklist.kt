@@ -67,7 +67,8 @@ fun SetupHealthChecklist(
                 label = "Notification permission",
                 statusText = if (hasNotificationPermission) "Granted" else "Denied",
                 status = if (hasNotificationPermission) HealthItemStatus.OK else HealthItemStatus.WARN,
-                actionLabel = if (!hasNotificationPermission && onRequestNotificationPermission != null) "Grant" else null,
+                actionLabel =
+                    if (!hasNotificationPermission && onRequestNotificationPermission != null) "Grant" else null,
                 onAction = onRequestNotificationPermission,
                 testTag = "health_item_post_notifications",
             )
@@ -76,20 +77,24 @@ fun SetupHealthChecklist(
                     topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
                 }
             val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
-            val (topicStatusText, topicStatus) =
+            val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
+            val (topicLabel, topicStatus) =
                 when (subscriptionState) {
-                    TopicSubscriptionState.SUBSCRIBED -> "Subscribed ($topicsLabel)" to HealthItemStatus.OK
-                    TopicSubscriptionState.PENDING -> "Pending ($topicsLabel)" to HealthItemStatus.PENDING
-                    TopicSubscriptionState.FAILED -> {
-                        val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
-                        "Failed ($failedLabel)" to HealthItemStatus.WARN
-                    }
+                    TopicSubscriptionState.SUBSCRIBED -> topicsLabel to HealthItemStatus.OK
+                    TopicSubscriptionState.PENDING -> topicsLabel to HealthItemStatus.PENDING
+                    TopicSubscriptionState.FAILED -> failedLabel to HealthItemStatus.WARN
                 }
+            val topicStatusText = "${subscriptionState.statusLabel()} ($topicLabel)"
             HealthChecklistRow(
                 label = "Topic subscription",
                 statusText = topicStatusText,
                 status = topicStatus,
-                actionLabel = if (subscriptionState == TopicSubscriptionState.FAILED && onRetryTopicSubscription != null) "Retry" else null,
+                actionLabel =
+                    if (subscriptionState == TopicSubscriptionState.FAILED && onRetryTopicSubscription != null) {
+                        "Retry"
+                    } else {
+                        null
+                    },
                 onAction = onRetryTopicSubscription,
                 testTag = "health_item_topic_subscription",
             )

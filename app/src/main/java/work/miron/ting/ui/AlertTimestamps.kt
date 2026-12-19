@@ -4,6 +4,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private const val MS_PER_MINUTE = 60_000L
+private const val MS_PER_HOUR = 3_600_000L
+private const val MS_PER_DAY = 86_400_000L
+
 private val timestampFormatter: DateTimeFormatter =
     DateTimeFormatter
         .ofPattern("yyyy-MM-dd HH:mm")
@@ -35,9 +39,9 @@ fun formatRelativeTimestamp(
 ): String {
     val diffMs = (nowEpochMs - epochMs).coerceAtLeast(0L)
     return when {
-        diffMs < 60_000L -> "just now"
-        diffMs < 3_600_000L -> "${diffMs / 60_000L}m ago"
-        diffMs < 86_400_000L -> "${diffMs / 3_600_000L}h ago"
-        else -> "${diffMs / 86_400_000L}d ago"
+        diffMs < MS_PER_MINUTE -> "just now"
+        diffMs < MS_PER_HOUR -> "${diffMs / MS_PER_MINUTE}m ago"
+        diffMs < MS_PER_DAY -> "${diffMs / MS_PER_HOUR}h ago"
+        else -> "${diffMs / MS_PER_DAY}d ago"
     }
 }

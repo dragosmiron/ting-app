@@ -43,10 +43,14 @@ object NoOpNotificationPresenter : NotificationPresenter {
     override fun cancelAll() = Unit
 }
 
+@Suppress("TooManyFunctions")
 class AndroidNotificationPresenter(
     private val context: Context,
     private val redactLockScreenProvider: () -> Boolean = { false },
     private val insistentHighPriorityProvider: () -> Boolean = { false },
+    private val notificationPolicyAccessProvider: () -> Boolean = {
+        context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
+    },
     private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap,
 ) : NotificationPresenter {
     private val notificationManager: NotificationManager
@@ -77,131 +81,28 @@ class AndroidNotificationPresenter(
                 ).apply {
                     description = "High priority homelab alerts"
                 },
-                NotificationChannel(
-                    CHANNEL_URGENT,
-                    "Urgent Priority Alerts",
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "Time-sensitive urgent alerts"
-                    enableVibration(true)
-                    vibrationPattern = URGENT_VIBRATION_PATTERN
-                    if (manager.isNotificationPolicyAccessGranted()) {
-                        setBypassDnd(true)
-                    }
-                },
+                urgentChannel(notificationPolicyAccessProvider()),
             )
         manager.createNotificationChannels(channels)
     }
 
     override fun present(alert: AlertEntity) {
         ensureChannels()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPostNotifications()) return
 
         val channelId = channelIdFor(alert.alertPriority)
-        val openIntent =
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_ALERT_ID, alert.id)
-            }
-        val pendingIntent =
-            PendingIntent.getActivity(
-                context,
-                requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-
-        val title = alert.title.ifBlank { "Ting Alert" }
-        val picture =
-            alert.imageUrl
-                .takeIf { it.isNotBlank() }
-                ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
-        val style: NotificationCompat.Style =
-            if (picture != null) {
-                NotificationCompat
-                    .BigPictureStyle()
-                    .bigPicture(picture)
-                    .setBigContentTitle(title)
-                    .let { bigPicture ->
-                        if (alert.body.isNotBlank()) {
-                            bigPicture.setSummaryText(alert.body)
-                        } else {
-                            bigPicture
-                        }
-                    }
-            } else {
-                NotificationCompat.BigTextStyle().bigText(alert.body)
-            }
-
         val groupName = groupNameFor(alert.source)
         val groupKey = groupKeyFor(alert.source)
-
-        val builder =
-            NotificationCompat
-                .Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title)
-                .setContentText(alert.body)
-                .setStyle(style)
-                .setPriority(compatPriorityFor(alert.alertPriority))
-                .setSubText(alert.source.takeIf { it.isNotBlank() })
-                .setContentIntent(pendingIntent)
-                .setGroup(groupKey)
-                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-                .setAutoCancel(true)
-                .addAction(
-                    0,
-                    "Mark Read",
-                    actionBroadcastPendingIntent(
-                        alertId = alert.id,
-                        action = NotificationActionReceiver.ACTION_MARK_READ,
-                        requestCodeOffset = REQUEST_OFFSET_MARK_READ,
-                    ),
-                ).addAction(
-                    0,
-                    "Snooze",
-                    actionBroadcastPendingIntent(
-                        alertId = alert.id,
-                        action = NotificationActionReceiver.ACTION_SNOOZE,
-                        requestCodeOffset = REQUEST_OFFSET_SNOOZE,
-                    ),
-                )
-
-        if (isSafeHttpUrl(alert.url)) {
-            val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
-            val openUrlPendingIntent =
-                PendingIntent.getActivity(
-                    context,
-                    requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
-                    openUrlIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-            builder.addAction(0, "Open URL", openUrlPendingIntent)
-        }
-
         val redactLockScreen = redactLockScreenProvider()
-        if (redactLockScreen) {
-            val publicVersion =
-                NotificationCompat
-                    .Builder(context, channelId)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("Ting")
-                    .setContentText("New alert received")
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .build()
-            builder
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicVersion)
-        } else {
-            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        }
+        val builder =
+            baseNotificationBuilder(
+                alert = alert,
+                channelId = channelId,
+                pendingIntent = openPendingIntent(alert),
+                groupKey = groupKey,
+            )
+        addOpenUrlAction(builder, alert)
+        applyVisibility(builder, redactLockScreen, channelId)
 
         val notification =
             builder.build().apply {
@@ -210,6 +111,141 @@ class AndroidNotificationPresenter(
                 }
             }
 
+        try {
+            val compat = NotificationManagerCompat.from(context)
+            compat.notify(
+                summaryIdFor(groupKey),
+                buildSummary(alert, channelId, groupName, groupKey, redactLockScreen),
+            )
+            compat.notify(alert.id.toInt(), notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently; ignore gracefully.
+        }
+    }
+
+    private fun canPostNotifications(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun openPendingIntent(alert: AlertEntity): PendingIntent {
+        val intent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_ALERT_ID, alert.id)
+            }
+        return PendingIntent.getActivity(
+            context,
+            requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun contentStyle(
+        alert: AlertEntity,
+        title: String,
+    ): NotificationCompat.Style {
+        val picture =
+            alert.imageUrl
+                .takeIf { it.isNotBlank() }
+                ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
+        return if (picture != null) {
+            NotificationCompat
+                .BigPictureStyle()
+                .bigPicture(picture)
+                .setBigContentTitle(title)
+                .let { bigPicture ->
+                    if (alert.body.isNotBlank()) bigPicture.setSummaryText(alert.body) else bigPicture
+                }
+        } else {
+            NotificationCompat.BigTextStyle().bigText(alert.body)
+        }
+    }
+
+    private fun baseNotificationBuilder(
+        alert: AlertEntity,
+        channelId: String,
+        pendingIntent: PendingIntent,
+        groupKey: String,
+    ): NotificationCompat.Builder =
+        NotificationCompat
+            .Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(alert.title.ifBlank { "Ting Alert" })
+            .setContentText(alert.body)
+            .setStyle(contentStyle(alert, alert.title.ifBlank { "Ting Alert" }))
+            .setPriority(compatPriorityFor(alert.alertPriority))
+            .setSubText(alert.source.takeIf { it.isNotBlank() })
+            .setContentIntent(pendingIntent)
+            .setGroup(groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
+            .addAction(
+                0,
+                "Mark Read",
+                actionBroadcastPendingIntent(
+                    alertId = alert.id,
+                    action = NotificationActionReceiver.ACTION_MARK_READ,
+                    requestCodeOffset = REQUEST_OFFSET_MARK_READ,
+                ),
+            ).addAction(
+                0,
+                "Snooze",
+                actionBroadcastPendingIntent(
+                    alertId = alert.id,
+                    action = NotificationActionReceiver.ACTION_SNOOZE,
+                    requestCodeOffset = REQUEST_OFFSET_SNOOZE,
+                ),
+            )
+
+    private fun addOpenUrlAction(
+        builder: NotificationCompat.Builder,
+        alert: AlertEntity,
+    ) {
+        if (!isSafeHttpUrl(alert.url)) return
+        val openUrlIntent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
+        val openUrlPendingIntent =
+            PendingIntent.getActivity(
+                context,
+                requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_URL),
+                openUrlIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        builder.addAction(0, "Open URL", openUrlPendingIntent)
+    }
+
+    private fun applyVisibility(
+        builder: NotificationCompat.Builder,
+        redactLockScreen: Boolean,
+        channelId: String,
+    ) {
+        if (redactLockScreen) {
+            builder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion(channelId))
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+    }
+
+    private fun publicVersion(channelId: String): Notification =
+        NotificationCompat
+            .Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Ting")
+            .setContentText("New alert received")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
+    private fun buildSummary(
+        alert: AlertEntity,
+        channelId: String,
+        groupName: String,
+        groupKey: String,
+        redactLockScreen: Boolean,
+    ): Notification {
+        val title = alert.title.ifBlank { "Ting Alert" }
         val summaryBuilder =
             NotificationCompat
                 .Builder(context, channelId)
@@ -222,30 +258,8 @@ class AndroidNotificationPresenter(
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setPriority(compatPriorityFor(alert.alertPriority))
                 .setAutoCancel(true)
-
-        if (redactLockScreen) {
-            val publicSummary =
-                NotificationCompat
-                    .Builder(context, channelId)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("Ting")
-                    .setContentText("New alert received")
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .build()
-            summaryBuilder
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPublicVersion(publicSummary)
-        } else {
-            summaryBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        }
-
-        try {
-            val compat = NotificationManagerCompat.from(context)
-            compat.notify(summaryIdFor(groupKey), summaryBuilder.build())
-            compat.notify(alert.id.toInt(), notification)
-        } catch (_: SecurityException) {
-            // Permission revoked concurrently; ignore gracefully.
-        }
+        applyVisibility(summaryBuilder, redactLockScreen, channelId)
+        return summaryBuilder.build()
     }
 
     override fun presentTestNotification() {
@@ -322,24 +336,42 @@ class AndroidNotificationPresenter(
         private const val REQUEST_OFFSET_SNOOZE = 2
         private const val REQUEST_OFFSET_OPEN_URL = 3
 
+        private const val SUMMARY_HASH_MASK = 0x00FFFFFF
+        private const val REQUEST_CODE_STRIDE = 4
+
         fun isSafeHttpUrl(raw: String): Boolean {
             val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return false
-            val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
-            val scheme = uri.scheme?.lowercase()
-            return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+            val uri = if (trimmed.isEmpty()) null else runCatching { Uri.parse(trimmed) }.getOrNull()
+            val scheme = uri?.scheme?.lowercase()
+            return uri != null &&
+                (scheme == "http" || scheme == "https") &&
+                !uri.host.isNullOrBlank()
         }
 
         fun groupNameFor(source: String): String = source.trim().ifBlank { DEFAULT_GROUP_NAME }
 
         fun groupKeyFor(source: String): String = "$GROUP_KEY_PREFIX${groupNameFor(source)}"
 
-        fun summaryIdFor(groupKey: String): Int = SUMMARY_ID_BASE - (groupKey.hashCode() and 0x00FFFFFF)
+        fun summaryIdFor(groupKey: String): Int = SUMMARY_ID_BASE - (groupKey.hashCode() and SUMMARY_HASH_MASK)
+
+        internal fun urgentChannel(notificationPolicyAccessGranted: Boolean): NotificationChannel =
+            NotificationChannel(
+                CHANNEL_URGENT,
+                "Urgent Priority Alerts",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Time-sensitive urgent alerts"
+                enableVibration(true)
+                vibrationPattern = URGENT_VIBRATION_PATTERN
+                if (notificationPolicyAccessGranted) {
+                    setBypassDnd(true)
+                }
+            }
 
         private fun requestCodeFor(
             alertId: Long,
             offset: Int,
-        ): Int = (alertId.toInt() * 4) + offset
+        ): Int = (alertId.toInt() * REQUEST_CODE_STRIDE) + offset
 
         fun channelIdFor(priority: AlertPriority): String =
             when (priority) {

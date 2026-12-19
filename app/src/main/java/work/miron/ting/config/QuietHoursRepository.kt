@@ -6,10 +6,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private const val MINUTES_PER_HOUR = 60
+private const val HOURS_PER_DAY = 24
+private const val DEFAULT_START_MINUTE = 22 * MINUTES_PER_HOUR
+private const val DEFAULT_END_MINUTE = 7 * MINUTES_PER_HOUR
+
 data class QuietHoursConfig(
     val enabled: Boolean = false,
-    val startMinuteOfDay: Int = 22 * 60,
-    val endMinuteOfDay: Int = 7 * 60,
+    val startMinuteOfDay: Int = DEFAULT_START_MINUTE,
+    val endMinuteOfDay: Int = DEFAULT_END_MINUTE,
     val allowHighPriorityBypass: Boolean = true,
 ) {
     fun isQuietAt(minuteOfDay: Int): Boolean {
@@ -63,8 +68,8 @@ class SharedPreferencesQuietHoursRepository(
     private fun readFromPrefs(): QuietHoursConfig =
         QuietHoursConfig(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
-            startMinuteOfDay = prefs.getInt(KEY_START_MINUTE, 22 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
-            endMinuteOfDay = prefs.getInt(KEY_END_MINUTE, 7 * 60).coerceIn(0, MAX_MINUTE_OF_DAY),
+            startMinuteOfDay = prefs.getInt(KEY_START_MINUTE, DEFAULT_START_MINUTE).coerceIn(0, MAX_MINUTE_OF_DAY),
+            endMinuteOfDay = prefs.getInt(KEY_END_MINUTE, DEFAULT_END_MINUTE).coerceIn(0, MAX_MINUTE_OF_DAY),
             allowHighPriorityBypass = prefs.getBoolean(KEY_HIGH_BYPASS, true),
         )
 
@@ -74,6 +79,6 @@ class SharedPreferencesQuietHoursRepository(
         private const val KEY_START_MINUTE = "start_minute_of_day"
         private const val KEY_END_MINUTE = "end_minute_of_day"
         private const val KEY_HIGH_BYPASS = "allow_high_priority_bypass"
-        private const val MAX_MINUTE_OF_DAY = 24 * 60 - 1
+        private const val MAX_MINUTE_OF_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR - 1
     }
 }

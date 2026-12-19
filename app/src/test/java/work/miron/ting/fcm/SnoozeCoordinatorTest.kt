@@ -147,7 +147,7 @@ class SnoozeCoordinatorTest {
                 )
 
             coordinator.snooze(id, SnoozePreset.HOURS_1)
-            coordinator.onAlertMarkedRead(id)
+            coordinator.onAlertsMarkedRead(listOf(id))
             coordinator.fireReminder(id)
 
             val after = db.alertDao().getById(id)
@@ -182,7 +182,7 @@ class SnoozeCoordinatorTest {
                 )
 
             coordinator.snooze(id, SnoozePreset.HOURS_3)
-            coordinator.onAlertDeleted(id)
+            coordinator.onAlertsDeleted(listOf(id))
             coordinator.fireReminder(id)
 
             assertNull(db.alertDao().getById(id))
@@ -316,7 +316,7 @@ class SnoozeCoordinatorTest {
         val cancelled = mutableListOf<Long>()
         var cancelledAllCount = 0
 
-        override fun ensureChannels() {}
+        override fun ensureChannels() = Unit
 
         override fun present(alert: AlertEntity) {
             presented.add(alert)

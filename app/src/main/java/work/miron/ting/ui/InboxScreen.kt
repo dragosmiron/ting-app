@@ -84,6 +84,8 @@ import work.miron.ting.data.AlertPriority
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.ui.theme.priorityColors
 
+private const val READ_ALERT_ALPHA = 0.6f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(
@@ -519,7 +521,10 @@ fun InboxScreen(
                         val emptyTitle =
                             when {
                                 !hasActiveFilters -> "No alerts yet"
-                                activeSource != null && !unreadOnly && selectedPriority == null && searchQuery.isBlank() ->
+                                activeSource != null &&
+                                    !unreadOnly &&
+                                    selectedPriority == null &&
+                                    searchQuery.isBlank() ->
                                     "No alerts for $activeSource"
                                 else -> "No matching alerts"
                             }
@@ -823,7 +828,7 @@ private fun AlertRow(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .alpha(if (alert.isRead && !isSelected) 0.6f else 1f)
+                        .alpha(if (alert.isRead && !isSelected) READ_ALERT_ALPHA else 1f)
                         .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

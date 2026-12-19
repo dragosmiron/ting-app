@@ -113,7 +113,9 @@ class SettingsBackupManagerTest {
 
         val badQuietHours =
             SettingsBackupManager.parse(
-                """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":1500,"endMinuteOfDay":420,"allowHighPriorityBypass":true}}""",
+                """{"version":1,"quietHours":{"enabled":true,""" +
+                    """"startMinuteOfDay":1500,"endMinuteOfDay":420,""" +
+                    """"allowHighPriorityBypass":true}}""",
             )
         assertTrue(badQuietHours.isFailure)
         assertTrue(badQuietHours.exceptionOrNull()?.message?.contains("Quiet Hours", ignoreCase = true) == true)
@@ -137,7 +139,8 @@ class SettingsBackupManagerTest {
     fun `parse rejects incomplete firebaseConfig`() {
         val incompleteConfig =
             SettingsBackupManager.parse(
-                """{"version":1,"firebaseConfig":{"projectId":"p1","applicationId":"","apiKey":"k","gcmSenderId":"1"}}""",
+                """{"version":1,"firebaseConfig":{"projectId":"p1","applicationId":"",""" +
+                    """"apiKey":"k","gcmSenderId":"1"}}""",
             )
         assertTrue(incompleteConfig.isFailure)
         assertTrue(incompleteConfig.exceptionOrNull()?.message?.contains("Firebase Config", ignoreCase = true) == true)
