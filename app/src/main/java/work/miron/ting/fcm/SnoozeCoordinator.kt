@@ -138,42 +138,6 @@ class SnoozeCoordinator(
         snoozeScheduler.cancel(alertId)
     }
 
-    suspend fun onAlertsMarkedRead(alertIds: List<Long>) {
-        if (alertIds.isEmpty()) return
-        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-            alertDao.markReadByIds(chunk)
-        }
-        alertIds.forEach { id ->
-            notificationPresenter.cancel(id)
-            snoozeScheduler.cancel(id)
-        }
-    }
-
-    suspend fun onMarkAllRead() {
-        val snoozedIds = alertDao.getSnoozedAlertIds()
-        alertDao.markAllRead()
-        notificationPresenter.cancelAll()
-        snoozedIds.forEach { snoozeScheduler.cancel(it) }
-    }
-
-    suspend fun onAlertsDeleted(alertIds: List<Long>) {
-        if (alertIds.isEmpty()) return
-        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-            alertDao.deleteByIds(chunk)
-        }
-        alertIds.forEach { id ->
-            notificationPresenter.cancel(id)
-            snoozeScheduler.cancel(id)
-        }
-    }
-
-    suspend fun onClearAll() {
-        val snoozedIds = alertDao.getSnoozedAlertIds()
-        alertDao.deleteAll()
-        notificationPresenter.cancelAll()
-        snoozedIds.forEach { snoozeScheduler.cancel(it) }
-    }
-
     suspend fun fireReminder(alertId: Long) {
         val alert = alertDao.getById(alertId)
         if (alert != null && alert.snoozedUntilEpochMs != null) {
@@ -216,9 +180,5 @@ class SnoozeCoordinator(
         } else {
             snoozeScheduler.schedule(alertId, snoozedUntil)
         }
-    }
-
-    private companion object {
-        const val SQLITE_MAX_BIND_PARAMS = 500
     }
 }
