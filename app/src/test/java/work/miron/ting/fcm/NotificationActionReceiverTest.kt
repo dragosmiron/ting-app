@@ -27,6 +27,7 @@ class NotificationActionReceiverTest {
     private lateinit var db: TingDatabase
     private lateinit var scheduler: RecordingSnoozeScheduler
     private lateinit var presenter: AndroidNotificationPresenter
+    private lateinit var transitions: AlertTransitionsCoordinator
     private lateinit var coordinator: SnoozeCoordinator
 
     @Before
@@ -40,6 +41,14 @@ class NotificationActionReceiverTest {
                 .build()
         scheduler = RecordingSnoozeScheduler()
         presenter = AndroidNotificationPresenter(app)
+        transitions =
+            AlertTransitionsCoordinator(
+                alertDao = db.alertDao(),
+                notificationPresenter = presenter,
+                snoozeScheduler = scheduler,
+                clockEpochMs = { 1_000_000L },
+                zoneId = ZoneOffset.UTC,
+            )
         coordinator =
             SnoozeCoordinator(
                 alertDao = db.alertDao(),
@@ -78,6 +87,7 @@ class NotificationActionReceiverTest {
             assertNotNull(shadowManager.getNotification(alertId.toInt()))
 
             NotificationActionReceiver.handleAction(
+                alertTransitions = transitions,
                 snoozeCoordinator = coordinator,
                 action = NotificationActionReceiver.ACTION_MARK_READ,
                 alertId = alertId,
@@ -121,6 +131,7 @@ class NotificationActionReceiverTest {
             assertNotNull(shadowManager.getNotification(alertId.toInt()))
 
             NotificationActionReceiver.handleAction(
+                alertTransitions = transitions,
                 snoozeCoordinator = coordinator,
                 action = NotificationActionReceiver.ACTION_SNOOZE,
                 alertId = alertId,

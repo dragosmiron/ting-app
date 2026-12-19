@@ -145,9 +145,17 @@ class SnoozeCoordinatorTest {
                     clockEpochMs = { now },
                     zoneId = ZoneOffset.UTC,
                 )
+            val transitions =
+                AlertTransitionsCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler,
+                    clockEpochMs = { now },
+                    zoneId = ZoneOffset.UTC,
+                )
 
             coordinator.snooze(id, SnoozePreset.HOURS_1)
-            coordinator.onAlertsMarkedRead(listOf(id))
+            transitions.markRead(id)
             coordinator.fireReminder(id)
 
             val after = db.alertDao().getById(id)
@@ -180,9 +188,17 @@ class SnoozeCoordinatorTest {
                     clockEpochMs = { now },
                     zoneId = ZoneOffset.UTC,
                 )
+            val transitions =
+                AlertTransitionsCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler,
+                    clockEpochMs = { now },
+                    zoneId = ZoneOffset.UTC,
+                )
 
             coordinator.snooze(id, SnoozePreset.HOURS_3)
-            coordinator.onAlertsDeleted(listOf(id))
+            transitions.delete(listOf(id))
             coordinator.fireReminder(id)
 
             assertNull(db.alertDao().getById(id))

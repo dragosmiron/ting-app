@@ -15,6 +15,7 @@ import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
 import work.miron.ting.fcm.AlertIngestionCoordinator
+import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.AndroidNotificationPresenter
 import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.SnoozeCoordinator
@@ -76,6 +77,14 @@ class TingApplication : Application() {
 
     val snoozeScheduler: SnoozeScheduler by lazy {
         AlarmManagerSnoozeScheduler(this)
+    }
+
+    val alertTransitions: AlertTransitionsCoordinator by lazy {
+        AlertTransitionsCoordinator(
+            alertDao = database.alertDao(),
+            notificationPresenter = notificationPresenter,
+            snoozeScheduler = snoozeScheduler,
+        )
     }
 
     val snoozeCoordinator: SnoozeCoordinator by lazy {
