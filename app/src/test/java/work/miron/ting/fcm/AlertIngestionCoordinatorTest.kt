@@ -16,17 +16,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.QuietHoursConfig
+import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
+import work.miron.ting.data.AutoPruner
+import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class AlertIngestionCoordinatorTest {
     private lateinit var db: TingDatabase
     private lateinit var fakePresenter: FakeNotificationPresenter
+    private lateinit var fakeScheduler: FakeSnoozeScheduler
 
     @Before
     fun setUp() {
@@ -37,6 +43,7 @@ class AlertIngestionCoordinatorTest {
                 .allowMainThreadQueries()
                 .build()
         fakePresenter = FakeNotificationPresenter()
+        fakeScheduler = FakeSnoozeScheduler()
     }
 
     @After
@@ -48,7 +55,7 @@ class AlertIngestionCoordinatorTest {
     fun `ingests data payload into Room and presents matching priority notification`() =
         runTest {
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { 1_700_000_000_000L },
@@ -81,7 +88,7 @@ class AlertIngestionCoordinatorTest {
     fun `defaults unknown priority to normal and parses ISO timestamp`() =
         runTest {
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { 999L },
@@ -106,7 +113,7 @@ class AlertIngestionCoordinatorTest {
         runTest {
             db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     mutedSourceDao = db.mutedSourceDao(),
@@ -136,7 +143,7 @@ class AlertIngestionCoordinatorTest {
                 MutedSourceEntity(source = "gatus", mutedUntilEpochMs = now + 3_600_000L),
             )
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     mutedSourceDao = db.mutedSourceDao(),
@@ -183,7 +190,7 @@ class AlertIngestionCoordinatorTest {
                 )
             var now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     quietHoursRepository = quietRepo,
@@ -229,7 +236,7 @@ class AlertIngestionCoordinatorTest {
                 )
             val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     quietHoursRepository = quietRepo,
@@ -276,7 +283,7 @@ class AlertIngestionCoordinatorTest {
             db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
             val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     mutedSourceDao = db.mutedSourceDao(),
@@ -317,7 +324,7 @@ class AlertIngestionCoordinatorTest {
                 }
 
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = recordingPresenter,
                     clockEpochMs = { 1_700_000_000_000L },
@@ -341,9 +348,8 @@ class AlertIngestionCoordinatorTest {
     fun `updates existing alert on matching dedupe key`() =
         runTest {
             var now = 1_700_000_000_000L
-            val fakeScheduler = FakeSnoozeScheduler()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     snoozeScheduler = fakeScheduler,
@@ -404,7 +410,7 @@ class AlertIngestionCoordinatorTest {
         runTest {
             var now = 1_700_000_000_000L
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     mutedSourceDao = db.mutedSourceDao(),
@@ -442,9 +448,8 @@ class AlertIngestionCoordinatorTest {
     fun `clear with matching dedupe key resolves alert and dismisses notification`() =
         runTest {
             var now = 1_700_000_000_000L
-            val fakeScheduler = FakeSnoozeScheduler()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     snoozeScheduler = fakeScheduler,
@@ -491,7 +496,7 @@ class AlertIngestionCoordinatorTest {
     fun `clear=true with no matching dedupe_key is ignored without creating stray alert`() =
         runTest {
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { 1_700_000_000_000L },
@@ -517,6 +522,7 @@ class AlertIngestionCoordinatorTest {
             )
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
             assertEquals(emptyList<Long>(), fakePresenter.cancelled)
+            assertEquals(emptyList<Long>(), fakeScheduler.cancelled)
         }
 
     @Test
@@ -524,7 +530,7 @@ class AlertIngestionCoordinatorTest {
         runTest {
             var now = 1_700_000_000_000L
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { now },
@@ -559,7 +565,7 @@ class AlertIngestionCoordinatorTest {
         runTest {
             var now = 1_700_000_000_000L
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { now },
@@ -604,7 +610,7 @@ class AlertIngestionCoordinatorTest {
     fun `stores label from payload and defaults it to empty when absent or blank`() =
         runTest {
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { 1_700_000_000_000L },
@@ -630,7 +636,7 @@ class AlertIngestionCoordinatorTest {
         runTest {
             var now = 1_700_000_000_000L
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { now },
@@ -659,6 +665,37 @@ class AlertIngestionCoordinatorTest {
             assertEquals("neo2-new", stored.label)
             assertEquals(1, stored.updateCount)
         }
+
+    @Suppress("LongParameterList")
+    private fun ingestionCoordinator(
+        alertDao: AlertDao,
+        notificationPresenter: NotificationPresenter,
+        mutedSourceDao: MutedSourceDao? = null,
+        quietHoursRepository: QuietHoursRepository? = null,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        clockEpochMs: () -> Long = { System.currentTimeMillis() },
+        autoPruner: AutoPruner? = null,
+        snoozeScheduler: SnoozeScheduler = fakeScheduler,
+    ): AlertIngestionCoordinator {
+        val transitions =
+            AlertTransitionsCoordinator(
+                alertDao = alertDao,
+                notificationPresenter = notificationPresenter,
+                snoozeScheduler = snoozeScheduler,
+                clockEpochMs = clockEpochMs,
+                zoneId = zoneId,
+            )
+        return AlertIngestionCoordinator(
+            alertDao = alertDao,
+            alertTransitions = transitions,
+            notificationPresenter = notificationPresenter,
+            mutedSourceDao = mutedSourceDao,
+            quietHoursRepository = quietHoursRepository,
+            zoneId = zoneId,
+            clockEpochMs = clockEpochMs,
+            autoPruner = autoPruner,
+        )
+    }
 
     private class FakeSnoozeScheduler : SnoozeScheduler {
         val scheduled = mutableListOf<Pair<Long, Long>>()

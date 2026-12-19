@@ -66,11 +66,11 @@ class TingApplication : Application() {
     val ingestionCoordinator: AlertIngestionCoordinator by lazy {
         AlertIngestionCoordinator(
             alertDao = database.alertDao(),
+            alertTransitions = alertTransitions,
             notificationPresenter = notificationPresenter,
             autoPruner = autoPruner,
             mutedSourceDao = database.mutedSourceDao(),
             quietHoursRepository = quietHoursRepository,
-            snoozeScheduler = snoozeScheduler,
         )
     }
 

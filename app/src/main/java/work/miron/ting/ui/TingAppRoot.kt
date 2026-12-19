@@ -55,6 +55,7 @@ fun TingAppRoot(
     mutedSourceDao: MutedSourceDao? = null,
     quietHoursRepository: QuietHoursRepository? = null,
     snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
+    alertTransitions: AlertTransitionsCoordinator? = null,
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -67,8 +68,8 @@ fun TingAppRoot(
         remember(alertDao, retentionPreferencesRepository) {
             retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
         }
-    val alertTransitions =
-        remember(alertDao, notificationPresenter, snoozeScheduler) {
+    val transitions =
+        alertTransitions ?: remember(alertDao, notificationPresenter, snoozeScheduler) {
             AlertTransitionsCoordinator(
                 alertDao = alertDao,
                 notificationPresenter = notificationPresenter,
@@ -136,7 +137,7 @@ fun TingAppRoot(
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
     val clearInbox: () -> Unit = {
         scope.launch {
-            alertTransitions.clearAll()
+            transitions.clearAll()
             searchQuery = ""
             unreadOnly = false
             selectedPriority = null
@@ -202,46 +203,46 @@ fun TingAppRoot(
                 onToggleRead = { alert ->
                     scope.launch {
                         if (alert.isRead) {
-                            alertTransitions.markUnread(alert.id)
+                            transitions.markUnread(alert.id)
                         } else {
-                            alertTransitions.markRead(alert.id)
+                            transitions.markRead(alert.id)
                         }
                     }
                 },
                 unreadCount = unreadCount,
                 onMarkAllRead = {
                     scope.launch {
-                        alertTransitions.markAllRead()
+                        transitions.markAllRead()
                     }
                 },
                 onMarkAlertsRead = { ids ->
                     scope.launch {
-                        alertTransitions.markRead(ids)
+                        transitions.markRead(ids)
                     }
                 },
                 onMarkAlertsUnread = { ids ->
                     scope.launch {
-                        alertTransitions.markUnread(ids)
+                        transitions.markUnread(ids)
                     }
                 },
                 onDeleteAlert = { id ->
                     scope.launch {
-                        alertTransitions.delete(listOf(id))
+                        transitions.delete(listOf(id))
                     }
                 },
                 onDeleteAlerts = { ids ->
                     scope.launch {
-                        alertTransitions.delete(ids)
+                        transitions.delete(ids)
                     }
                 },
                 onRestoreAlert = { alert ->
                     scope.launch {
-                        alertTransitions.restoreAlerts(listOf(alert))
+                        transitions.restoreAlerts(listOf(alert))
                     }
                 },
                 onRestoreAlerts = { restored ->
                     scope.launch {
-                        alertTransitions.restoreAlerts(restored)
+                        transitions.restoreAlerts(restored)
                     }
                 },
                 onClearAll = clearInbox,
@@ -260,7 +261,7 @@ fun TingAppRoot(
                 onUnmuteSource = unmuteSource,
                 onSnoozeAlert = { alert, preset ->
                     scope.launch {
-                        alertTransitions.snooze(alert.id, preset)
+                        transitions.snooze(alert.id, preset)
                     }
                 },
             )
@@ -276,7 +277,7 @@ fun TingAppRoot(
             LaunchedEffect(alertId) {
                 val loaded = alertDao.getById(alertId)
                 if (loaded != null) {
-                    alertTransitions.markRead(alertId)
+                    transitions.markRead(alertId)
                     alert = loaded.copy(isRead = true, snoozedUntilEpochMs = null)
                 } else if (!isDeleting) {
                     alert = null
@@ -292,7 +293,7 @@ fun TingAppRoot(
                 onBack = { navController.popBackStack() },
                 onMarkUnread = { id ->
                     scope.launch {
-                        alertTransitions.markUnread(id)
+                        transitions.markUnread(id)
                         alert = alert?.copy(isRead = false)
                     }
                 },
@@ -300,7 +301,7 @@ fun TingAppRoot(
                     if (!isDeleting) {
                         isDeleting = true
                         scope.launch {
-                            alertTransitions.delete(listOf(id))
+                            transitions.delete(listOf(id))
                             withContext(Dispatchers.Main) {
                                 if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                                     navController.popBackStack()
@@ -319,14 +320,14 @@ fun TingAppRoot(
                 onSnooze = { preset ->
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
-                        val until = alertTransitions.snooze(targetId, preset)
+                        val until = transitions.snooze(targetId, preset)
                         alert = alert?.copy(isRead = false, snoozedUntilEpochMs = until)
                     }
                 },
                 onCancelSnooze = {
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
-                        alertTransitions.cancelSnooze(targetId)
+                        transitions.cancelSnooze(targetId)
                         alert = alert?.copy(snoozedUntilEpochMs = null)
                     }
                 },
