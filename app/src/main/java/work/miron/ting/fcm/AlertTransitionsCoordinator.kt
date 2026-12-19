@@ -109,6 +109,60 @@ class AlertTransitionsCoordinator(
         }
     }
 
+    suspend fun applyIncoming(
+        existing: AlertEntity?,
+        incoming: AlertEntity,
+    ): AlertEntity =
+        if (existing != null) {
+            val updated =
+                existing.copy(
+                    title = incoming.title,
+                    body = incoming.body,
+                    priority = incoming.priority,
+                    source = incoming.source,
+                    url = incoming.url,
+                    receivedAtEpochMs = incoming.receivedAtEpochMs,
+                    isRead = false,
+                    imageUrl = incoming.imageUrl,
+                    label = incoming.label,
+                    snoozedUntilEpochMs = null,
+                    updateCount = existing.updateCount + 1,
+                    updatedAtEpochMs = clockEpochMs(),
+                    isResolved = false,
+                )
+            alertDao.update(updated)
+            if (existing.snoozedUntilEpochMs != null) {
+                snoozeScheduler.cancel(existing.id)
+            }
+            updated
+        } else {
+            val draft =
+                incoming.copy(
+                    id = 0L,
+                    isRead = false,
+                    snoozedUntilEpochMs = null,
+                    updateCount = 0,
+                    updatedAtEpochMs = null,
+                    isResolved = false,
+                )
+            val insertedId = alertDao.insert(draft)
+            draft.copy(id = insertedId)
+        }
+
+    suspend fun resolveIncomingClear(alert: AlertEntity): AlertEntity {
+        val cleared =
+            alert.copy(
+                isRead = true,
+                isResolved = true,
+                snoozedUntilEpochMs = null,
+                updatedAtEpochMs = clockEpochMs(),
+            )
+        alertDao.update(cleared)
+        notificationPresenter.cancel(alert.id)
+        snoozeScheduler.cancel(alert.id)
+        return cleared
+    }
+
     private suspend fun scheduleOrFire(
         alertId: Long,
         snoozedUntil: Long,

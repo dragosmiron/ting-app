@@ -12,9 +12,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.QuietHoursConfig
+import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,7 +45,7 @@ class UrgentPriorityIngestionTest {
     fun `parses urgent priority`() =
         runTest {
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     clockEpochMs = { 999L },
@@ -69,7 +72,7 @@ class UrgentPriorityIngestionTest {
                 )
             val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
             val coordinator =
-                AlertIngestionCoordinator(
+                ingestionCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = fakePresenter,
                     quietHoursRepository = quietRepo,
@@ -100,4 +103,29 @@ class UrgentPriorityIngestionTest {
             )
             assertEquals(listOf(bypassed), fakePresenter.presented)
         }
+
+    private fun ingestionCoordinator(
+        alertDao: AlertDao,
+        notificationPresenter: NotificationPresenter,
+        quietHoursRepository: QuietHoursRepository? = null,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        clockEpochMs: () -> Long = { System.currentTimeMillis() },
+    ): AlertIngestionCoordinator {
+        val transitions =
+            AlertTransitionsCoordinator(
+                alertDao = alertDao,
+                notificationPresenter = notificationPresenter,
+                snoozeScheduler = NoOpSnoozeScheduler,
+                clockEpochMs = clockEpochMs,
+                zoneId = zoneId,
+            )
+        return AlertIngestionCoordinator(
+            alertDao = alertDao,
+            alertTransitions = transitions,
+            notificationPresenter = notificationPresenter,
+            quietHoursRepository = quietHoursRepository,
+            zoneId = zoneId,
+            clockEpochMs = clockEpochMs,
+        )
+    }
 }

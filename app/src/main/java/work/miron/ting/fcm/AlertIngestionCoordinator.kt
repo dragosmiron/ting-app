@@ -21,23 +21,23 @@ class AlertIngestionCoordinator
     @Suppress("LongParameterList")
     constructor(
         private val alertDao: AlertDao,
+        private val alertTransitions: AlertTransitionsCoordinator,
         private val notificationPresenter: NotificationPresenter,
         private val mutedSourceDao: MutedSourceDao? = null,
         private val quietHoursRepository: QuietHoursRepository? = null,
         private val zoneId: ZoneId = ZoneId.systemDefault(),
         private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
         private val autoPruner: AutoPruner? = null,
-        private val snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
     ) {
         suspend fun ingest(data: Map<String, String>): AlertEntity? {
             val nowEpochMs = clockEpochMs()
             val dedupeKey = data["dedupe_key"]?.trim()?.takeIf { it.isNotEmpty() }
             val isClear = data["clear"]?.trim()?.equals("true", ignoreCase = true) == true
             return if (isClear) {
-                clearMatching(dedupeKey, nowEpochMs)
+                clearMatching(dedupeKey)
             } else {
                 val payload = parsePayload(data, nowEpochMs)
-                val persisted = updateOrInsert(dedupeKey, payload, nowEpochMs)
+                val persisted = updateOrInsert(dedupeKey, payload)
                 if (!shouldSuppressNotification(persisted, nowEpochMs)) {
                     notificationPresenter.present(persisted)
                 }
@@ -46,68 +46,29 @@ class AlertIngestionCoordinator
             }
         }
 
-        private suspend fun clearMatching(
-            dedupeKey: String?,
-            nowEpochMs: Long,
-        ): AlertEntity? {
+        private suspend fun clearMatching(dedupeKey: String?): AlertEntity? {
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) } ?: return null
-            val cleared =
-                existing.copy(
-                    isRead = true,
-                    isResolved = true,
-                    snoozedUntilEpochMs = null,
-                    updatedAtEpochMs = nowEpochMs,
-                )
-            alertDao.update(cleared)
-            snoozeScheduler.cancel(existing.id)
-            notificationPresenter.cancel(existing.id)
-            return cleared
+            return alertTransitions.resolveIncomingClear(existing)
         }
 
         private suspend fun updateOrInsert(
             dedupeKey: String?,
             payload: ParsedAlertPayload,
-            nowEpochMs: Long,
         ): AlertEntity {
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
-            return if (existing != null) {
-                val updated =
-                    existing.copy(
-                        title = payload.title,
-                        body = payload.body,
-                        priority = payload.priority.wireValue,
-                        source = payload.source,
-                        url = payload.url,
-                        receivedAtEpochMs = payload.receivedAtEpochMs,
-                        isRead = false,
-                        isResolved = false,
-                        imageUrl = payload.imageUrl,
-                        label = payload.label,
-                        snoozedUntilEpochMs = null,
-                        updateCount = existing.updateCount + 1,
-                        updatedAtEpochMs = nowEpochMs,
-                    )
-                alertDao.update(updated)
-                if (existing.snoozedUntilEpochMs != null) {
-                    snoozeScheduler.cancel(existing.id)
-                }
-                updated
-            } else {
-                val draft =
-                    AlertEntity(
-                        title = payload.title,
-                        body = payload.body,
-                        priority = payload.priority.wireValue,
-                        source = payload.source,
-                        url = payload.url,
-                        receivedAtEpochMs = payload.receivedAtEpochMs,
-                        imageUrl = payload.imageUrl,
-                        label = payload.label,
-                        dedupeKey = dedupeKey,
-                    )
-                val insertedId = alertDao.insert(draft)
-                draft.copy(id = insertedId)
-            }
+            val draft =
+                AlertEntity(
+                    title = payload.title,
+                    body = payload.body,
+                    priority = payload.priority.wireValue,
+                    source = payload.source,
+                    url = payload.url,
+                    receivedAtEpochMs = payload.receivedAtEpochMs,
+                    imageUrl = payload.imageUrl,
+                    label = payload.label,
+                    dedupeKey = dedupeKey,
+                )
+            return alertTransitions.applyIncoming(existing, draft)
         }
 
         private suspend fun shouldSuppressNotification(
