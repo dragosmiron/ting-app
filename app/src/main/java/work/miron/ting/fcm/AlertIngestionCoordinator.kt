@@ -112,7 +112,7 @@ class AlertIngestionCoordinator(
             val localTime = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
             val minuteOfDay = localTime.hour * 60 + localTime.minute
             if (quietHours.isQuietAt(minuteOfDay)) {
-                val bypassed = alert.alertPriority == AlertPriority.HIGH && quietHours.allowHighPriorityBypass
+                val bypassed = alert.alertPriority.isAtLeastHigh() && quietHours.allowHighPriorityBypass
                 if (!bypassed) {
                     return true
                 }

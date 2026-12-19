@@ -92,6 +92,12 @@ data class PriorityColors(
 fun priorityColors(priority: AlertPriority): PriorityColors {
     val scheme = MaterialTheme.colorScheme
     return when (priority) {
+        AlertPriority.URGENT ->
+            PriorityColors(
+                accent = scheme.error,
+                container = scheme.error,
+                onContainer = scheme.onError,
+            )
         AlertPriority.HIGH ->
             PriorityColors(
                 accent = scheme.error,

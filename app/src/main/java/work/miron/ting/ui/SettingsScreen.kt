@@ -774,11 +774,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
-                                text = "Insistent high-priority sound",
+                                text = "Insistent high or urgent sound",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                text = "Repeats sound until dismissed for high Priority alerts (FLAG_INSISTENT).",
+                                text = "Repeats sound for high or urgent Priority alerts (FLAG_INSISTENT).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -882,11 +882,11 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Allow high priority bypass",
+                                text = "Allow high or urgent bypass",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                text = "High priority alerts still notify during Quiet Hours",
+                                text = "High or urgent priority alerts still notify during Quiet Hours",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
