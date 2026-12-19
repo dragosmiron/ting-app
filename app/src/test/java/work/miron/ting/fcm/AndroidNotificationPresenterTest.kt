@@ -418,8 +418,17 @@ class AndroidNotificationPresenterTest {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val presenter = AndroidNotificationPresenter(app)
+        var policyAccessQueried = false
+        val presenter =
+            AndroidNotificationPresenter(
+                app,
+                notificationPolicyAccessProvider = {
+                    policyAccessQueried = true
+                    true
+                },
+            )
         presenter.ensureChannels()
+        assertTrue(policyAccessQueried)
 
         val urgentChannel = manager.getNotificationChannel("ting_alerts_urgent")
         assertNotNull(urgentChannel)
@@ -457,5 +466,19 @@ class AndroidNotificationPresenterTest {
         val highPosted = shadowManager.getNotification(91)
         assertNotNull(highPosted)
         assertEquals(AndroidNotificationPresenter.CHANNEL_HIGH, highPosted.channelId)
+    }
+
+    @Test
+    fun `urgent channel enables DND bypass when policy access is granted`() {
+        val channel = AndroidNotificationPresenter.urgentChannel(notificationPolicyAccessGranted = true)
+
+        assertTrue(channel.canBypassDnd())
+    }
+
+    @Test
+    fun `urgent channel omits DND bypass without notification policy access`() {
+        val channel = AndroidNotificationPresenter.urgentChannel(notificationPolicyAccessGranted = false)
+
+        assertFalse(channel.canBypassDnd())
     }
 }

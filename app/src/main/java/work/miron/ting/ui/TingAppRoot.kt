@@ -204,7 +204,7 @@ fun TingAppRoot(
                         if (alert.isRead) {
                             alertDao.markUnread(alert.id)
                         } else {
-                            snoozeCoordinator.onAlertMarkedRead(alert.id)
+                            snoozeCoordinator.onAlertsMarkedRead(listOf(alert.id))
                         }
                     }
                 },
@@ -228,7 +228,7 @@ fun TingAppRoot(
                 },
                 onDeleteAlert = { id ->
                     scope.launch {
-                        snoozeCoordinator.onAlertDeleted(id)
+                        snoozeCoordinator.onAlertsDeleted(listOf(id))
                     }
                 },
                 onDeleteAlerts = { ids ->
@@ -279,7 +279,7 @@ fun TingAppRoot(
                 val loaded = alertDao.getById(alertId)
                 if (loaded != null) {
                     if (!loaded.isRead) {
-                        snoozeCoordinator.onAlertMarkedRead(alertId)
+                        snoozeCoordinator.onAlertsMarkedRead(listOf(alertId))
                         alert = loaded.copy(isRead = true, snoozedUntilEpochMs = null)
                     } else {
                         alert = loaded
@@ -307,7 +307,7 @@ fun TingAppRoot(
                     if (!isDeleting) {
                         isDeleting = true
                         scope.launch {
-                            snoozeCoordinator.onAlertDeleted(id)
+                            snoozeCoordinator.onAlertsDeleted(listOf(id))
                             withContext(Dispatchers.Main) {
                                 if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                                     navController.popBackStack()

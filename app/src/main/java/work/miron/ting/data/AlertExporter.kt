@@ -8,6 +8,7 @@ import org.json.JSONObject
  */
 object AlertExporter {
     private const val EXPORT_VERSION = 1
+    private const val CSV_QUOTE_PADDING = 4
     private const val CSV_HEADER =
         "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label"
 
@@ -61,7 +62,7 @@ object AlertExporter {
     private fun escapeCsvField(value: String): String {
         val needsQuoting = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
         if (!needsQuoting) return value
-        return buildString(value.length + 4) {
+        return buildString(value.length + CSV_QUOTE_PADDING) {
             append('"')
             value.forEach { ch ->
                 if (ch == '"') append("\"\"") else append(ch)

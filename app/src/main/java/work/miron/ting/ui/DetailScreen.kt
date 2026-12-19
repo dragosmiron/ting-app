@@ -48,7 +48,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -56,11 +55,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -481,85 +475,3 @@ fun DetailScreen(
         }
     }
 }
-
-fun formatAlertShareText(alert: AlertEntity): String =
-    buildString {
-        append(alert.title)
-        if (alert.source.isNotBlank()) {
-            append("\nSource: ").append(alert.source)
-        }
-        append("\nPriority: ").append(alert.alertPriority.wireValue)
-        if (alert.body.isNotBlank()) {
-            append("\n\n").append(alert.body)
-        }
-        if (alert.url.isNotBlank()) {
-            append("\n\n").append(alert.url)
-        }
-    }
-
-data class UrlRange(
-    val url: String,
-    val start: Int,
-    val endExclusive: Int,
-)
-
-private val URL_REGEX = Regex("""https?://[^\s<>"']+""")
-private val TRAILING_PUNCTUATION = setOf('.', ',', ';', ':', '!', '?', ']', '}')
-
-fun extractUrlRanges(text: String): List<UrlRange> {
-    if (text.isEmpty()) return emptyList()
-    return URL_REGEX
-        .findAll(text)
-        .mapNotNull { match ->
-            var end = match.range.last + 1
-            while (end > match.range.first) {
-                val lastChar = text[end - 1]
-                if (lastChar in TRAILING_PUNCTUATION) {
-                    end--
-                } else if (lastChar == ')') {
-                    val candidate = text.substring(match.range.first, end)
-                    val openParens = candidate.count { it == '(' }
-                    val closeParens = candidate.count { it == ')' }
-                    if (closeParens > openParens) {
-                        end--
-                    } else {
-                        break
-                    }
-                } else {
-                    break
-                }
-            }
-            val url = text.substring(match.range.first, end)
-            if (url == "http://" || url == "https://") null else UrlRange(url, match.range.first, end)
-        }.toList()
-}
-
-fun buildLinkifiedBody(
-    text: String,
-    linkColor: Color,
-    urlRanges: List<UrlRange> = extractUrlRanges(text),
-    onOpenUrl: (String) -> Unit,
-): AnnotatedString =
-    buildAnnotatedString {
-        append(text)
-        val linkStyles =
-            TextLinkStyles(
-                style =
-                    SpanStyle(
-                        color = linkColor,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-            )
-        urlRanges.forEach { range ->
-            addLink(
-                url =
-                    LinkAnnotation.Url(
-                        url = range.url,
-                        styles = linkStyles,
-                        linkInteractionListener = { onOpenUrl(range.url) },
-                    ),
-                start = range.start,
-                end = range.endExclusive,
-            )
-        }
-    }

@@ -24,6 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.11.1'
+          cache-disabled: true
 
       - name: Run tests and lint
         run: gradle ktlintCheck detekt testDebugUnitTest lintDebug --no-daemon
@@ -57,8 +58,12 @@ jobs:
           fi
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: ${{ steps.sign.outputs.apk_path }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_PATH: ${{ steps.sign.outputs.apk_path }}
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$APK_PATH" --generate-notes "${args[@]}"

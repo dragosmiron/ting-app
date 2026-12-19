@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.ui.TingAppRoot
 import work.miron.ting.ui.theme.TingTheme
 
@@ -68,11 +67,7 @@ class MainActivity : ComponentActivity() {
         hasNotificationPermission = checkNotificationPermission()
         hasExactAlarmPermission = checkExactAlarmPermission()
         val app = application as TingApplication
-        if (app.configRepository.load() != null &&
-            app.firebaseInitializer.subscriptionState.value == TopicSubscriptionState.FAILED
-        ) {
-            app.firebaseInitializer.retryTopicSubscription()
-        }
+        app.firebaseInitializer.retryFailedTopicSubscription()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -35,6 +35,12 @@ interface FirebaseInitializer {
     fun updateTopic(newTopic: String) {
         syncTopics(listOf(newTopic))
     }
+
+    fun retryFailedTopicSubscription() {
+        if (subscriptionState.value == TopicSubscriptionState.FAILED) {
+            retryTopicSubscription()
+        }
+    }
 }
 
 interface TopicSubscriptionClient {
@@ -246,7 +252,11 @@ class AndroidFirebaseInitializer(
             }
     }
 
-    private fun normalizedTopics(raw: List<String>): List<String> = raw.map { it.trim() }.filter { isValidFcmTopic(it) }.distinct()
+    private fun normalizedTopics(raw: List<String>): List<String> =
+        raw
+            .map { it.trim() }
+            .filter { isValidFcmTopic(it) }
+            .distinct()
 
     companion object {
         const val ALERTS_TOPIC = TingPreferences.DEFAULT_TOPIC

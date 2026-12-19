@@ -15,9 +15,8 @@ class SnoozeReminderReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != ACTION_SNOOZE_REMINDER) return
         val alertId = intent.getLongExtra(EXTRA_ALERT_ID, -1L)
-        if (alertId <= 0L) return
-
-        val app = context.applicationContext as? TingApplication ?: return
+        val app = context.applicationContext as? TingApplication
+        if (alertId <= 0L || app == null) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

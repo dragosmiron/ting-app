@@ -13,52 +13,51 @@ object GoogleServicesParser {
     fun parse(
         rawJson: String,
         expectedPackageName: String = DEFAULT_PACKAGE_NAME,
-    ): Result<FirebaseConfig> {
+    ): Result<FirebaseConfig> =
         if (rawJson.isBlank()) {
-            return Result.failure(IllegalArgumentException("google-services.json is empty"))
+            Result.failure(IllegalArgumentException("google-services.json is empty"))
+        } else {
+            try {
+                parseRoot(JSONObject(rawJson), expectedPackageName)
+            } catch (e: JSONException) {
+                Result.failure(IllegalArgumentException("Invalid JSON: ${e.message}", e))
+            } catch (e: IllegalArgumentException) {
+                Result.failure(e)
+            }
         }
 
-        val root =
-            try {
-                JSONObject(rawJson)
-            } catch (e: JSONException) {
-                return Result.failure(IllegalArgumentException("Invalid JSON: ${e.message}", e))
-            }
-
+    private fun parseRoot(
+        root: JSONObject,
+        expectedPackageName: String,
+    ): Result<FirebaseConfig> {
         val projectInfo =
-            root.optJSONObject("project_info")
-                ?: return Result.failure(IllegalArgumentException("Missing project_info in google-services.json"))
-
+            requireNotNull(root.optJSONObject("project_info")) { "Missing project_info in google-services.json" }
         val projectId = projectInfo.optString("project_id", "").trim()
         val projectNumber = projectInfo.optString("project_number", "").trim()
-        if (projectId.isEmpty() || projectNumber.isEmpty()) {
-            return Result.failure(
-                IllegalArgumentException("Missing project_id or project_number in project_info"),
-            )
+        require(projectId.isNotEmpty() && projectNumber.isNotEmpty()) {
+            "Missing project_id or project_number in project_info"
         }
 
         val clients =
-            root.optJSONArray("client")
-                ?: return Result.failure(IllegalArgumentException("Missing client array in google-services.json"))
-
+            requireNotNull(root.optJSONArray("client")) { "Missing client array in google-services.json" }
         val matchingClient =
-            findClientForPackage(clients, expectedPackageName)
-                ?: return Result.failure(
-                    IllegalArgumentException(
-                        "No client entry found for package '$expectedPackageName'. " +
-                            "Register '$expectedPackageName' in Firebase Console (leave SHA-1 blank).",
-                    ),
-                )
-
-        val clientInfo = matchingClient.optJSONObject("client_info")
-        val mobileSdkAppId = clientInfo?.optString("mobilesdk_app_id", "")?.trim().orEmpty()
-        if (mobileSdkAppId.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Missing mobilesdk_app_id for '$expectedPackageName'"))
+            requireNotNull(findClientForPackage(clients, expectedPackageName)) {
+                "No client entry found for package '$expectedPackageName'. " +
+                    "Register '$expectedPackageName' in Firebase Console (leave SHA-1 blank)."
+            }
+        val mobileSdkAppId =
+            matchingClient
+                .optJSONObject("client_info")
+                ?.optString("mobilesdk_app_id", "")
+                ?.trim()
+                .orEmpty()
+        require(mobileSdkAppId.isNotEmpty()) {
+            "Missing mobilesdk_app_id for '$expectedPackageName'"
         }
-
         val apiKey =
-            extractFirstApiKey(matchingClient)
-                ?: return Result.failure(IllegalArgumentException("Missing api_key.current_key for '$expectedPackageName'"))
+            requireNotNull(extractFirstApiKey(matchingClient)) {
+                "Missing api_key.current_key for '$expectedPackageName'"
+            }
 
         return Result.success(
             FirebaseConfig(
@@ -91,12 +90,14 @@ object GoogleServicesParser {
 
     private fun extractFirstApiKey(client: JSONObject): String? {
         val keys = client.optJSONArray("api_key") ?: return null
+        var found: String? = null
         for (i in 0 until keys.length()) {
             val key = keys.optJSONObject(i)?.optString("current_key", "")?.trim()
             if (!key.isNullOrEmpty()) {
-                return key
+                found = key
+                break
             }
         }
-        return null
+        return found
     }
 }

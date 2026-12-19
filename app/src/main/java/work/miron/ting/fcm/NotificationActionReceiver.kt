@@ -13,22 +13,33 @@ class NotificationActionReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        val alertId = intent.getLongExtra(EXTRA_ALERT_ID, -1L)
-        if (alertId <= 0L) return
-
-        val action = intent.action ?: return
-        if (action != ACTION_MARK_READ && action != ACTION_SNOOZE) return
-
-        val app = context.applicationContext as? TingApplication ?: return
+        val target = resolveTarget(context, intent) ?: return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                handleAction(app.snoozeCoordinator, action, alertId)
+                handleAction(target.app.snoozeCoordinator, target.action, target.alertId)
             } finally {
                 pendingResult.finish()
             }
         }
     }
+
+    private fun resolveTarget(
+        context: Context,
+        intent: Intent,
+    ): ActionTarget? {
+        val alertId = intent.getLongExtra(EXTRA_ALERT_ID, -1L)
+        val action = intent.action
+        if (alertId <= 0L || (action != ACTION_MARK_READ && action != ACTION_SNOOZE)) return null
+        val app = context.applicationContext as? TingApplication
+        return app?.let { ActionTarget(it, action, alertId) }
+    }
+
+    private data class ActionTarget(
+        val app: TingApplication,
+        val action: String,
+        val alertId: Long,
+    )
 
     companion object {
         const val ACTION_MARK_READ = "work.miron.ting.ACTION_MARK_READ"
@@ -42,7 +53,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             alertId: Long,
         ) {
             when (action) {
-                ACTION_MARK_READ -> snoozeCoordinator.onAlertMarkedRead(alertId)
+                ACTION_MARK_READ -> snoozeCoordinator.onAlertsMarkedRead(listOf(alertId))
                 ACTION_SNOOZE -> snoozeCoordinator.snooze(alertId, DEFAULT_SNOOZE_PRESET)
             }
         }

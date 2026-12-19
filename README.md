@@ -23,10 +23,10 @@ Pair with [ting-server](https://github.com/dragosmiron/ting-server) to receive r
 ## Features
 
 - **Onboarding & Recovery:** Import `google-services.json` (or enter fields manually) on first launch. Requests `POST_NOTIFICATIONS` on Android 13+ after config save, enters the Inbox non-blockingly if permission is denied or `alerts` `Topic` subscription fails, and shows recovery banners with automatic foreground retry.
-- **Material 3 Adaptive UI:** Light/Dark + Dynamic Color on Android 12+ (neutral fallback on older Android), semantic `Priority` accents (`high`, `normal`, `low`), and monospace metadata (`Source`, timestamps).
+- **Material 3 Adaptive UI:** Light/Dark + Dynamic Color on Android 12+ (neutral fallback on older Android), semantic `Priority` accents (`urgent`, `high`, `normal`, `low`), and monospace metadata (`Source`, `Label`, timestamps). A dedicated `urgent` notification channel has its own vibration pattern and optional DND bypass.
 - **Scannable Inbox:** Compact rows with `Read`/`Unread` tracking, unread count pill, `Source` filter chips, swipe-to-delete with 4-second **Undo**, **Mark all read**, **Clear all** confirmation, scroll preservation with **"Jump to newest"**, and OS notification tray synchronization.
-- **Alert Detail & Deep-Linking:** Tapping an OS notification opens directly to that Alert's Detail view with selectable body, **Open URL**, **Copy**, **Share**, and **Delete**.
-- **Runtime Config Swap:** Settings shows active `project_id` and `Topic` (`alerts`) status, lets you replace `Firebase Config` (prompting to keep or clear existing Alerts), links to system **Notification Channels**, and supports **Clear Inbox**.
+- **Alert Detail & Deep-Linking:** Tapping an OS notification opens directly to that Alert's Detail view with selectable body, Token `Label`, **Open URL**, **Copy**, **Share**, and **Delete**.
+- **Runtime Config Swap:** Settings shows active `project_id` and multi-`Topic` subscriptions (`alerts` by default), lets you replace `Firebase Config` (prompting to keep or clear existing Alerts), links to system **Notification Channels**, and supports **Clear Inbox**.
 
 ## Requirements
 
