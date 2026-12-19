@@ -20,7 +20,7 @@ class SnoozeReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                app.snoozeCoordinator.fireReminder(alertId)
+                app.alertTransitions.fireReminder(alertId)
             } finally {
                 pendingResult.finish()
             }

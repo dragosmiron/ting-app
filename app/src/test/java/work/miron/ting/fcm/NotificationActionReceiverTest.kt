@@ -28,7 +28,6 @@ class NotificationActionReceiverTest {
     private lateinit var scheduler: RecordingSnoozeScheduler
     private lateinit var presenter: AndroidNotificationPresenter
     private lateinit var transitions: AlertTransitionsCoordinator
-    private lateinit var coordinator: SnoozeCoordinator
 
     @Before
     fun setUp() {
@@ -43,14 +42,6 @@ class NotificationActionReceiverTest {
         presenter = AndroidNotificationPresenter(app)
         transitions =
             AlertTransitionsCoordinator(
-                alertDao = db.alertDao(),
-                notificationPresenter = presenter,
-                snoozeScheduler = scheduler,
-                clockEpochMs = { 1_000_000L },
-                zoneId = ZoneOffset.UTC,
-            )
-        coordinator =
-            SnoozeCoordinator(
                 alertDao = db.alertDao(),
                 notificationPresenter = presenter,
                 snoozeScheduler = scheduler,
@@ -88,7 +79,6 @@ class NotificationActionReceiverTest {
 
             NotificationActionReceiver.handleAction(
                 alertTransitions = transitions,
-                snoozeCoordinator = coordinator,
                 action = NotificationActionReceiver.ACTION_MARK_READ,
                 alertId = alertId,
             )
@@ -132,7 +122,6 @@ class NotificationActionReceiverTest {
 
             NotificationActionReceiver.handleAction(
                 alertTransitions = transitions,
-                snoozeCoordinator = coordinator,
                 action = NotificationActionReceiver.ACTION_SNOOZE,
                 alertId = alertId,
             )

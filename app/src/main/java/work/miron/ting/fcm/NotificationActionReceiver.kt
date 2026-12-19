@@ -19,7 +19,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
             try {
                 handleAction(
                     alertTransitions = target.app.alertTransitions,
-                    snoozeCoordinator = target.app.snoozeCoordinator,
                     action = target.action,
                     alertId = target.alertId,
                 )
@@ -54,13 +53,12 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         internal suspend fun handleAction(
             alertTransitions: AlertTransitionsCoordinator,
-            snoozeCoordinator: SnoozeCoordinator,
             action: String,
             alertId: Long,
         ) {
             when (action) {
                 ACTION_MARK_READ -> alertTransitions.markRead(alertId)
-                ACTION_SNOOZE -> snoozeCoordinator.snooze(alertId, DEFAULT_SNOOZE_PRESET)
+                ACTION_SNOOZE -> alertTransitions.snooze(alertId, DEFAULT_SNOOZE_PRESET)
             }
         }
     }

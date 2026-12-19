@@ -36,7 +36,6 @@ import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NoOpNotificationPresenter
 import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.NotificationPresenter
-import work.miron.ting.fcm.SnoozeCoordinator
 import work.miron.ting.fcm.SnoozeScheduler
 
 @Composable
@@ -67,14 +66,6 @@ fun TingAppRoot(
     val autoPruner =
         remember(alertDao, retentionPreferencesRepository) {
             retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
-        }
-    val snoozeCoordinator =
-        remember(alertDao, notificationPresenter, snoozeScheduler) {
-            SnoozeCoordinator(
-                alertDao = alertDao,
-                notificationPresenter = notificationPresenter,
-                snoozeScheduler = snoozeScheduler,
-            )
         }
     val alertTransitions =
         remember(alertDao, notificationPresenter, snoozeScheduler) {
@@ -245,12 +236,12 @@ fun TingAppRoot(
                 },
                 onRestoreAlert = { alert ->
                     scope.launch {
-                        snoozeCoordinator.restoreAlerts(listOf(alert))
+                        alertTransitions.restoreAlerts(listOf(alert))
                     }
                 },
                 onRestoreAlerts = { restored ->
                     scope.launch {
-                        snoozeCoordinator.restoreAlerts(restored)
+                        alertTransitions.restoreAlerts(restored)
                     }
                 },
                 onClearAll = clearInbox,
@@ -269,7 +260,7 @@ fun TingAppRoot(
                 onUnmuteSource = unmuteSource,
                 onSnoozeAlert = { alert, preset ->
                     scope.launch {
-                        snoozeCoordinator.snooze(alert.id, preset)
+                        alertTransitions.snooze(alert.id, preset)
                     }
                 },
             )
@@ -328,14 +319,14 @@ fun TingAppRoot(
                 onSnooze = { preset ->
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
-                        val until = snoozeCoordinator.snooze(targetId, preset)
+                        val until = alertTransitions.snooze(targetId, preset)
                         alert = alert?.copy(isRead = false, snoozedUntilEpochMs = until)
                     }
                 },
                 onCancelSnooze = {
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
-                        snoozeCoordinator.cancelSnooze(targetId)
+                        alertTransitions.cancelSnooze(targetId)
                         alert = alert?.copy(snoozedUntilEpochMs = null)
                     }
                 },

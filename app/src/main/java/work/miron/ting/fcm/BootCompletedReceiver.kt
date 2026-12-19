@@ -21,7 +21,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                app.snoozeCoordinator.rescheduleAllPendingSnoozes()
+                app.alertTransitions.rescheduleAllPendingSnoozes()
             } finally {
                 pendingResult.finish()
             }
