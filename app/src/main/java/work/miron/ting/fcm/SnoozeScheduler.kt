@@ -5,8 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import work.miron.ting.data.AlertDao
-import work.miron.ting.data.AlertEntity
 import java.time.Instant
 import java.time.ZoneId
 
@@ -112,73 +110,5 @@ class AlarmManagerSnoozeScheduler(
             intent,
             extraFlags or PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-}
-
-class SnoozeCoordinator(
-    private val alertDao: AlertDao,
-    private val notificationPresenter: NotificationPresenter,
-    private val snoozeScheduler: SnoozeScheduler,
-    private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
-    private val zoneId: ZoneId = ZoneId.systemDefault(),
-) {
-    suspend fun snooze(
-        alertId: Long,
-        preset: SnoozePreset,
-    ): Long {
-        val untilEpochMs = preset.computeUntilEpochMs(clockEpochMs(), zoneId)
-        alertDao.setSnoozedUntil(alertId, untilEpochMs)
-        notificationPresenter.cancel(alertId)
-        snoozeScheduler.schedule(alertId, untilEpochMs)
-        return untilEpochMs
-    }
-
-    suspend fun cancelSnooze(alertId: Long) {
-        alertDao.clearSnooze(alertId)
-        snoozeScheduler.cancel(alertId)
-    }
-
-    suspend fun fireReminder(alertId: Long) {
-        val alert = alertDao.getById(alertId)
-        if (alert != null && alert.snoozedUntilEpochMs != null) {
-            alertDao.clearSnooze(alertId)
-            if (!alert.isRead) {
-                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
-            }
-        }
-    }
-
-    suspend fun rescheduleAllPendingSnoozes() {
-        val nowEpochMs = clockEpochMs()
-        for (alert in alertDao.getPendingSnoozedAlerts()) {
-            val snoozedUntil = alert.snoozedUntilEpochMs
-            if (snoozedUntil != null) {
-                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
-            }
-        }
-    }
-
-    suspend fun restoreAlerts(alerts: List<AlertEntity>) {
-        if (alerts.isEmpty()) return
-        alertDao.insertAll(alerts)
-        val nowEpochMs = clockEpochMs()
-        for (alert in alerts) {
-            val snoozedUntil = alert.snoozedUntilEpochMs
-            if (snoozedUntil != null && !alert.isRead) {
-                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
-            }
-        }
-    }
-
-    private suspend fun scheduleOrFire(
-        alertId: Long,
-        snoozedUntil: Long,
-        nowEpochMs: Long,
-    ) {
-        if (snoozedUntil <= nowEpochMs) {
-            fireReminder(alertId)
-        } else {
-            snoozeScheduler.schedule(alertId, snoozedUntil)
-        }
     }
 }
