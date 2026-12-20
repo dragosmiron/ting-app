@@ -53,6 +53,7 @@ class TingApplication : Application() {
         AutoPruner(
             alertDao = database.alertDao(),
             preferencesRepository = retentionPreferencesRepository,
+            alertTransitions = alertTransitions,
         )
     }
 

@@ -70,8 +70,14 @@ fun TingAppRoot(
     }
     var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
     val autoPruner =
-        remember(alertDao, retentionPreferencesRepository) {
-            retentionPreferencesRepository?.let { AutoPruner(alertDao, it) }
+        remember(alertDao, retentionPreferencesRepository, alertTransitions) {
+            retentionPreferencesRepository?.let {
+                AutoPruner(
+                    alertDao = alertDao,
+                    preferencesRepository = it,
+                    alertTransitions = alertTransitions,
+                )
+            }
         }
     LaunchedEffect(autoPruner) {
         autoPruner?.pruneIfEnabled()
@@ -133,13 +139,29 @@ fun TingAppRoot(
     }
 
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
+    val resetFilters: () -> Unit = {
+        searchQuery = ""
+        unreadOnly = false
+        selectedPriority = null
+        selectedSource = null
+        problemsOnly = false
+    }
     val clearInbox: () -> Unit = {
         scope.launch {
             alertTransitions.archiveAll()
-            searchQuery = ""
-            unreadOnly = false
-            selectedPriority = null
-            selectedSource = null
+            resetFilters()
+        }
+    }
+    val hasActiveFilters =
+        searchQuery.isNotBlank() || unreadOnly || selectedPriority != null || selectedSource != null || problemsOnly
+    val archiveFilteredAlerts: () -> Unit = {
+        scope.launch {
+            if (hasActiveFilters) {
+                alertTransitions.archive(alerts.map { it.id })
+            } else {
+                alertTransitions.archiveAll()
+            }
+            resetFilters()
         }
     }
 
@@ -228,12 +250,12 @@ fun TingAppRoot(
                 },
                 onDeleteAlert = { id ->
                     scope.launch {
-                        alertTransitions.delete(listOf(id))
+                        alertTransitions.archive(listOf(id))
                     }
                 },
                 onDeleteAlerts = { ids ->
                     scope.launch {
-                        alertTransitions.delete(ids)
+                        alertTransitions.archive(ids)
                     }
                 },
                 onRestoreAlert = { alert ->
@@ -246,7 +268,7 @@ fun TingAppRoot(
                         alertTransitions.restoreAlerts(restored)
                     }
                 },
-                onClearAll = clearInbox,
+                onClearAll = archiveFilteredAlerts,
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 hasNotificationPermission = hasNotificationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
@@ -304,7 +326,7 @@ fun TingAppRoot(
                     if (!isDeleting) {
                         isDeleting = true
                         scope.launch {
-                            alertTransitions.delete(listOf(id))
+                            alertTransitions.archive(listOf(id))
                             withContext(Dispatchers.Main) {
                                 if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                                     navController.popBackStack()
