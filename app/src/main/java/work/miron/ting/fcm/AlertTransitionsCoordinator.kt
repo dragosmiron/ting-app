@@ -34,6 +34,24 @@ class AlertTransitionsCoordinator(
         cancelSideEffects(alertIds)
     }
 
+    suspend fun archive(alertIds: List<Long>) {
+        val now = clockEpochMs()
+        chunkedWrite(alertIds) { chunk -> alertDao.archiveByIds(chunk, now) }
+        cancelSideEffects(alertIds)
+    }
+
+    suspend fun archiveAll() = clearWith { alertDao.archiveAll(clockEpochMs()) }
+
+    suspend fun restoreArchived(alertIds: List<Long>) {
+        chunkedWrite(alertIds) { chunk -> alertDao.restoreByIds(chunk) }
+    }
+
+    suspend fun deleteArchived(alertIds: List<Long>) {
+        chunkedWrite(alertIds) { chunk -> alertDao.deleteArchivedByIds(chunk) }
+    }
+
+    suspend fun deleteAllArchived() = clearWith { alertDao.deleteAllArchived() }
+
     suspend fun clearAll() = clearWith { alertDao.deleteAll() }
 
     suspend fun snooze(
@@ -97,7 +115,7 @@ class AlertTransitionsCoordinator(
                     source = draft.source,
                     url = draft.url,
                     receivedAtEpochMs = draft.receivedAtEpochMs,
-                    isRead = false,
+                    isRead = if (existing.archived) true else false,
                     imageUrl = draft.imageUrl,
                     label = draft.label,
                     topic = draft.topic,
@@ -105,6 +123,8 @@ class AlertTransitionsCoordinator(
                     updateCount = existing.updateCount + 1,
                     updatedAtEpochMs = clockEpochMs(),
                     isResolved = false,
+                    archived = existing.archived,
+                    archivedAtEpochMs = existing.archivedAtEpochMs,
                 )
             alertDao.update(updated)
             if (existing.snoozedUntilEpochMs != null) {
@@ -124,6 +144,8 @@ class AlertTransitionsCoordinator(
                 isResolved = true,
                 snoozedUntilEpochMs = null,
                 updatedAtEpochMs = clockEpochMs(),
+                archived = alert.archived,
+                archivedAtEpochMs = alert.archivedAtEpochMs,
             )
         alertDao.update(cleared)
         notificationPresenter.cancel(alert.id)

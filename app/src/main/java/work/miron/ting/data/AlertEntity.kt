@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "alerts",
-    indices = [Index(value = ["dedupeKey"])],
+    indices = [Index(value = ["dedupeKey"]), Index(value = ["archived"])],
 )
 data class AlertEntity(
     @PrimaryKey(autoGenerate = true)
@@ -26,6 +26,8 @@ data class AlertEntity(
     val updateCount: Int = 0,
     val updatedAtEpochMs: Long? = null,
     val isResolved: Boolean = false,
+    val archived: Boolean = false,
+    val archivedAtEpochMs: Long? = null,
 ) {
     val alertPriority: AlertPriority
         get() = AlertPriority.fromWire(priority)
