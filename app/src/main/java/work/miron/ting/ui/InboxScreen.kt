@@ -120,6 +120,8 @@ fun InboxScreen(
     onToggleUnreadOnly: () -> Unit = {},
     selectedPriority: AlertPriority? = null,
     onSelectPriority: (AlertPriority?) -> Unit = {},
+    problemsOnly: Boolean = false,
+    onToggleProblemsOnly: () -> Unit = {},
     onClearFilters: () -> Unit = { onSelectSource(null) },
     mutedSources: Set<String> = emptySet(),
     onMuteSource: (source: String, durationMs: Long?) -> Unit = { _, _ -> },
@@ -411,6 +413,12 @@ fun InboxScreen(
                     onClick = onToggleUnreadOnly,
                     label = { Text("Unread") },
                     modifier = Modifier.testTag("filter_chip_unread"),
+                )
+                FilterChip(
+                    selected = problemsOnly,
+                    onClick = onToggleProblemsOnly,
+                    label = { Text("Problems only") },
+                    modifier = Modifier.testTag("filter_chip_problems_only"),
                 )
                 AlertPriority.entries.forEach { priority ->
                     val label = priority.wireValue.replaceFirstChar { it.uppercase() }

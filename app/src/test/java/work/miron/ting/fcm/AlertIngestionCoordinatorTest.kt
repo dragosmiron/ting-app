@@ -80,6 +80,33 @@ class AlertIngestionCoordinatorTest {
         }
 
     @Test
+    fun `stores info priority alert without presenting a notification`() =
+        runTest {
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { 1_700_000_000_000L },
+                )
+
+            val saved =
+                coordinator.ingest(
+                    mapOf(
+                        "title" to "Backup complete",
+                        "body" to "Nightly sync finished",
+                        "priority" to "info",
+                        "source" to "cron",
+                    ),
+                )
+
+            val stored = db.alertDao().observeAllNewestFirst().first()
+            assertEquals(1, stored.size)
+            assertEquals(AlertPriority.INFO, stored[0].alertPriority)
+            assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
+            assertEquals(saved, stored[0])
+        }
+
+    @Test
     fun `defaults unknown priority to normal and parses ISO timestamp`() =
         runTest {
             val coordinator =

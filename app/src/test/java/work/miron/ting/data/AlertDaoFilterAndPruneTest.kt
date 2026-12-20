@@ -254,4 +254,52 @@ class AlertDaoFilterAndPruneTest {
             val remainingAfter = dao.observeAllNewestFirst().first().map { it.title }
             assertEquals(listOf("Unread 5", "Unread 3"), remainingAfter)
         }
+
+    @Test
+    fun `observeFilteredNewestFirst problemsOnly hides info alerts`() =
+        runTest {
+            dao.insert(
+                AlertEntity(
+                    title = "Info Alert",
+                    body = "",
+                    priority = "info",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = 4_000L,
+                    isRead = false,
+                ),
+            )
+            dao.insert(
+                AlertEntity(
+                    title = "Problem Alert",
+                    body = "",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 3_000L,
+                    isRead = false,
+                ),
+            )
+
+            val all =
+                dao
+                    .observeFilteredNewestFirst(
+                        query = "",
+                        unreadOnly = false,
+                        priority = null,
+                        source = null,
+                    ).first()
+            assertEquals(listOf("Info Alert", "Problem Alert"), all.map { it.title })
+
+            val problemsOnly =
+                dao
+                    .observeFilteredNewestFirst(
+                        query = "",
+                        unreadOnly = false,
+                        priority = null,
+                        source = null,
+                        problemsOnly = true,
+                    ).first()
+            assertEquals(listOf("Problem Alert"), problemsOnly.map { it.title })
+        }
 }

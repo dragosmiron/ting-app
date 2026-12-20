@@ -35,6 +35,7 @@ interface AlertDao {
           AND (:unreadOnly = 0 OR isRead = 0)
           AND (:priority IS NULL OR priority = :priority)
           AND (:source IS NULL OR source = :source)
+          AND (:problemsOnly = 0 OR priority != 'info')
         ORDER BY receivedAtEpochMs DESC, id DESC
         """,
     )
@@ -43,6 +44,7 @@ interface AlertDao {
         unreadOnly: Boolean,
         priority: String?,
         source: String?,
+        problemsOnly: Boolean = false,
     ): Flow<List<AlertEntity>>
 
     @Query("SELECT DISTINCT source FROM alerts WHERE source != '' AND archived = 0 ORDER BY source ASC")

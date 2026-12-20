@@ -80,15 +80,17 @@ fun TingAppRoot(
     var unreadOnly by remember { mutableStateOf(false) }
     var selectedPriority by remember { mutableStateOf<AlertPriority?>(null) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
+    var problemsOnly by remember { mutableStateOf(false) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
 
     val alertsFlow =
-        remember(searchQuery, unreadOnly, selectedPriority, selectedSource) {
+        remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
             alertDao.observeFilteredNewestFirst(
                 query = searchQuery.trim(),
                 unreadOnly = unreadOnly,
                 priority = selectedPriority?.wireValue,
                 source = selectedSource,
+                problemsOnly = problemsOnly,
             )
         }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -189,11 +191,14 @@ fun TingAppRoot(
                 onToggleUnreadOnly = { unreadOnly = !unreadOnly },
                 selectedPriority = selectedPriority,
                 onSelectPriority = { selectedPriority = it },
+                problemsOnly = problemsOnly,
+                onToggleProblemsOnly = { problemsOnly = !problemsOnly },
                 onClearFilters = {
                     searchQuery = ""
                     unreadOnly = false
                     selectedPriority = null
                     selectedSource = null
+                    problemsOnly = false
                 },
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
                 onToggleRead = { alert ->

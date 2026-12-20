@@ -42,7 +42,9 @@ class AlertIngestionCoordinator
             } else {
                 val payload = parsePayload(data, from, nowEpochMs)
                 val persisted = updateOrInsert(dedupeKey, payload)
-                if (!shouldSuppressNotification(persisted, nowEpochMs)) {
+                if (persisted.alertPriority != AlertPriority.INFO &&
+                    !shouldSuppressNotification(persisted, nowEpochMs)
+                ) {
                     notificationPresenter.present(persisted)
                 }
                 autoPruner?.pruneIfEnabled()
