@@ -87,7 +87,7 @@ class AndroidNotificationPresenter(
     }
 
     override fun present(alert: AlertEntity) {
-        if (alert.alertPriority == AlertPriority.INFO) return
+        if (!alert.alertPriority.postsToShade) return
         ensureChannels()
         if (!canPostNotifications()) return
 
@@ -385,7 +385,7 @@ class AndroidNotificationPresenter(
 
         private fun compatPriorityFor(priority: AlertPriority): Int =
             when (priority) {
-                AlertPriority.INFO -> NotificationCompat.PRIORITY_MIN
+                AlertPriority.INFO -> error("INFO has no compat priority")
                 AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
                 AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
                 AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH

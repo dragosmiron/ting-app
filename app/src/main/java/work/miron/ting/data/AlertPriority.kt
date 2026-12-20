@@ -10,6 +10,10 @@ enum class AlertPriority(
     URGENT("urgent"),
     ;
 
+    /** True when this priority is shown in the Android notification shade. */
+    val postsToShade: Boolean
+        get() = this != INFO
+
     companion object {
         fun fromWire(value: String?): AlertPriority =
             when (value?.trim()?.lowercase()) {

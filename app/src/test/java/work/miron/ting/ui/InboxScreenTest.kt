@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,5 +82,30 @@ class InboxScreenTest {
 
         composeRule.onNodeWithText("Pipe Burst").assertIsDisplayed()
         composeRule.onNodeWithText("URGENT").assertIsDisplayed()
+    }
+
+    @Test
+    fun `inbox renders problems only filter chip`() {
+        var toggled = false
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = emptyList(),
+                    sources = emptyList(),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                    problemsOnly = false,
+                    onToggleProblemsOnly = { toggled = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("filter_chip_problems_only").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_chip_problems_only").performClick()
+        assertTrue(toggled)
     }
 }

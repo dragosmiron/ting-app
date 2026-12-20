@@ -72,11 +72,15 @@ class TingThemeTest {
         var lightHigh: PriorityColors? = null
         var lightNormal: PriorityColors? = null
         var lightLow: PriorityColors? = null
+        var lightInfo: PriorityColors? = null
+        var lightUrgent: PriorityColors? = null
 
         var darkScheme: ColorScheme? = null
         var darkHigh: PriorityColors? = null
         var darkNormal: PriorityColors? = null
         var darkLow: PriorityColors? = null
+        var darkInfo: PriorityColors? = null
+        var darkUrgent: PriorityColors? = null
 
         composeRule.setContent {
             TingTheme(darkTheme = false, dynamicColor = false) {
@@ -84,25 +88,31 @@ class TingThemeTest {
                 lightHigh = priorityColors(AlertPriority.HIGH)
                 lightNormal = priorityColors(AlertPriority.NORMAL)
                 lightLow = priorityColors(AlertPriority.LOW)
+                lightInfo = priorityColors(AlertPriority.INFO)
+                lightUrgent = priorityColors(AlertPriority.URGENT)
             }
             TingTheme(darkTheme = true, dynamicColor = false) {
                 darkScheme = MaterialTheme.colorScheme
                 darkHigh = priorityColors(AlertPriority.HIGH)
                 darkNormal = priorityColors(AlertPriority.NORMAL)
                 darkLow = priorityColors(AlertPriority.LOW)
+                darkInfo = priorityColors(AlertPriority.INFO)
+                darkUrgent = priorityColors(AlertPriority.URGENT)
             }
         }
 
         val cases =
             listOf(
-                listOf(lightScheme, lightHigh, lightNormal, lightLow),
-                listOf(darkScheme, darkHigh, darkNormal, darkLow),
+                listOf(lightScheme, lightHigh, lightNormal, lightLow, lightInfo, lightUrgent),
+                listOf(darkScheme, darkHigh, darkNormal, darkLow, darkInfo, darkUrgent),
             )
         for (case in cases) {
             val colorScheme = requireNotNull(case[0] as ColorScheme?)
             val highColors = requireNotNull(case[1] as PriorityColors?)
             val normalColors = requireNotNull(case[2] as PriorityColors?)
             val lowColors = requireNotNull(case[3] as PriorityColors?)
+            val infoColors = requireNotNull(case[4] as PriorityColors?)
+            val urgentColors = requireNotNull(case[5] as PriorityColors?)
 
             assertEquals(colorScheme.error, highColors.accent)
             assertEquals(colorScheme.errorContainer, highColors.container)
@@ -115,6 +125,14 @@ class TingThemeTest {
             assertEquals(colorScheme.outline, lowColors.accent)
             assertEquals(colorScheme.onSurface.copy(alpha = 0.14f), lowColors.container)
             assertEquals(colorScheme.onSurfaceVariant, lowColors.onContainer)
+
+            assertEquals(colorScheme.outlineVariant, infoColors.accent)
+            assertEquals(colorScheme.surfaceVariant, infoColors.container)
+            assertEquals(colorScheme.onSurfaceVariant, infoColors.onContainer)
+
+            assertEquals(colorScheme.error, urgentColors.accent)
+            assertEquals(colorScheme.error, urgentColors.container)
+            assertEquals(colorScheme.onError, urgentColors.onContainer)
 
             assertNotEquals(highColors.accent, normalColors.accent)
             assertNotEquals(normalColors.accent, lowColors.accent)
