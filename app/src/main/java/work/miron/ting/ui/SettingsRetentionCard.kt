@@ -33,6 +33,9 @@ internal fun SettingsRetentionCard(
     var retentionEnabled by remember(preferences) { mutableStateOf(preferences.enabled) }
     var maxAgeInput by remember(preferences) { mutableStateOf(preferences.maxAgeDays?.toString().orEmpty()) }
     var maxCountInput by remember(preferences) { mutableStateOf(preferences.maxCount?.toString().orEmpty()) }
+    var archiveMaxAgeInput by remember(preferences) {
+        mutableStateOf((preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS).toString())
+    }
     var retentionError by remember { mutableStateOf<String?>(null) }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -51,7 +54,7 @@ internal fun SettingsRetentionCard(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = "Only read alerts are deleted. Unread alerts are never pruned.",
+                        text = "Read alerts past the retention age are archived. Unread alerts are never pruned.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -98,6 +101,21 @@ internal fun SettingsRetentionCard(
                         .testTag("settings_autoprune_max_count_input"),
             )
 
+            OutlinedTextField(
+                value = archiveMaxAgeInput,
+                onValueChange = {
+                    archiveMaxAgeInput = it
+                    retentionError = null
+                },
+                enabled = retentionEnabled,
+                label = { Text("Archive retention (days, 0 = never)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_autoprune_archive_max_age_input"),
+            )
             retentionError?.let { error ->
                 Text(
                     text = error,
@@ -133,12 +151,23 @@ internal fun SettingsRetentionCard(
                             countTrimmed.toIntOrNull()?.takeIf { it > 0 }
                         }
 
+                    val archiveAgeTrimmed = archiveMaxAgeInput.trim()
+                    val parsedArchiveAge =
+                        if (archiveAgeTrimmed.isEmpty()) {
+                            RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+                        } else {
+                            archiveAgeTrimmed.toIntOrNull()?.takeIf { it >= 0 }
+                        }
+
                     when {
                         ageTrimmed.isNotEmpty() && parsedAge == null -> {
                             retentionError = "Max age must be a positive number of days."
                         }
                         countTrimmed.isNotEmpty() && parsedCount == null -> {
                             retentionError = "Max alert count must be a positive number."
+                        }
+                        archiveAgeTrimmed.isNotEmpty() && parsedArchiveAge == null -> {
+                            retentionError = "Archive retention must be a number of days."
                         }
                         retentionEnabled && parsedAge == null && parsedCount == null -> {
                             retentionError = "Set max age in days or max alert count."
@@ -150,6 +179,8 @@ internal fun SettingsRetentionCard(
                                     enabled = retentionEnabled,
                                     maxAgeDays = parsedAge,
                                     maxCount = parsedCount,
+                                    archiveMaxAgeDays =
+                                        parsedArchiveAge ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
                                 ),
                             )
                         }

@@ -13,7 +13,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
 import java.time.ZoneOffset
@@ -237,19 +239,165 @@ class AlertTransitionsCoordinatorSnoozeTest {
             assertEquals(listOf(id), presenter.presented.map { it.id })
         }
 
+    @Test
+    fun `fireReminder for a muted source is suppressed`() =
+        runTest {
+            val id = insertAlert(source = "gatus")
+            db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
+
+            coordinatorWith(policy()).fireReminder(id)
+
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    @Test
+    fun `fireReminder during quiet hours suppresses a high priority reminder`() =
+        runTest {
+            val at = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
+            val quiet =
+                InMemoryQuietHoursRepository(
+                    QuietHoursConfig(
+                        enabled = true,
+                        startMinuteOfDay = 22 * 60,
+                        endMinuteOfDay = 7 * 60,
+                        allowUrgentBypass = false,
+                    ),
+                )
+            val id = insertAlert(priority = "high")
+
+            coordinatorWith(policy(quietHours = quiet, at = at)).fireReminder(id)
+
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    @Test
+    fun `fireReminder during quiet hours presents urgent when bypass is enabled`() =
+        runTest {
+            val at = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
+            val quiet =
+                InMemoryQuietHoursRepository(
+                    QuietHoursConfig(
+                        enabled = true,
+                        startMinuteOfDay = 22 * 60,
+                        endMinuteOfDay = 7 * 60,
+                        allowUrgentBypass = true,
+                    ),
+                )
+            val id = insertAlert(priority = "urgent")
+
+            coordinatorWith(policy(quietHours = quiet, at = at, insistentUrgent = true)).fireReminder(id)
+
+            assertEquals(listOf(id), presenter.presented.map { it.id })
+        }
+
+    @Test
+    fun `fireReminder during quiet hours suppresses urgent when bypass is disabled`() =
+        runTest {
+            val at = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
+            val quiet =
+                InMemoryQuietHoursRepository(
+                    QuietHoursConfig(
+                        enabled = true,
+                        startMinuteOfDay = 22 * 60,
+                        endMinuteOfDay = 7 * 60,
+                        allowUrgentBypass = false,
+                    ),
+                )
+            val id = insertAlert(priority = "urgent")
+
+            coordinatorWith(policy(quietHours = quiet, at = at)).fireReminder(id)
+
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    @Test
+    fun `fireReminder never presents an info priority reminder`() =
+        runTest {
+            val id = insertAlert(priority = "info")
+
+            coordinatorWith(policy()).fireReminder(id)
+
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    @Test
+    fun `inbound ingestion and snooze reminder share the same mute policy decision`() =
+        runTest {
+            val sharedPolicy =
+                NotificationPolicy(
+                    mutedSourceDao = db.mutedSourceDao(),
+                    quietHoursRepository = null,
+                    zoneId = ZoneOffset.UTC,
+                    clockEpochMs = { now },
+                )
+            val transitions =
+                AlertTransitionsCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler,
+                    clockEpochMs = { now },
+                    zoneId = ZoneOffset.UTC,
+                    notificationPolicy = sharedPolicy,
+                )
+            val ingestion =
+                AlertIngestionCoordinator(
+                    alertDao = db.alertDao(),
+                    alertTransitions = transitions,
+                    notificationPresenter = presenter,
+                    mutedSourceDao = db.mutedSourceDao(),
+                    quietHoursRepository = null,
+                    zoneId = ZoneOffset.UTC,
+                    clockEpochMs = { now },
+                    notificationPolicy = sharedPolicy,
+                )
+
+            db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
+
+            ingestion.ingest(mapOf("title" to "Inbound", "priority" to "high", "source" to "gatus"))
+            val reminderId = insertAlert(source = "gatus")
+            transitions.fireReminder(reminderId)
+
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    private fun policy(
+        quietHours: InMemoryQuietHoursRepository? = null,
+        at: Long = now,
+        insistentUrgent: Boolean = false,
+    ): NotificationPolicy =
+        NotificationPolicy(
+            mutedSourceDao = db.mutedSourceDao(),
+            quietHoursRepository = quietHours,
+            zoneId = ZoneOffset.UTC,
+            clockEpochMs = { at },
+            insistentUrgentProvider = { insistentUrgent },
+        )
+
+    private fun coordinatorWith(policy: NotificationPolicy): AlertTransitionsCoordinator =
+        AlertTransitionsCoordinator(
+            alertDao = db.alertDao(),
+            notificationPresenter = presenter,
+            snoozeScheduler = scheduler,
+            clockEpochMs = { now },
+            zoneId = ZoneOffset.UTC,
+            notificationPolicy = policy,
+        )
+
     private fun coordinator(): AlertTransitionsCoordinator = transitionsCoordinator(db, presenter, scheduler, now)
 
     private suspend fun insertAlert(
         title: String = "Disk Full",
         isRead: Boolean = false,
         snoozedUntilEpochMs: Long? = null,
+        priority: String = "high",
+        source: String = "gatus",
     ): Long =
         db.alertDao().insert(
             AlertEntity(
                 title = title,
                 body = "95% used",
-                priority = "high",
-                source = "gatus",
+                priority = priority,
+                source = source,
                 url = "",
                 receivedAtEpochMs = now - 60_000L,
                 isRead = isRead,

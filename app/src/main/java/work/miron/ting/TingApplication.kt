@@ -17,6 +17,7 @@ import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
 import work.miron.ting.fcm.AlertIngestionCoordinator
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.AndroidNotificationPresenter
+import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.SnoozeScheduler
 
@@ -59,6 +60,13 @@ class TingApplication : Application() {
         AndroidNotificationPresenter(
             context = this,
             redactLockScreenProvider = { preferencesRepository.load().redactLockScreen },
+        )
+    }
+
+    val notificationPolicy: NotificationPolicy by lazy {
+        NotificationPolicy(
+            mutedSourceDao = database.mutedSourceDao(),
+            quietHoursRepository = quietHoursRepository,
             insistentUrgentProvider = { preferencesRepository.load().insistentUrgent },
         )
     }
@@ -71,6 +79,7 @@ class TingApplication : Application() {
             autoPruner = autoPruner,
             mutedSourceDao = database.mutedSourceDao(),
             quietHoursRepository = quietHoursRepository,
+            notificationPolicy = notificationPolicy,
         )
     }
 
@@ -83,6 +92,7 @@ class TingApplication : Application() {
             alertDao = database.alertDao(),
             notificationPresenter = notificationPresenter,
             snoozeScheduler = snoozeScheduler,
+            notificationPolicy = notificationPolicy,
         )
     }
 

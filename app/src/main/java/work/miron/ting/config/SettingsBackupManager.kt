@@ -116,6 +116,7 @@ object SettingsBackupManager {
                 enabled = optionalBoolean(obj, "enabled", "retention.enabled", false),
                 maxAgeDays = parsePositiveOptionalInt(obj, "maxAgeDays", "retention.maxAgeDays"),
                 maxCount = parsePositiveOptionalInt(obj, "maxCount", "retention.maxCount"),
+                archiveMaxAgeDays = parseArchiveMaxAgeDays(obj),
             )
         }
 
@@ -194,6 +195,7 @@ private fun retentionJson(retention: RetentionPreferences): JSONObject =
         put("enabled", retention.enabled)
         put("maxAgeDays", retention.maxAgeDays ?: JSONObject.NULL)
         put("maxCount", retention.maxCount ?: JSONObject.NULL)
+        put("archiveMaxAgeDays", retention.archiveMaxAgeDays ?: JSONObject.NULL)
     }
 
 private fun quietHoursJson(quietHours: QuietHoursConfig): JSONObject =
@@ -260,5 +262,17 @@ private fun parsePositiveOptionalInt(
         (raw as? Number)?.toInt()?.takeIf { raw is Int || raw is Long }
             ?: throw IllegalArgumentException("Invalid $label value in backup.")
     require(value > 0) { "$label in backup must be positive." }
+    return value
+}
+
+private fun parseArchiveMaxAgeDays(obj: JSONObject): Int? {
+    if (!obj.has("archiveMaxAgeDays") || obj.isNull("archiveMaxAgeDays")) {
+        return RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+    }
+    val raw = obj.opt("archiveMaxAgeDays")
+    val value =
+        (raw as? Number)?.toInt()
+            ?: throw IllegalArgumentException("Invalid archiveMaxAgeDays value in backup.")
+    require(value >= 0) { "archiveMaxAgeDays in backup must not be negative." }
     return value
 }

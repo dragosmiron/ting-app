@@ -109,7 +109,7 @@ fun SettingsScreen(
             onDismissRequest = { showClearInboxConfirm = false },
             title = { Text("Clear inbox?") },
             text = {
-                Text("This will permanently delete all saved alerts and clear tray notifications.")
+                Text("All saved alerts will be moved to Archive and tray notifications will be cleared.")
             },
             confirmButton = {
                 TextButton(

@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -128,132 +130,178 @@ class AlertDaoFilterAndPruneTest {
         }
 
     @Test
-    fun `pruneReadOlderThan deletes only read alerts older than cutoff and preserves unread alerts`() =
+    fun `archiveReadOlderThan archives only read alerts older than cutoff and preserves unread and archived rows`() =
         runTest {
-            dao.insert(
-                AlertEntity(
-                    title = "Old Read",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 1_000L,
-                    isRead = true,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Old Unread",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 1_000L,
-                    isRead = false,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "New Read",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 5_000L,
-                    isRead = true,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "New Unread",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 5_000L,
-                    isRead = false,
-                ),
-            )
+            val oldReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Read",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 1_000L,
+                        isRead = true,
+                    ),
+                )
+            val oldUnreadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Unread",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 1_000L,
+                        isRead = false,
+                    ),
+                )
+            val newReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "New Read",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        isRead = true,
+                    ),
+                )
+            val archivedRowId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Already Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 1_000L,
+                        isRead = true,
+                        archived = true,
+                    ),
+                )
 
-            val deleted = dao.pruneReadOlderThan(cutoffEpochMs = 3_000L)
-            assertEquals(1, deleted)
+            val archivedCount = dao.archiveReadOlderThan(cutoffEpochMs = 3_000L, archivedAtEpochMs = 9_000L)
+            assertEquals(1, archivedCount)
 
-            val remaining = dao.observeAllNewestFirst().first().map { it.title }
-            assertEquals(listOf("New Read", "New Unread", "Old Unread"), remaining.sorted())
+            val oldRead = dao.getById(oldReadId)!!
+            assertTrue(oldRead.archived)
+            assertEquals(9_000L, oldRead.archivedAtEpochMs)
+            assertTrue(oldRead.isRead)
+            assertNull(oldRead.snoozedUntilEpochMs)
+
+            val oldUnread = dao.getById(oldUnreadId)!!
+            assertFalse(oldUnread.archived)
+            assertFalse(oldUnread.isRead)
+            val newRead = dao.getById(newReadId)!!
+            assertFalse(newRead.archived)
+            val archivedRow = dao.getById(archivedRowId)!!
+            assertTrue(archivedRow.archived)
+            assertNull(archivedRow.archivedAtEpochMs)
         }
 
     @Test
-    fun `pruneReadExceedingTotalCount deletes oldest read alerts to cap total while never deleting unread alerts`() =
+    fun `archiveReadExceedingTotalCount archives oldest read alerts beyond the total cap`() =
         runTest {
-            dao.insert(
-                AlertEntity(
-                    title = "Read 1",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 1_000L,
-                    isRead = true,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Read 2",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 2_000L,
-                    isRead = true,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Unread 3",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 3_000L,
-                    isRead = false,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Read 4",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 4_000L,
-                    isRead = true,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Unread 5",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs = 5_000L,
-                    isRead = false,
-                ),
-            )
+            val read1Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Read 1",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 1_000L,
+                        isRead = true,
+                    ),
+                )
+            val read2Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Read 2",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 2_000L,
+                        isRead = true,
+                    ),
+                )
+            val unread3Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Unread 3",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 3_000L,
+                        isRead = false,
+                    ),
+                )
+            val unread5Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Unread 5",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 3_500L,
+                        isRead = false,
+                    ),
+                )
+            val read4Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Read 4",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 4_000L,
+                        isRead = true,
+                    ),
+                )
+            val archivedRowId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Already Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = 6_000L,
+                        isRead = true,
+                        archived = true,
+                    ),
+                )
 
             // Cap at 3 total alerts: 2 unread must remain, so only 1 newest read ("Read 4") is kept
-            val deleted = dao.pruneReadExceedingTotalCount(maxTotalCount = 3)
-            assertEquals(2, deleted)
+            val archivedCount = dao.archiveReadExceedingTotalCount(maxTotalCount = 3, archivedAtEpochMs = 9_000L)
+            assertEquals(2, archivedCount)
 
-            val remaining = dao.observeAllNewestFirst().first().map { it.title }
-            assertEquals(listOf("Unread 5", "Read 4", "Unread 3"), remaining)
+            val read1 = dao.getById(read1Id)!!
+            assertTrue(read1.archived)
+            val read2 = dao.getById(read2Id)!!
+            assertTrue(read2.archived)
+            val unread3 = dao.getById(unread3Id)!!
+            assertFalse(unread3.archived)
+            val unread5 = dao.getById(unread5Id)!!
+            assertFalse(unread5.archived)
+            val read4 = dao.getById(read4Id)!!
+            assertFalse(read4.archived)
+            val archivedRow = dao.getById(archivedRowId)!!
+            assertTrue(archivedRow.archived)
+            assertNull(archivedRow.archivedAtEpochMs)
 
-            // Cap at 1 total alert when 2 unread exist: deletes remaining read alert, keeps both unread
-            val deletedAgain = dao.pruneReadExceedingTotalCount(maxTotalCount = 1)
-            assertEquals(1, deletedAgain)
-
-            val remainingAfter = dao.observeAllNewestFirst().first().map { it.title }
-            assertEquals(listOf("Unread 5", "Unread 3"), remainingAfter)
+            // Cap at 1 total alert when 2 unread exist: archives the remaining read alert, keeps both unread
+            val archivedCountAgain = dao.archiveReadExceedingTotalCount(maxTotalCount = 1, archivedAtEpochMs = 9_000L)
+            assertEquals(1, archivedCountAgain)
+            assertTrue(dao.getById(read4Id)!!.archived)
+            assertFalse(dao.getById(unread3Id)!!.archived)
+            assertTrue(dao.getById(archivedRowId)!!.archived)
         }
 
     @Test

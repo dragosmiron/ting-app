@@ -216,82 +216,14 @@ class AndroidNotificationPresenterTest {
     }
 
     @Test
-    fun `does not apply FLAG_INSISTENT to high priority alerts even when enabled`() {
+    fun `renders FLAG_INSISTENT only when the decided notification is insistent`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadowManager = Shadows.shadowOf(manager)
 
-        val enabledPresenter =
-            AndroidNotificationPresenter(
-                app,
-                insistentUrgentProvider = { true },
-            )
-        enabledPresenter.present(
-            AlertEntity(
-                id = 70L,
-                title = "Critical",
-                body = "UPS on battery",
-                priority = "high",
-                source = "nut",
-                url = "",
-                receivedAtEpochMs = 1_000L,
-            ),
-        )
-        enabledPresenter.present(
-            AlertEntity(
-                id = 71L,
-                title = "Normal",
-                body = "Routine check",
-                priority = "normal",
-                source = "nut",
-                url = "",
-                receivedAtEpochMs = 2_000L,
-            ),
-        )
-
-        val highPosted = shadowManager.getNotification(70)
-        assertNotNull(highPosted)
-        assertFalse((highPosted.flags and Notification.FLAG_INSISTENT) != 0)
-
-        val normalPosted = shadowManager.getNotification(71)
-        assertNotNull(normalPosted)
-        assertFalse((normalPosted.flags and Notification.FLAG_INSISTENT) != 0)
-
-        val disabledPresenter =
-            AndroidNotificationPresenter(
-                app,
-                insistentUrgentProvider = { false },
-            )
-        disabledPresenter.present(
-            AlertEntity(
-                id = 72L,
-                title = "Critical Quiet",
-                body = "UPS on battery",
-                priority = "high",
-                source = "nut",
-                url = "",
-                receivedAtEpochMs = 3_000L,
-            ),
-        )
-        val highDisabledPosted = shadowManager.getNotification(72)
-        assertNotNull(highDisabledPosted)
-        assertFalse((highDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
-    }
-
-    @Test
-    fun `applies FLAG_INSISTENT to urgent notifications`() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val shadowManager = Shadows.shadowOf(manager)
-
-        val enabledPresenter =
-            AndroidNotificationPresenter(
-                app,
-                insistentUrgentProvider = { true },
-            )
-        enabledPresenter.present(
+        val presenter = AndroidNotificationPresenter(app)
+        val urgentAlert =
             AlertEntity(
                 id = 73L,
                 title = "Urgent",
@@ -300,18 +232,16 @@ class AndroidNotificationPresenterTest {
                 source = "nut",
                 url = "",
                 receivedAtEpochMs = 4_000L,
-            ),
-        )
-        val urgentPosted = shadowManager.getNotification(73)
-        assertNotNull(urgentPosted)
-        assertTrue((urgentPosted.flags and Notification.FLAG_INSISTENT) != 0)
-
-        val disabledPresenter =
-            AndroidNotificationPresenter(
-                app,
-                insistentUrgentProvider = { false },
             )
-        disabledPresenter.present(
+        presenter.present(
+            urgentAlert,
+            NotificationPolicy.decisionForPost(urgentAlert, insistent = true),
+        )
+        val insistentPosted = shadowManager.getNotification(73)
+        assertNotNull(insistentPosted)
+        assertTrue((insistentPosted.flags and Notification.FLAG_INSISTENT) != 0)
+
+        val quietUrgentAlert =
             AlertEntity(
                 id = 74L,
                 title = "Urgent Quiet",
@@ -320,11 +250,14 @@ class AndroidNotificationPresenterTest {
                 source = "nut",
                 url = "",
                 receivedAtEpochMs = 5_000L,
-            ),
+            )
+        presenter.present(
+            quietUrgentAlert,
+            NotificationPolicy.decisionForPost(quietUrgentAlert, insistent = false),
         )
-        val urgentDisabledPosted = shadowManager.getNotification(74)
-        assertNotNull(urgentDisabledPosted)
-        assertFalse((urgentDisabledPosted.flags and Notification.FLAG_INSISTENT) != 0)
+        val quietPosted = shadowManager.getNotification(74)
+        assertNotNull(quietPosted)
+        assertFalse((quietPosted.flags and Notification.FLAG_INSISTENT) != 0)
     }
 
     @Test

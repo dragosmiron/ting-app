@@ -95,12 +95,26 @@ interface AlertDao {
     @Query("DELETE FROM alerts WHERE id IN (:ids) AND archived = 0")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("DELETE FROM alerts WHERE isRead = 1 AND archived = 0 AND receivedAtEpochMs < :cutoffEpochMs")
-    suspend fun pruneReadOlderThan(cutoffEpochMs: Long): Int
+    @Query(
+        """
+        UPDATE alerts
+        SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs,
+            isRead = 1, snoozedUntilEpochMs = NULL
+        WHERE isRead = 1
+          AND archived = 0
+          AND receivedAtEpochMs < :cutoffEpochMs
+        """,
+    )
+    suspend fun archiveReadOlderThan(
+        cutoffEpochMs: Long,
+        archivedAtEpochMs: Long,
+    ): Int
 
     @Query(
         """
-        DELETE FROM alerts
+        UPDATE alerts
+        SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs,
+            isRead = 1, snoozedUntilEpochMs = NULL
         WHERE isRead = 1
           AND archived = 0
           AND id NOT IN (
@@ -112,7 +126,10 @@ interface AlertDao {
           )
         """,
     )
-    suspend fun pruneReadExceedingTotalCount(maxTotalCount: Int): Int
+    suspend fun archiveReadExceedingTotalCount(
+        maxTotalCount: Int,
+        archivedAtEpochMs: Long,
+    ): Int
 
     @Query(
         """

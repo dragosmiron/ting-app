@@ -22,7 +22,19 @@ import work.miron.ting.data.AlertPriority
 interface NotificationPresenter {
     fun ensureChannels()
 
-    fun present(alert: AlertEntity)
+    /**
+     * Render an already-decided notification. [decision] carries the policy outcome (post/suppress
+     * and the insistent flag); the adapter does not re-check suppression or priority rules.
+     */
+    fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+    )
+
+    /** Convenience for diagnostics and test doubles: post with no insistent flag. */
+    fun present(alert: AlertEntity) {
+        present(alert, NotificationPolicy.decisionForPost(alert))
+    }
 
     fun presentTestNotification() {}
 
@@ -34,7 +46,10 @@ interface NotificationPresenter {
 object NoOpNotificationPresenter : NotificationPresenter {
     override fun ensureChannels() = Unit
 
-    override fun present(alert: AlertEntity) = Unit
+    override fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+    ) = Unit
 
     override fun presentTestNotification() = Unit
 
@@ -47,7 +62,6 @@ object NoOpNotificationPresenter : NotificationPresenter {
 class AndroidNotificationPresenter(
     private val context: Context,
     private val redactLockScreenProvider: () -> Boolean = { false },
-    private val insistentUrgentProvider: () -> Boolean = { false },
     private val notificationPolicyAccessProvider: () -> Boolean = {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
     },
@@ -86,19 +100,23 @@ class AndroidNotificationPresenter(
         manager.createNotificationChannels(channels)
     }
 
-    override fun present(alert: AlertEntity) {
-        if (!alert.alertPriority.postsToShade) return
+    override fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+    ) {
         ensureChannels()
         if (!canPostNotifications()) return
 
-        val channelId = channelIdFor(alert.alertPriority)
-        val groupName = groupNameFor(alert.source)
+        val channelId = checkNotNull(decision.channelId) { "channelId is required when posting to shade" }
+        val compatPriority =
+            checkNotNull(decision.compatPriority) { "compatPriority is required when posting to shade" }
         val groupKey = groupKeyFor(alert.source)
         val redactLockScreen = redactLockScreenProvider()
         val builder =
             baseNotificationBuilder(
                 alert = alert,
                 channelId = channelId,
+                compatPriority = compatPriority,
                 pendingIntent = openPendingIntent(alert),
                 groupKey = groupKey,
             )
@@ -107,7 +125,7 @@ class AndroidNotificationPresenter(
 
         val notification =
             builder.build().apply {
-                if (alert.alertPriority == AlertPriority.URGENT && insistentUrgentProvider()) {
+                if (decision.insistent) {
                     flags = flags or Notification.FLAG_INSISTENT
                 }
             }
@@ -116,7 +134,7 @@ class AndroidNotificationPresenter(
             val compat = NotificationManagerCompat.from(context)
             compat.notify(
                 summaryIdFor(groupKey),
-                buildSummary(alert, channelId, groupName, groupKey, redactLockScreen),
+                buildSummary(alert, channelId, compatPriority, groupKey, redactLockScreen),
             )
             compat.notify(alert.id.toInt(), notification)
         } catch (_: SecurityException) {
@@ -167,6 +185,7 @@ class AndroidNotificationPresenter(
     private fun baseNotificationBuilder(
         alert: AlertEntity,
         channelId: String,
+        compatPriority: Int,
         pendingIntent: PendingIntent,
         groupKey: String,
     ): NotificationCompat.Builder =
@@ -176,7 +195,7 @@ class AndroidNotificationPresenter(
             .setContentTitle(alert.title.ifBlank { "Ting Alert" })
             .setContentText(alert.body)
             .setStyle(contentStyle(alert, alert.title.ifBlank { "Ting Alert" }))
-            .setPriority(compatPriorityFor(alert.alertPriority))
+            .setPriority(compatPriority)
             .setSubText(alert.source.takeIf { it.isNotBlank() })
             .setContentIntent(pendingIntent)
             .setGroup(groupKey)
@@ -242,10 +261,11 @@ class AndroidNotificationPresenter(
     private fun buildSummary(
         alert: AlertEntity,
         channelId: String,
-        groupName: String,
+        compatPriority: Int,
         groupKey: String,
         redactLockScreen: Boolean,
     ): Notification {
+        val groupName = groupNameFor(alert.source)
         val title = alert.title.ifBlank { "Ting Alert" }
         val summaryBuilder =
             NotificationCompat
@@ -257,7 +277,7 @@ class AndroidNotificationPresenter(
                 .setGroup(groupKey)
                 .setGroupSummary(true)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-                .setPriority(compatPriorityFor(alert.alertPriority))
+                .setPriority(compatPriority)
                 .setAutoCancel(true)
         applyVisibility(summaryBuilder, redactLockScreen, channelId)
         return summaryBuilder.build()
@@ -373,23 +393,5 @@ class AndroidNotificationPresenter(
             alertId: Long,
             offset: Int,
         ): Int = (alertId.toInt() * REQUEST_CODE_STRIDE) + offset
-
-        fun channelIdFor(priority: AlertPriority): String =
-            when (priority) {
-                AlertPriority.INFO -> error("INFO has no notification channel")
-                AlertPriority.LOW -> CHANNEL_LOW
-                AlertPriority.NORMAL -> CHANNEL_NORMAL
-                AlertPriority.HIGH -> CHANNEL_HIGH
-                AlertPriority.URGENT -> CHANNEL_URGENT
-            }
-
-        private fun compatPriorityFor(priority: AlertPriority): Int =
-            when (priority) {
-                AlertPriority.INFO -> error("INFO has no compat priority")
-                AlertPriority.LOW -> NotificationCompat.PRIORITY_LOW
-                AlertPriority.NORMAL -> NotificationCompat.PRIORITY_DEFAULT
-                AlertPriority.HIGH -> NotificationCompat.PRIORITY_HIGH
-                AlertPriority.URGENT -> NotificationCompat.PRIORITY_MAX
-            }
     }
 }

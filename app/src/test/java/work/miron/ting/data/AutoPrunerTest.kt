@@ -88,65 +88,70 @@ class AutoPrunerTest {
         runTest {
             val nowMs = TimeUnit.DAYS.toMillis(30)
             // 20 days old read (exceeds 10 day maxAge)
-            dao.insert(
-                AlertEntity(
-                    title = "Too Old Read",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs =
-                        nowMs - TimeUnit.DAYS.toMillis(20),
-                    isRead = true,
-                ),
-            )
-            // 20 days old unread (must NEVER be pruned)
-            dao.insert(
-                AlertEntity(
-                    title = "Too Old Unread",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs =
-                        nowMs - TimeUnit.DAYS.toMillis(20),
-                    isRead = false,
-                ),
-            )
-            // 2 days old read
-            dao.insert(
-                AlertEntity(
-                    title = "Recent Read 1",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs =
-                        nowMs - TimeUnit.DAYS.toMillis(2),
-                    isRead = true,
-                ),
-            )
-            // 1 day old read
-            dao.insert(
-                AlertEntity(
-                    title = "Recent Read 2",
-                    body = "",
-                    priority = "normal",
-                    source = "",
-                    url = "",
-                    receivedAtEpochMs =
-                        nowMs - TimeUnit.DAYS.toMillis(1),
-                    isRead = true,
-                ),
-            )
+            val tooOldReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Too Old Read",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                    ),
+                )
+            // 20 days old unread (must NEVER be archived)
+            val tooOldUnreadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Too Old Unread",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = false,
+                    ),
+                )
+            // 2 days old read (within maxAge)
+            val recentRead1Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Recent Read 1",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(2),
+                        isRead = true,
+                    ),
+                )
+            // 1 day old read (within maxAge)
+            val recentRead2Id =
+                dao.insert(
+                    AlertEntity(
+                        title = "Recent Read 2",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(1),
+                        isRead = true,
+                    ),
+                )
 
-            // maxAgeDays = 10 -> deletes "Too Old Read". Remaining: 3 (1 unread, 2 read).
-            // maxCount = 2 -> keeps 1 unread + 1 newest read ("Recent Read 2"), deletes "Recent Read 1".
+            // maxAgeDays = 10 -> "Too Old Read" is archived. maxCount = 2 -> keeps 1 unread + 1 newest read
+            // ("Recent Read 2"), so "Recent Read 1" is archived as well.
             repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = 2))
 
             val pruner = AutoPruner(dao, repo, clockEpochMs = { nowMs })
             val pruned = pruner.pruneIfEnabled()
             assertEquals(2, pruned)
+
+            assertTrue(dao.getById(tooOldReadId)?.archived == true)
+            assertTrue(dao.getById(recentRead1Id)?.archived == true)
+            assertFalse(dao.getById(tooOldUnreadId)?.archived == true)
+            assertFalse(dao.getById(recentRead2Id)?.archived == true)
 
             val remaining = dao.observeAllNewestFirst().first().map { it.title }
             assertEquals(listOf("Recent Read 2", "Too Old Unread"), remaining)
@@ -200,11 +205,134 @@ class AutoPrunerTest {
             val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).pruneIfEnabled()
 
             assertEquals(1, pruned)
-            assertNull(dao.getById(oldReadId))
+            assertTrue(dao.getById(oldReadId)?.archived == true)
             assertFalse(presenter.active.contains(oldReadId))
             assertFalse(scheduler.pending.containsKey(oldReadId))
             assertNotNull(dao.getById(oldUnreadId))
             assertTrue(presenter.active.contains(oldUnreadId))
             assertTrue(scheduler.pending.containsKey(oldUnreadId))
+        }
+
+    @Test
+    fun `archive retention deletes only archived rows older than the configured archive max age`() =
+        runTest {
+            val nowMs = TimeUnit.DAYS.toMillis(30)
+            val oldArchivedId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                        archived = true,
+                        archivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                    ),
+                )
+            val recentArchivedId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Recent Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(5),
+                        isRead = true,
+                        archived = true,
+                        archivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(5),
+                    ),
+                )
+            val activeReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Active Read",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                    ),
+                )
+
+            repo.save(RetentionPreferences(enabled = true, maxAgeDays = null, maxCount = null, archiveMaxAgeDays = 7))
+
+            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).pruneIfEnabled()
+            assertEquals(1, pruned)
+
+            assertNull(dao.getById(oldArchivedId))
+            assertNotNull(dao.getById(recentArchivedId))
+            assertNotNull(dao.getById(activeReadId))
+        }
+
+    @Test
+    fun `archiveMaxAgeDays of zero disables archive retention pruning`() =
+        runTest {
+            val nowMs = TimeUnit.DAYS.toMillis(30)
+            val oldArchivedId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                        archived = true,
+                        archivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                    ),
+                )
+
+            repo.save(RetentionPreferences(enabled = true, maxAgeDays = null, maxCount = null, archiveMaxAgeDays = 0))
+
+            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).pruneIfEnabled()
+            assertEquals(0, pruned)
+
+            assertNotNull(dao.getById(oldArchivedId))
+        }
+
+    @Test
+    fun `main prune never touches already archived rows`() =
+        runTest {
+            val nowMs = TimeUnit.DAYS.toMillis(30)
+            val oldReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Read",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                    ),
+                )
+            val archivedRowId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Already Archived",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                        archived = true,
+                    ),
+                )
+
+            repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = null))
+
+            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).pruneIfEnabled()
+            assertEquals(1, pruned)
+
+            assertTrue(dao.getById(oldReadId)?.archived == true)
+            val archivedRow = dao.getById(archivedRowId)!!
+            assertTrue(archivedRow.archived)
+            assertNull(archivedRow.archivedAtEpochMs)
         }
 }

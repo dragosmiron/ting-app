@@ -13,6 +13,7 @@ class AlertTransitionsCoordinator(
     private val snoozeScheduler: SnoozeScheduler,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val notificationPolicy: NotificationPolicy? = null,
 ) {
     suspend fun markRead(alertId: Long) = markRead(listOf(alertId))
 
@@ -50,7 +51,7 @@ class AlertTransitionsCoordinator(
         chunkedWrite(alertIds) { chunk -> alertDao.deleteArchivedByIds(chunk) }
     }
 
-    suspend fun deleteAllArchived() = clearWith { alertDao.deleteAllArchived() }
+    suspend fun deleteAllArchived() = alertDao.deleteAllArchived()
 
     suspend fun clearAll() = clearWith { alertDao.deleteAll() }
 
@@ -74,7 +75,11 @@ class AlertTransitionsCoordinator(
         val alert = alertDao.getById(alertId) ?: return
         alertDao.clearSnooze(alertId)
         if (!alert.isRead) {
-            notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
+            val decision =
+                notificationPolicy?.evaluate(alert) ?: NotificationPolicy.decisionForPost(alert)
+            if (decision.postsToShade) {
+                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null), decision)
+            }
         }
     }
 

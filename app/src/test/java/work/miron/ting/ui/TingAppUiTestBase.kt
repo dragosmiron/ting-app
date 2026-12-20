@@ -269,7 +269,10 @@ class FakeNotificationPresenter : NotificationPresenter {
 
     override fun ensureChannels() = Unit
 
-    override fun present(alert: AlertEntity) = Unit
+    override fun present(
+        alert: AlertEntity,
+        decision: work.miron.ting.fcm.NotificationDecision,
+    ) = Unit
 
     override fun presentTestNotification() {
         testNotificationCalls++

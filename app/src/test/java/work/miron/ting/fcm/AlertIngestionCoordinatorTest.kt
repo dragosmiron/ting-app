@@ -334,7 +334,10 @@ class AlertIngestionCoordinatorTest {
                 object : NotificationPresenter {
                     override fun ensureChannels() = Unit
 
-                    override fun present(alert: AlertEntity) {
+                    override fun present(
+                        alert: AlertEntity,
+                        decision: NotificationDecision,
+                    ) {
                         dbSnapshotBeforePresent.addAll(
                             kotlinx.coroutines.runBlocking { db.alertDao().observeAllNewestFirst().first() },
                         )

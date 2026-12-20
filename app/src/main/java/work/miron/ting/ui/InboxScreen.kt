@@ -191,7 +191,7 @@ fun InboxScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text("Clear all alerts?") },
-            text = { Text("This will permanently delete all saved alerts from this device.") },
+            text = { Text("All saved alerts will be moved to Archive.") },
             confirmButton = {
                 TextButton(
                     onClick = {
