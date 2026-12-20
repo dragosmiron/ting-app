@@ -409,7 +409,7 @@ fun TingAppRoot(
                                 val pruned = autoPruner?.pruneIfEnabled() ?: 0
                                 retentionStatusMessage =
                                     if (updated.enabled) {
-                                        "Auto-prune saved. Pruned $pruned read alert(s)."
+                                        "Retention saved. Updated $pruned alert(s)."
                                     } else {
                                         "Auto-prune disabled."
                                     }

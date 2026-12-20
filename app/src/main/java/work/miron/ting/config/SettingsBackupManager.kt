@@ -114,9 +114,16 @@ object SettingsBackupManager {
                 }
             RetentionPreferences(
                 enabled = optionalBoolean(obj, "enabled", "retention.enabled", false),
-                maxAgeDays = parsePositiveOptionalInt(obj, "maxAgeDays", "retention.maxAgeDays"),
-                maxCount = parsePositiveOptionalInt(obj, "maxCount", "retention.maxCount"),
-                archiveMaxAgeDays = parseArchiveMaxAgeDays(obj),
+                maxAgeDays = parseOptionalInt(obj, "maxAgeDays", "retention.maxAgeDays"),
+                maxCount = parseOptionalInt(obj, "maxCount", "retention.maxCount"),
+                archiveMaxAgeDays =
+                    parseOptionalInt(
+                        obj,
+                        "archiveMaxAgeDays",
+                        "retention.archiveMaxAgeDays",
+                        minValue = 0,
+                        defaultValue = RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
+                    ),
             )
         }
 
@@ -251,28 +258,24 @@ private fun optionalInt(
         default
     }
 
-private fun parsePositiveOptionalInt(
+private fun parseOptionalInt(
     obj: JSONObject,
     key: String,
     label: String,
+    minValue: Int = 1,
+    defaultValue: Int? = null,
 ): Int? {
-    if (!obj.has(key) || obj.isNull(key)) return null
+    if (!obj.has(key) || obj.isNull(key)) return defaultValue
     val raw = obj.opt(key)
     val value =
         (raw as? Number)?.toInt()?.takeIf { raw is Int || raw is Long }
             ?: throw IllegalArgumentException("Invalid $label value in backup.")
-    require(value > 0) { "$label in backup must be positive." }
-    return value
-}
-
-private fun parseArchiveMaxAgeDays(obj: JSONObject): Int? {
-    if (!obj.has("archiveMaxAgeDays") || obj.isNull("archiveMaxAgeDays")) {
-        return RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+    require(value >= minValue) {
+        if (minValue == 0) {
+            "$label in backup must not be negative."
+        } else {
+            "$label in backup must be positive."
+        }
     }
-    val raw = obj.opt("archiveMaxAgeDays")
-    val value =
-        (raw as? Number)?.toInt()
-            ?: throw IllegalArgumentException("Invalid archiveMaxAgeDays value in backup.")
-    require(value >= 0) { "archiveMaxAgeDays in backup must not be negative." }
     return value
 }

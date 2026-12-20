@@ -188,10 +188,24 @@ fun InboxScreen(
     }
 
     if (showClearConfirm) {
+        val hasActiveFilters =
+            searchQuery.isNotBlank() ||
+                unreadOnly ||
+                selectedPriority != null ||
+                selectedSource != null ||
+                problemsOnly
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear all alerts?") },
-            text = { Text("All saved alerts will be moved to Archive.") },
+            title = { Text(if (hasActiveFilters) "Clear filtered alerts?" else "Clear all alerts?") },
+            text = {
+                Text(
+                    if (hasActiveFilters) {
+                        "Filtered alerts will be moved to Archive."
+                    } else {
+                        "All saved alerts will be moved to Archive."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

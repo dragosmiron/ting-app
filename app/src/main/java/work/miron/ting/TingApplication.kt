@@ -78,8 +78,6 @@ class TingApplication : Application() {
             alertTransitions = alertTransitions,
             notificationPresenter = notificationPresenter,
             autoPruner = autoPruner,
-            mutedSourceDao = database.mutedSourceDao(),
-            quietHoursRepository = quietHoursRepository,
             notificationPolicy = notificationPolicy,
         )
     }
