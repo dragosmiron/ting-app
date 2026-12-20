@@ -11,6 +11,10 @@ class AutoPruner(
     private val preferencesRepository: RetentionPreferencesRepository,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
 ) {
+    private companion object {
+        const val DEFAULT_ARCHIVE_AGE_DAYS = 30
+    }
+
     suspend fun pruneIfEnabled(): Int {
         val prefs = preferencesRepository.load()
         if (!prefs.enabled) return 0
@@ -24,6 +28,11 @@ class AutoPruner(
         val maxCount = prefs.maxCount?.takeIf { it > 0 }
         if (maxCount != null) {
             deleted += alertDao.pruneReadExceedingTotalCount(maxCount)
+        }
+        val archiveAgeDays = prefs.archiveMaxAgeDays ?: DEFAULT_ARCHIVE_AGE_DAYS
+        if (archiveAgeDays > 0) {
+            val archiveCutoff = clockEpochMs() - TimeUnit.DAYS.toMillis(archiveAgeDays.toLong())
+            deleted += alertDao.pruneArchivedOlderThan(archiveCutoff)
         }
         return deleted
     }

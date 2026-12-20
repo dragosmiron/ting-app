@@ -7,7 +7,12 @@ data class RetentionPreferences(
     val enabled: Boolean = false,
     val maxAgeDays: Int? = null,
     val maxCount: Int? = null,
-)
+    val archiveMaxAgeDays: Int? = RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
+) {
+    companion object {
+        const val DEFAULT_ARCHIVE_MAX_AGE_DAYS = 30
+    }
+}
 
 interface RetentionPreferencesRepository {
     fun load(): RetentionPreferences
@@ -36,10 +41,17 @@ class SharedPreferencesRetentionPreferencesRepository(
             } else {
                 null
             }
+        val archiveMaxAgeDays =
+            if (prefs.contains(KEY_ARCHIVE_MAX_AGE_DAYS)) {
+                prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS)
+            } else {
+                RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+            }
         return RetentionPreferences(
             enabled = enabled,
             maxAgeDays = maxAgeDays,
             maxCount = maxCount,
+            archiveMaxAgeDays = archiveMaxAgeDays,
         )
     }
 
@@ -58,6 +70,10 @@ class SharedPreferencesRetentionPreferencesRepository(
             } else {
                 remove(KEY_MAX_COUNT)
             }
+            putInt(
+                KEY_ARCHIVE_MAX_AGE_DAYS,
+                preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
+            )
             commit()
         }
     }
@@ -67,5 +83,6 @@ class SharedPreferencesRetentionPreferencesRepository(
         private const val KEY_ENABLED = "enabled"
         private const val KEY_MAX_AGE_DAYS = "max_age_days"
         private const val KEY_MAX_COUNT = "max_count"
+        private const val KEY_ARCHIVE_MAX_AGE_DAYS = "archive_max_age_days"
     }
 }

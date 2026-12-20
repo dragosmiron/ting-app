@@ -100,12 +100,12 @@ class AlertExporterTest {
         val csv = AlertExporter.toCsv(alerts)
         val expected =
             buildString {
-                append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label\n")
+                append("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label,archived\n")
                 append(
                     "42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd," +
-                        "https://nas.local,,123456789,false,backup\n",
+                        "https://nas.local,,123456789,false,backup,false\n",
                 )
-                append("43,Plain,No label,low,cron,,,2,true,\n")
+                append("43,Plain,No label,low,cron,,,2,true,,false\n")
             }
         assertEquals(expected, csv)
     }
@@ -114,7 +114,7 @@ class AlertExporterTest {
     fun `toCsv exports header only when list is empty`() {
         val csv = AlertExporter.toCsv(emptyList())
         assertTrue(
-            csv.startsWith("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label\n"),
+            csv.startsWith("id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label,archived\n"),
         )
         assertEquals(1, csv.trimEnd('\n').lines().size)
     }

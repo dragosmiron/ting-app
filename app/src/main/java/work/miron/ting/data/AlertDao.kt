@@ -19,16 +19,17 @@ interface AlertDao {
     @Update
     suspend fun update(alert: AlertEntity)
 
-    @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
+    @Query("SELECT * FROM alerts WHERE archived = 0 ORDER BY receivedAtEpochMs DESC, id DESC")
     fun observeAllNewestFirst(): Flow<List<AlertEntity>>
 
-    @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
+    @Query("SELECT * FROM alerts WHERE archived = 0 ORDER BY receivedAtEpochMs DESC, id DESC")
     suspend fun getAllNewestFirst(): List<AlertEntity>
 
     @Query(
         """
         SELECT * FROM alerts
-        WHERE (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0
+        WHERE archived = 0
+          AND (:query = '' OR INSTR(LOWER(title), LOWER(:query)) > 0
                OR INSTR(LOWER(body), LOWER(:query)) > 0
                OR INSTR(LOWER(source), LOWER(:query)) > 0)
           AND (:unreadOnly = 0 OR isRead = 0)
@@ -44,70 +45,133 @@ interface AlertDao {
         source: String?,
     ): Flow<List<AlertEntity>>
 
-    @Query("SELECT DISTINCT source FROM alerts WHERE source != '' ORDER BY source ASC")
+    @Query("SELECT DISTINCT source FROM alerts WHERE source != '' AND archived = 0 ORDER BY source ASC")
     fun observeDistinctSources(): Flow<List<String>>
 
-    @Query("SELECT COUNT(*) FROM alerts WHERE isRead = 0")
+    @Query("SELECT COUNT(*) FROM alerts WHERE isRead = 0 AND archived = 0")
     fun observeUnreadCount(): Flow<Int>
 
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
 
-    @Query("SELECT * FROM alerts WHERE dedupeKey = :dedupeKey ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM alerts WHERE dedupeKey = :dedupeKey AND archived = 0 ORDER BY id DESC LIMIT 1")
     suspend fun getLatestByDedupeKey(dedupeKey: String): AlertEntity?
 
-    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id = :id")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id = :id AND archived = 0")
     suspend fun markRead(id: Long)
 
-    @Query("UPDATE alerts SET isRead = 0 WHERE id = :id")
+    @Query("UPDATE alerts SET isRead = 0 WHERE id = :id AND archived = 0")
     suspend fun markUnread(id: Long)
 
-    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id IN (:ids)")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE id IN (:ids) AND archived = 0")
     suspend fun markReadByIds(ids: List<Long>)
 
-    @Query("UPDATE alerts SET isRead = 0 WHERE id IN (:ids)")
+    @Query("UPDATE alerts SET isRead = 0 WHERE id IN (:ids) AND archived = 0")
     suspend fun markUnreadByIds(ids: List<Long>)
 
-    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE isRead = 0")
+    @Query("UPDATE alerts SET isRead = 1, snoozedUntilEpochMs = NULL WHERE isRead = 0 AND archived = 0")
     suspend fun markAllRead()
 
-    @Query("UPDATE alerts SET isRead = 0, snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id")
+    @Query("UPDATE alerts SET isRead = 0, snoozedUntilEpochMs = :snoozedUntilEpochMs WHERE id = :id AND archived = 0")
     suspend fun setSnoozedUntil(
         id: Long,
         snoozedUntilEpochMs: Long,
     )
 
-    @Query("UPDATE alerts SET snoozedUntilEpochMs = NULL WHERE id = :id")
+    @Query("UPDATE alerts SET snoozedUntilEpochMs = NULL WHERE id = :id AND archived = 0")
     suspend fun clearSnooze(id: Long)
 
-    @Query("SELECT id FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL")
+    @Query("SELECT id FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL AND archived = 0")
     suspend fun getSnoozedAlertIds(): List<Long>
 
-    @Query("SELECT * FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL AND isRead = 0")
+    @Query("SELECT * FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL AND isRead = 0 AND archived = 0")
     suspend fun getPendingSnoozedAlerts(): List<AlertEntity>
 
-    @Query("DELETE FROM alerts WHERE id = :id")
+    @Query("DELETE FROM alerts WHERE id = :id AND archived = 0")
     suspend fun deleteById(id: Long)
 
-    @Query("DELETE FROM alerts WHERE id IN (:ids)")
+    @Query("DELETE FROM alerts WHERE id IN (:ids) AND archived = 0")
     suspend fun deleteByIds(ids: List<Long>)
 
-    @Query("DELETE FROM alerts WHERE isRead = 1 AND receivedAtEpochMs < :cutoffEpochMs")
+    @Query("DELETE FROM alerts WHERE isRead = 1 AND archived = 0 AND receivedAtEpochMs < :cutoffEpochMs")
     suspend fun pruneReadOlderThan(cutoffEpochMs: Long): Int
 
     @Query(
         """
         DELETE FROM alerts
         WHERE isRead = 1
+          AND archived = 0
           AND id NOT IN (
               SELECT id FROM alerts
               WHERE isRead = 1
+                AND archived = 0
               ORDER BY receivedAtEpochMs DESC, id DESC
-              LIMIT MAX(0, :maxTotalCount - (SELECT COUNT(*) FROM alerts WHERE isRead = 0))
+              LIMIT MAX(0, :maxTotalCount - (SELECT COUNT(*) FROM alerts WHERE isRead = 0 AND archived = 0))
           )
         """,
     )
     suspend fun pruneReadExceedingTotalCount(maxTotalCount: Int): Int
+
+    @Query(
+        """
+        UPDATE alerts
+        SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs, isRead = 1, snoozedUntilEpochMs = NULL
+        WHERE id = :id AND archived = 0
+        """,
+    )
+    suspend fun archiveById(
+        id: Long,
+        archivedAtEpochMs: Long,
+    ): Int
+
+    @Query(
+        """
+        UPDATE alerts SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs,
+        isRead = 1, snoozedUntilEpochMs = NULL WHERE archived = 0
+        """,
+    )
+    suspend fun archiveAll(archivedAtEpochMs: Long): Int
+
+    @Query(
+        """
+        UPDATE alerts SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs,
+        isRead = 1, snoozedUntilEpochMs = NULL WHERE id IN (:ids) AND archived = 0
+        """,
+    )
+    suspend fun archiveByIds(
+        ids: List<Long>,
+        archivedAtEpochMs: Long,
+    ): Int
+
+    @Query(
+        "UPDATE alerts SET archived = 0, archivedAtEpochMs = NULL, isRead = 0 WHERE id = :id AND archived = 1",
+    )
+    suspend fun restoreById(id: Long): Int
+
+    @Query(
+        "UPDATE alerts SET archived = 0, archivedAtEpochMs = NULL, isRead = 0 WHERE id IN (:ids) AND archived = 1",
+    )
+    suspend fun restoreByIds(ids: List<Long>): Int
+
+    @Query("DELETE FROM alerts WHERE id IN (:ids) AND archived = 1")
+    suspend fun deleteArchivedByIds(ids: List<Long>): Int
+
+    @Query("DELETE FROM alerts WHERE id = :id AND archived = 1")
+    suspend fun deleteArchivedById(id: Long): Int
+
+    @Query(
+        """
+        DELETE FROM alerts WHERE archived = 1 AND archivedAtEpochMs IS NOT NULL
+        AND archivedAtEpochMs < :cutoffEpochMs
+        """,
+    )
+    suspend fun pruneArchivedOlderThan(cutoffEpochMs: Long): Int
+
+    @Query("DELETE FROM alerts WHERE archived = 1")
+    suspend fun deleteAllArchived(): Int
+
+    @Query("SELECT COUNT(*) FROM alerts WHERE archived = 1")
+    suspend fun countArchived(): Int
 
     @Query("DELETE FROM alerts")
     suspend fun deleteAll()
