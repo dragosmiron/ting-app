@@ -3,6 +3,7 @@ package work.miron.ting.fcm
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertPriority
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -98,7 +99,7 @@ class AlertTransitionsCoordinator(
     suspend fun fireReminder(alertId: Long) {
         val alert = alertDao.getById(alertId) ?: return
         alertDao.clearSnooze(alertId)
-        if (!alert.isRead) {
+        if (!alert.isRead && alert.alertPriority != AlertPriority.INFO) {
             val decision =
                 notificationPolicy?.evaluate(alert) ?: NotificationPolicy.decisionForPost(alert)
             if (decision.postsToShade) {

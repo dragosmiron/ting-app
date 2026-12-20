@@ -127,6 +127,24 @@ class SettingsBackupManagerTest {
         assertTrue(badRetention.isFailure)
         assertTrue(badRetention.exceptionOrNull()?.message?.contains("retention", ignoreCase = true) == true)
 
+        val zeroArchiveRetention =
+            SettingsBackupManager
+                .parse("""{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":0}}""")
+                .getOrThrow()
+        assertEquals(0, zeroArchiveRetention.retention.archiveMaxAgeDays)
+
+        val negativeArchiveRetention =
+            SettingsBackupManager.parse(
+                """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":-1}}""",
+            )
+        assertTrue(negativeArchiveRetention.isFailure)
+
+        val decimalArchiveRetention =
+            SettingsBackupManager.parse(
+                """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":3.5}}""",
+            )
+        assertTrue(decimalArchiveRetention.isFailure)
+
         val badMuted =
             SettingsBackupManager.parse(
                 """{"version":1,"mutedSources":[{"source":"   "}]}""",
