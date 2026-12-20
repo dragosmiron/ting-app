@@ -109,7 +109,7 @@ internal fun SettingsExportCard(
                         TingPreferences(
                             subscribedTopics = subscribedTopics,
                             redactLockScreen = privacy.redactLockScreen,
-                            insistentHighPriority = privacy.insistentHighPriority,
+                            insistentUrgent = privacy.insistentUrgent,
                         ),
                     retention = retentionPreferences,
                     quietHours = quietHoursConfig,

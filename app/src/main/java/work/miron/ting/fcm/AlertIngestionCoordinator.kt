@@ -106,7 +106,7 @@ class AlertIngestionCoordinator
             val localTime = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
             val minuteOfDay = localTime.hour * MINUTES_PER_HOUR + localTime.minute
             return quietHours.isQuietAt(minuteOfDay) &&
-                !(alert.alertPriority.isAtLeastHigh() && quietHours.allowHighPriorityBypass)
+                !(alert.alertPriority == AlertPriority.URGENT && quietHours.allowUrgentBypass)
         }
 
         private fun parsePayload(

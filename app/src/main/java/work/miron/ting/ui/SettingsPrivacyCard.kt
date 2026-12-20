@@ -66,19 +66,19 @@ internal fun SettingsPrivacyCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = "Insistent high or urgent sound",
+                        text = "Insistent urgent sound",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        text = "Repeats sound for high or urgent Priority alerts (FLAG_INSISTENT).",
+                        text = "Repeats sound for urgent Priority alerts (FLAG_INSISTENT).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(
-                    checked = privacy.insistentHighPriority,
-                    onCheckedChange = privacy.onToggleInsistentHighPriority,
-                    modifier = Modifier.testTag("settings_insistent_high_priority_switch"),
+                    checked = privacy.insistentUrgent,
+                    onCheckedChange = privacy.onToggleInsistentUrgent,
+                    modifier = Modifier.testTag("settings_insistent_urgent_switch"),
                 )
             }
             testNotificationStatus?.let { msg ->

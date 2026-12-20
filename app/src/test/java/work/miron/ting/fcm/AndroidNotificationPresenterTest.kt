@@ -216,7 +216,7 @@ class AndroidNotificationPresenterTest {
     }
 
     @Test
-    fun `applies FLAG_INSISTENT to high and urgent when enabled`() {
+    fun `does not apply FLAG_INSISTENT to high priority alerts even when enabled`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -225,7 +225,7 @@ class AndroidNotificationPresenterTest {
         val enabledPresenter =
             AndroidNotificationPresenter(
                 app,
-                insistentHighPriorityProvider = { true },
+                insistentUrgentProvider = { true },
             )
         enabledPresenter.present(
             AlertEntity(
@@ -252,7 +252,7 @@ class AndroidNotificationPresenterTest {
 
         val highPosted = shadowManager.getNotification(70)
         assertNotNull(highPosted)
-        assertTrue((highPosted.flags and Notification.FLAG_INSISTENT) != 0)
+        assertFalse((highPosted.flags and Notification.FLAG_INSISTENT) != 0)
 
         val normalPosted = shadowManager.getNotification(71)
         assertNotNull(normalPosted)
@@ -261,7 +261,7 @@ class AndroidNotificationPresenterTest {
         val disabledPresenter =
             AndroidNotificationPresenter(
                 app,
-                insistentHighPriorityProvider = { false },
+                insistentUrgentProvider = { false },
             )
         disabledPresenter.present(
             AlertEntity(
@@ -289,7 +289,7 @@ class AndroidNotificationPresenterTest {
         val enabledPresenter =
             AndroidNotificationPresenter(
                 app,
-                insistentHighPriorityProvider = { true },
+                insistentUrgentProvider = { true },
             )
         enabledPresenter.present(
             AlertEntity(
@@ -309,7 +309,7 @@ class AndroidNotificationPresenterTest {
         val disabledPresenter =
             AndroidNotificationPresenter(
                 app,
-                insistentHighPriorityProvider = { false },
+                insistentUrgentProvider = { false },
             )
         disabledPresenter.present(
             AlertEntity(

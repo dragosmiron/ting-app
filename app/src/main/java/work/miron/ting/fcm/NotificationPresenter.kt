@@ -47,7 +47,7 @@ object NoOpNotificationPresenter : NotificationPresenter {
 class AndroidNotificationPresenter(
     private val context: Context,
     private val redactLockScreenProvider: () -> Boolean = { false },
-    private val insistentHighPriorityProvider: () -> Boolean = { false },
+    private val insistentUrgentProvider: () -> Boolean = { false },
     private val notificationPolicyAccessProvider: () -> Boolean = {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
     },
@@ -106,7 +106,7 @@ class AndroidNotificationPresenter(
 
         val notification =
             builder.build().apply {
-                if (alert.alertPriority.isAtLeastHigh() && insistentHighPriorityProvider()) {
+                if (alert.alertPriority == AlertPriority.URGENT && insistentUrgentProvider()) {
                     flags = flags or Notification.FLAG_INSISTENT
                 }
             }

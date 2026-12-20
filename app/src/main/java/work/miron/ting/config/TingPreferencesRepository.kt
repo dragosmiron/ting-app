@@ -11,7 +11,7 @@ import org.json.JSONException
 data class TingPreferences(
     val subscribedTopics: List<String> = listOf(DEFAULT_TOPIC),
     val redactLockScreen: Boolean = false,
-    val insistentHighPriority: Boolean = false,
+    val insistentUrgent: Boolean = false,
 ) {
     val topicName: String
         get() = subscribedTopics.firstOrNull() ?: DEFAULT_TOPIC
@@ -36,7 +36,7 @@ interface TingPreferencesRepository {
 
     fun setRedactLockScreen(redact: Boolean)
 
-    fun setInsistentHighPriority(enabled: Boolean)
+    fun setInsistentUrgent(enabled: Boolean)
 }
 
 private val FCM_TOPIC_REGEX = Regex("""^[a-zA-Z0-9\-_.~%]{1,900}$""")
@@ -97,8 +97,8 @@ class SharedPreferencesTingPreferencesRepository(
         _preferences.value = readFromPrefs()
     }
 
-    override fun setInsistentHighPriority(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_INSISTENT_HIGH_PRIORITY, enabled).commit()
+    override fun setInsistentUrgent(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INSISTENT_URGENT, enabled).commit()
         _preferences.value = readFromPrefs()
     }
 
@@ -115,11 +115,11 @@ class SharedPreferencesTingPreferencesRepository(
                 }
             }
         val redact = prefs.getBoolean(KEY_REDACT_LOCK_SCREEN, false)
-        val insistent = prefs.getBoolean(KEY_INSISTENT_HIGH_PRIORITY, false)
+        val insistent = prefs.getBoolean(KEY_INSISTENT_URGENT, false)
         return TingPreferences(
             subscribedTopics = topics,
             redactLockScreen = redact,
-            insistentHighPriority = insistent,
+            insistentUrgent = insistent,
         )
     }
 
@@ -145,7 +145,7 @@ class SharedPreferencesTingPreferencesRepository(
         private const val KEY_TOPIC_NAME = "topic_name"
         private const val KEY_SUBSCRIBED_TOPICS = "subscribed_topics"
         private const val KEY_REDACT_LOCK_SCREEN = "redact_lock_screen"
-        private const val KEY_INSISTENT_HIGH_PRIORITY = "insistent_high_priority"
+        private const val KEY_INSISTENT_URGENT = "insistent_urgent"
     }
 }
 
@@ -210,7 +210,7 @@ class InMemoryTingPreferencesRepository(
         _preferences.value = _preferences.value.copy(redactLockScreen = redact)
     }
 
-    override fun setInsistentHighPriority(enabled: Boolean) {
-        _preferences.value = _preferences.value.copy(insistentHighPriority = enabled)
+    override fun setInsistentUrgent(enabled: Boolean) {
+        _preferences.value = _preferences.value.copy(insistentUrgent = enabled)
     }
 }

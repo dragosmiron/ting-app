@@ -10,8 +10,8 @@ import work.miron.ting.data.MutedSourceEntity
 data class SettingsPrivacyState(
     val redactLockScreen: Boolean = false,
     val onToggleRedactLockScreen: (Boolean) -> Unit = {},
-    val insistentHighPriority: Boolean = false,
-    val onToggleInsistentHighPriority: (Boolean) -> Unit = {},
+    val insistentUrgent: Boolean = false,
+    val onToggleInsistentUrgent: (Boolean) -> Unit = {},
 )
 
 data class SettingsHealthState(

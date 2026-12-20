@@ -125,19 +125,19 @@ internal fun SettingsQuietHoursCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Allow high or urgent bypass",
+                        text = "Allow urgent bypass",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        text = "High or urgent priority alerts still notify during Quiet Hours",
+                        text = "Urgent priority alerts still notify during Quiet Hours",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(
-                    checked = config.allowHighPriorityBypass,
+                    checked = config.allowUrgentBypass,
                     onCheckedChange = { bypass ->
-                        onUpdate(config.copy(allowHighPriorityBypass = bypass))
+                        onUpdate(config.copy(allowUrgentBypass = bypass))
                     },
                     modifier = Modifier.testTag("settings_quiet_hours_bypass_switch"),
                 )

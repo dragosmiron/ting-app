@@ -64,7 +64,7 @@ class UrgentPriorityIngestionTest {
                         enabled = true,
                         startMinuteOfDay = 22 * 60,
                         endMinuteOfDay = 7 * 60,
-                        allowHighPriorityBypass = false,
+                        allowUrgentBypass = false,
                     ),
                 )
             val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
@@ -88,7 +88,7 @@ class UrgentPriorityIngestionTest {
             )
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
 
-            quietRepo.save(quietRepo.load().copy(allowHighPriorityBypass = true))
+            quietRepo.save(quietRepo.load().copy(allowUrgentBypass = true))
             val bypassed = coordinator.ingest(mapOf("title" to "Bypassed urgent", "priority" to "urgent"))
             assertEquals(
                 2,

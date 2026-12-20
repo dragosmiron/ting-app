@@ -180,7 +180,7 @@ class AlertIngestionCoordinatorTest {
                         enabled = true,
                         startMinuteOfDay = 22 * 60,
                         endMinuteOfDay = 7 * 60,
-                        allowHighPriorityBypass = false,
+                        allowUrgentBypass = false,
                     ),
                 )
             var now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
@@ -218,7 +218,7 @@ class AlertIngestionCoordinatorTest {
         }
 
     @Test
-    fun `allows high priority to bypass quiet hours only when bypass is enabled`() =
+    fun `keeps high priority suppressed during quiet hours even when urgent bypass is enabled`() =
         runTest {
             val quietRepo =
                 InMemoryQuietHoursRepository(
@@ -226,7 +226,7 @@ class AlertIngestionCoordinatorTest {
                         enabled = true,
                         startMinuteOfDay = 22 * 60,
                         endMinuteOfDay = 7 * 60,
-                        allowHighPriorityBypass = false,
+                        allowUrgentBypass = false,
                     ),
                 )
             val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
@@ -250,8 +250,8 @@ class AlertIngestionCoordinatorTest {
             )
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
 
-            quietRepo.save(quietRepo.load().copy(allowHighPriorityBypass = true))
-            val bypassed = coordinator.ingest(mapOf("title" to "Urgent high", "priority" to "high"))
+            quietRepo.save(quietRepo.load().copy(allowUrgentBypass = true))
+            coordinator.ingest(mapOf("title" to "High still quiet", "priority" to "high"))
             assertEquals(
                 2,
                 db
@@ -260,7 +260,7 @@ class AlertIngestionCoordinatorTest {
                     .first()
                     .size,
             )
-            assertEquals(listOf(bypassed), fakePresenter.presented)
+            assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
         }
 
     @Test
@@ -272,7 +272,7 @@ class AlertIngestionCoordinatorTest {
                         enabled = true,
                         startMinuteOfDay = 22 * 60,
                         endMinuteOfDay = 7 * 60,
-                        allowHighPriorityBypass = true,
+                        allowUrgentBypass = true,
                     ),
                 )
             db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))

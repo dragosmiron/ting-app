@@ -21,19 +21,19 @@ class TingPreferencesRepositoryTest {
         assertEquals(listOf("alerts"), repo.load().subscribedTopics)
         assertEquals("alerts", repo.load().topicName)
         assertFalse(repo.load().redactLockScreen)
-        assertFalse(repo.load().insistentHighPriority)
+        assertFalse(repo.load().insistentUrgent)
         assertEquals(TingPreferences(listOf("alerts"), false, false), repo.preferences.value)
 
         repo.addTopic("homelab-prod")
         repo.addTopic("backups")
         repo.addTopic("homelab-prod") // duplicate ignored
         repo.setRedactLockScreen(true)
-        repo.setInsistentHighPriority(true)
+        repo.setInsistentUrgent(true)
 
         val reloaded = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals(listOf("alerts", "homelab-prod", "backups"), reloaded.load().subscribedTopics)
         assertTrue(reloaded.load().redactLockScreen)
-        assertTrue(reloaded.load().insistentHighPriority)
+        assertTrue(reloaded.load().insistentUrgent)
 
         reloaded.removeTopic("alerts")
         val afterRemove = SharedPreferencesTingPreferencesRepository(prefs)
