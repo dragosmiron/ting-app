@@ -100,6 +100,7 @@ class AlertTransitionsCoordinator(
                     isRead = false,
                     imageUrl = draft.imageUrl,
                     label = draft.label,
+                    topic = draft.topic,
                     snoozedUntilEpochMs = null,
                     updateCount = existing.updateCount + 1,
                     updatedAtEpochMs = clockEpochMs(),

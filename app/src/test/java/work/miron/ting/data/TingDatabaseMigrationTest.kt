@@ -86,6 +86,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -163,6 +164,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -244,6 +246,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -343,6 +346,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -435,6 +439,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -546,6 +551,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 
@@ -639,6 +645,7 @@ class TingDatabaseMigrationTest {
                         TingDatabase.MIGRATION_4_5,
                         TingDatabase.MIGRATION_5_6,
                         TingDatabase.MIGRATION_6_7,
+                        TingDatabase.MIGRATION_7_8,
                     ).allowMainThreadQueries()
                     .build()
 

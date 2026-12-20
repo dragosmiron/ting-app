@@ -24,7 +24,10 @@ class DetailScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun alert(label: String): AlertEntity =
+    private fun alert(
+        label: String,
+        topic: String = "",
+    ): AlertEntity =
         AlertEntity(
             id = 1L,
             title = "Labeled Alert",
@@ -34,6 +37,7 @@ class DetailScreenTest {
             url = "https://example.com",
             receivedAtEpochMs = 1_000L,
             label = label,
+            topic = topic,
         )
 
     @Test
@@ -49,7 +53,7 @@ class DetailScreenTest {
         val label = composeRule.onNodeWithTag("detail_label")
         body.assertIsDisplayed()
         button.assertIsDisplayed()
-        label.assertIsDisplayed().assertTextEquals("Label: neo2")
+        label.assertIsDisplayed().assertTextEquals("Token: neo2")
         val labelStyle = label.firstTextStyle()
         assertTrue(labelStyle.fontSize.value < body.firstTextStyle().fontSize.value)
         assertEquals(FontFamily.Monospace, labelStyle.fontFamily)
@@ -73,6 +77,26 @@ class DetailScreenTest {
 
         composeRule.onNodeWithTag("detail_body").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_label").assertDoesNotExist()
+        composeRule.onNodeWithTag("detail_topic").assertDoesNotExist()
+    }
+
+    @Test
+    fun `renders topic metadata when non-blank`() {
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(alert = alert("neo2", topic = "alerts"), onBack = {}, onDelete = {})
+            }
+        }
+
+        val label = composeRule.onNodeWithTag("detail_label")
+        val topic = composeRule.onNodeWithTag("detail_topic")
+        label.assertIsDisplayed()
+        topic.assertIsDisplayed().assertTextEquals("Topic: alerts")
+        assertEquals(FontFamily.Monospace, topic.firstTextStyle().fontFamily)
+        assertTrue(
+            topic.fetchSemanticsNode().boundsInRoot.top >=
+                label.fetchSemanticsNode().boundsInRoot.bottom,
+        )
     }
 
     @Test
