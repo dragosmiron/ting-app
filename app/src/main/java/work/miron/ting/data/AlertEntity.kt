@@ -20,6 +20,7 @@ data class AlertEntity(
     val isRead: Boolean = false,
     val imageUrl: String = "",
     val label: String = "",
+    val topic: String = "",
     val snoozedUntilEpochMs: Long? = null,
     val dedupeKey: String? = null,
     val updateCount: Int = 0,

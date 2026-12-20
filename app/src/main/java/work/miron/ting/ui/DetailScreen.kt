@@ -466,10 +466,19 @@ fun DetailScreen(
 
             if (alert.label.isNotBlank()) {
                 MonospaceText(
-                    text = "Label: ${alert.label}",
+                    text = "Token: ${alert.label}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("detail_label"),
+                )
+            }
+
+            if (alert.topic.isNotBlank()) {
+                MonospaceText(
+                    text = "Topic: ${alert.topic}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("detail_topic"),
                 )
             }
         }
