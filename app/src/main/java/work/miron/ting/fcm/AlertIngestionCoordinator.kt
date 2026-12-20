@@ -16,6 +16,7 @@ import java.time.ZoneId
 private const val MINUTES_PER_HOUR = 60
 private const val EPOCH_MILLIS_THRESHOLD = 1_000_000_000_000L
 private const val MILLIS_PER_SECOND = 1000L
+private const val TOPIC_PREFIX = "/topics/"
 
 class AlertIngestionCoordinator
     @Suppress("LongParameterList")
@@ -29,14 +30,17 @@ class AlertIngestionCoordinator
         private val autoPruner: AutoPruner? = null,
         private val snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
     ) {
-        suspend fun ingest(data: Map<String, String>): AlertEntity? {
+        suspend fun ingest(
+            data: Map<String, String>,
+            from: String? = null,
+        ): AlertEntity? {
             val nowEpochMs = clockEpochMs()
             val dedupeKey = data["dedupe_key"]?.trim()?.takeIf { it.isNotEmpty() }
             val isClear = data["clear"]?.trim()?.equals("true", ignoreCase = true) == true
             return if (isClear) {
                 clearMatching(dedupeKey, nowEpochMs)
             } else {
-                val payload = parsePayload(data, nowEpochMs)
+                val payload = parsePayload(data, from, nowEpochMs)
                 val persisted = updateOrInsert(dedupeKey, payload, nowEpochMs)
                 if (!shouldSuppressNotification(persisted, nowEpochMs)) {
                     notificationPresenter.present(persisted)
@@ -83,6 +87,7 @@ class AlertIngestionCoordinator
                         isResolved = false,
                         imageUrl = payload.imageUrl,
                         label = payload.label,
+                        topic = payload.topic,
                         snoozedUntilEpochMs = null,
                         updateCount = existing.updateCount + 1,
                         updatedAtEpochMs = nowEpochMs,
@@ -103,6 +108,7 @@ class AlertIngestionCoordinator
                         receivedAtEpochMs = payload.receivedAtEpochMs,
                         imageUrl = payload.imageUrl,
                         label = payload.label,
+                        topic = payload.topic,
                         dedupeKey = dedupeKey,
                     )
                 val insertedId = alertDao.insert(draft)
@@ -145,6 +151,7 @@ class AlertIngestionCoordinator
 
         private fun parsePayload(
             data: Map<String, String>,
+            from: String?,
             nowEpochMs: Long,
         ): ParsedAlertPayload =
             ParsedAlertPayload(
@@ -155,8 +162,14 @@ class AlertIngestionCoordinator
                 url = data["url"]?.trim().orEmpty(),
                 imageUrl = data["image"]?.trim().orEmpty(),
                 label = data["label"]?.trim().orEmpty(),
+                topic = parseTopic(from),
                 receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs,
             )
+
+        private fun parseTopic(from: String?): String {
+            val raw = from?.trim().orEmpty()
+            return if (raw.startsWith(TOPIC_PREFIX)) raw.removePrefix(TOPIC_PREFIX) else ""
+        }
 
         private data class ParsedAlertPayload(
             val title: String,
@@ -166,6 +179,7 @@ class AlertIngestionCoordinator
             val url: String,
             val imageUrl: String,
             val label: String,
+            val topic: String,
             val receivedAtEpochMs: Long,
         )
 
