@@ -135,7 +135,7 @@ fun TingAppRoot(
     val startDestination = if (currentConfig == null) ROUTE_ONBOARDING else ROUTE_INBOX
     val clearInbox: () -> Unit = {
         scope.launch {
-            alertTransitions.clearAll()
+            alertTransitions.archiveAll()
             searchQuery = ""
             unreadOnly = false
             selectedPriority = null

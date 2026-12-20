@@ -13,7 +13,6 @@ import java.time.ZoneId
  * Persists an inbound FCM data payload to Room immediately and presents an OS notification
  * unless suppressed by per-Source Mute or scheduled Quiet Hours.
  */
-private const val MINUTES_PER_HOUR = 60
 private const val EPOCH_MILLIS_THRESHOLD = 1_000_000_000_000L
 private const val MILLIS_PER_SECOND = 1000L
 private const val TOPIC_PREFIX = "/topics/"
@@ -29,7 +28,16 @@ class AlertIngestionCoordinator
         private val zoneId: ZoneId = ZoneId.systemDefault(),
         private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
         private val autoPruner: AutoPruner? = null,
+        private val notificationPolicy: NotificationPolicy? = null,
     ) {
+        private val policy: NotificationPolicy =
+            notificationPolicy ?: NotificationPolicy(
+                mutedSourceDao = mutedSourceDao,
+                quietHoursRepository = quietHoursRepository,
+                zoneId = zoneId,
+                clockEpochMs = clockEpochMs,
+            )
+
         suspend fun ingest(
             data: Map<String, String>,
             from: String? = null,
@@ -42,10 +50,9 @@ class AlertIngestionCoordinator
             } else {
                 val payload = parsePayload(data, from, nowEpochMs)
                 val persisted = updateOrInsert(dedupeKey, payload)
-                if (persisted.alertPriority.postsToShade &&
-                    !shouldSuppressNotification(persisted, nowEpochMs)
-                ) {
-                    notificationPresenter.present(persisted)
+                val decision = policy.evaluate(persisted)
+                if (decision.postsToShade) {
+                    notificationPresenter.present(persisted, decision)
                 }
                 autoPruner?.pruneIfEnabled()
                 persisted
@@ -76,39 +83,6 @@ class AlertIngestionCoordinator
                     dedupeKey = dedupeKey,
                 )
             return alertTransitions.applyIncoming(existing, draft)
-        }
-
-        private suspend fun shouldSuppressNotification(
-            alert: AlertEntity,
-            nowEpochMs: Long,
-        ): Boolean = isMuted(alert, nowEpochMs) || isWithinQuietHours(alert, nowEpochMs)
-
-        private suspend fun isMuted(
-            alert: AlertEntity,
-            nowEpochMs: Long,
-        ): Boolean {
-            val dao = mutedSourceDao
-            val mute = dao?.takeIf { alert.source.isNotEmpty() }?.getBySource(alert.source)
-            return when {
-                mute == null -> false
-                mute.isActiveAt(nowEpochMs) -> true
-                else -> {
-                    dao?.deleteBySource(alert.source)
-                    false
-                }
-            }
-        }
-
-        private fun isWithinQuietHours(
-            alert: AlertEntity,
-            nowEpochMs: Long,
-        ): Boolean {
-            val repository = quietHoursRepository ?: return false
-            val quietHours = repository.load()
-            val localTime = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
-            val minuteOfDay = localTime.hour * MINUTES_PER_HOUR + localTime.minute
-            return quietHours.isQuietAt(minuteOfDay) &&
-                !(alert.alertPriority == AlertPriority.URGENT && quietHours.allowUrgentBypass)
         }
 
         private fun parsePayload(

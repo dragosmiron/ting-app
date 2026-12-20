@@ -31,7 +31,10 @@ internal class FakeNotificationPresenter : NotificationPresenter {
 
     override fun ensureChannels() = Unit
 
-    override fun present(alert: AlertEntity) {
+    override fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+    ) {
         presented.add(alert)
     }
 
@@ -50,7 +53,11 @@ internal class TrackingNotificationPresenter : NotificationPresenter {
 
     override fun ensureChannels() = Unit
 
-    override fun present(alert: AlertEntity) {
+    override fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+    ) {
+        if (alert.archived) return
         presented.add(alert)
         active.add(alert.id)
     }

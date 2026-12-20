@@ -384,6 +384,48 @@ class SettingsScreenTest : TingAppUiTestBase() {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun `settings retention save preserves archive retention window and allows zero for never`() {
+        val retentionRepo = InMemoryRetentionRepo()
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    retentionPreferencesRepository = retentionRepo,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_switch"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("settings_autoprune_switch").performScrollTo().performClick()
+        composeRule
+            .onNodeWithTag("settings_autoprune_archive_max_age_input")
+            .performScrollTo()
+            .performTextReplacement("7")
+        composeRule.onNodeWithTag("settings_autoprune_max_age_input").performScrollTo().performTextReplacement("5")
+        composeRule.onNodeWithTag("settings_autoprune_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_status"), timeoutMillis = 5_000)
+        assertEquals(7, retentionRepo.load().archiveMaxAgeDays)
+        assertEquals(5, retentionRepo.load().maxAgeDays)
+
+        composeRule
+            .onNodeWithTag("settings_autoprune_archive_max_age_input")
+            .performScrollTo()
+            .performTextReplacement("0")
+        composeRule.onNodeWithTag("settings_autoprune_save_button").performScrollTo().performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_status"), timeoutMillis = 5_000)
+        assertEquals(0, retentionRepo.load().archiveMaxAgeDays)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun `settings multi-topic validates input persists adds and removes topics`() {
         val prefsRepo = InMemoryTingPreferencesRepository()
         composeRule.setContent {
