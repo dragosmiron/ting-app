@@ -13,9 +13,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class AlertTransitionsCoordinatorArchiveTest {
@@ -129,6 +131,87 @@ class AlertTransitionsCoordinatorArchiveTest {
             val mainAfter = db.alertDao().getById(mainId)!!
             assertFalse(mainAfter.archived)
             assertEquals(setOf(mainId), presenter.active)
+            assertEquals(0, presenter.cancelAllCount)
+            assertEquals(emptyList<Long>(), presenter.cancelled)
+        }
+
+    @Test
+    fun `pruneByRetention moves expired read alerts to archive and deletes only expired archived rows`() =
+        runTest {
+            val activeUnreadId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Active Unread",
+                        body = "Body",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(20),
+                        isRead = false,
+                    ),
+                )
+            val oldReadId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Old Read",
+                        body = "Body",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(20),
+                        isRead = true,
+                    ),
+                )
+            val expiredArchivedId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Expired Archived",
+                        body = "Body",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(40),
+                        isRead = true,
+                        archived = true,
+                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(15),
+                    ),
+                )
+            val recentArchivedId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Recent Archived",
+                        body = "Body",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(40),
+                        isRead = true,
+                        archived = true,
+                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(2),
+                    ),
+                )
+            presenter.present(db.alertDao().getById(activeUnreadId)!!)
+
+            val transitioned =
+                coordinator().pruneByRetention(
+                    RetentionPreferences(
+                        enabled = true,
+                        maxAgeDays = 10,
+                        maxCount = null,
+                        archiveMaxAgeDays = 7,
+                    ),
+                )
+
+            assertEquals(2, transitioned)
+            assertFalse(db.alertDao().getById(activeUnreadId)!!.archived)
+            val oldReadAfter = db.alertDao().getById(oldReadId)!!
+            assertTrue(oldReadAfter.archived)
+            assertEquals(now, oldReadAfter.archivedAtEpochMs)
+            assertNull(db.alertDao().getById(expiredArchivedId))
+            val recentArchivedAfter = db.alertDao().getById(recentArchivedId)!!
+            assertTrue(recentArchivedAfter.archived)
+            assertEquals(now - TimeUnit.DAYS.toMillis(2), recentArchivedAfter.archivedAtEpochMs)
+            assertEquals(setOf(activeUnreadId), presenter.active)
             assertEquals(0, presenter.cancelAllCount)
             assertEquals(emptyList<Long>(), presenter.cancelled)
         }

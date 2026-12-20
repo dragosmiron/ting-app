@@ -1,8 +1,10 @@
 package work.miron.ting.fcm
 
+import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 private const val SQLITE_MAX_BIND_PARAMS = 500
 
@@ -52,6 +54,28 @@ class AlertTransitionsCoordinator(
     }
 
     suspend fun deleteAllArchived() = alertDao.deleteAllArchived()
+
+    suspend fun pruneByRetention(preferences: RetentionPreferences): Int {
+        if (!preferences.enabled) return 0
+
+        var transitioned = 0
+        val now = clockEpochMs()
+        val maxAgeDays = preferences.maxAgeDays?.takeIf { it > 0 }
+        if (maxAgeDays != null) {
+            val cutoffEpochMs = now - TimeUnit.DAYS.toMillis(maxAgeDays.toLong())
+            transitioned += alertDao.archiveReadOlderThan(cutoffEpochMs, now)
+        }
+        val maxCount = preferences.maxCount?.takeIf { it > 0 }
+        if (maxCount != null) {
+            transitioned += alertDao.archiveReadExceedingTotalCount(maxCount, now)
+        }
+        val archiveAgeDays = preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+        if (archiveAgeDays > 0) {
+            val archiveCutoff = now - TimeUnit.DAYS.toMillis(archiveAgeDays.toLong())
+            transitioned += alertDao.pruneArchivedOlderThan(archiveCutoff)
+        }
+        return transitioned
+    }
 
     suspend fun clearAll() = clearWith { alertDao.deleteAll() }
 
