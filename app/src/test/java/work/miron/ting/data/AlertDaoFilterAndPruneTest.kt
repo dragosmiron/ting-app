@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -301,5 +302,31 @@ class AlertDaoFilterAndPruneTest {
                         problemsOnly = true,
                     ).first()
             assertEquals(listOf("Problem Alert"), problemsOnly.map { it.title })
+        }
+
+    @Test
+    fun `observeFilteredNewestFirst problemsOnly with info priority filter is empty`() =
+        runTest {
+            dao.insert(
+                AlertEntity(
+                    title = "Info Alert",
+                    body = "",
+                    priority = "info",
+                    source = "cron",
+                    url = "",
+                    receivedAtEpochMs = 4_000L,
+                ),
+            )
+
+            val infoOnly =
+                dao
+                    .observeFilteredNewestFirst(
+                        query = "",
+                        unreadOnly = false,
+                        priority = AlertPriority.INFO.wireValue,
+                        source = null,
+                        problemsOnly = true,
+                    ).first()
+            assertTrue(infoOnly.isEmpty())
         }
 }

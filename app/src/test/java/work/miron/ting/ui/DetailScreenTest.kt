@@ -100,6 +100,22 @@ class DetailScreenTest {
     }
 
     @Test
+    fun `renders info priority badge on detail`() {
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(
+                    alert = alert("neo2").copy(priority = "info"),
+                    onBack = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("detail_priority_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("INFO").assertIsDisplayed()
+    }
+
+    @Test
     fun `renders urgent priority badge on detail`() {
         composeRule.setContent {
             TingTheme {

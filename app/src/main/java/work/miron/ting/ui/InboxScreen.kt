@@ -162,7 +162,7 @@ fun InboxScreen(
         }
     }
 
-    LaunchedEffect(searchQuery, unreadOnly, selectedPriority, selectedSource) {
+    LaunchedEffect(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
         listState.scrollToItem(0)
     }
 
@@ -509,6 +509,7 @@ fun InboxScreen(
             val hasActiveFilters =
                 searchQuery.isNotBlank() ||
                     unreadOnly ||
+                    problemsOnly ||
                     selectedPriority != null ||
                     selectedSource != null
 

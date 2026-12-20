@@ -35,7 +35,7 @@ interface AlertDao {
           AND (:unreadOnly = 0 OR isRead = 0)
           AND (:priority IS NULL OR priority = :priority)
           AND (:source IS NULL OR source = :source)
-          AND (:problemsOnly = 0 OR priority != 'info')
+          AND (:problemsOnly = 0 OR priority != 'info') -- AlertPriority.INFO.wireValue
         ORDER BY receivedAtEpochMs DESC, id DESC
         """,
     )
