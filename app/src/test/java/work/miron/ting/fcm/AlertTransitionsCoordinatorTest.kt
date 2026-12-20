@@ -16,7 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
-import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class AlertTransitionsCoordinatorTest {
@@ -342,14 +341,7 @@ class AlertTransitionsCoordinatorTest {
         }
     }
 
-    private fun coordinator(): AlertTransitionsCoordinator =
-        AlertTransitionsCoordinator(
-            alertDao = db.alertDao(),
-            notificationPresenter = presenter,
-            snoozeScheduler = scheduler,
-            clockEpochMs = { now },
-            zoneId = ZoneOffset.UTC,
-        )
+    private fun coordinator(): AlertTransitionsCoordinator = transitionsCoordinator(db, presenter, scheduler, now)
 
     private suspend fun insertUnreadAlert(
         title: String,
@@ -382,45 +374,4 @@ class AlertTransitionsCoordinatorTest {
                 snoozedUntilEpochMs = now + snoozeOffsetMs,
             ),
         )
-
-    private class TrackingNotificationPresenter : NotificationPresenter {
-        val active = linkedSetOf<Long>()
-        val cancelled = mutableListOf<Long>()
-        var cancelAllCount = 0
-
-        override fun ensureChannels() = Unit
-
-        override fun present(alert: AlertEntity) {
-            active.add(alert.id)
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelled.add(alertId)
-            active.remove(alertId)
-        }
-
-        override fun cancelAll() {
-            cancelAllCount++
-            active.clear()
-        }
-    }
-
-    private class TrackingSnoozeScheduler : SnoozeScheduler {
-        val pending = mutableMapOf<Long, Long>()
-        val scheduled = mutableListOf<Pair<Long, Long>>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun schedule(
-            alertId: Long,
-            triggerAtEpochMs: Long,
-        ) {
-            pending[alertId] = triggerAtEpochMs
-            scheduled.add(alertId to triggerAtEpochMs)
-        }
-
-        override fun cancel(alertId: Long) {
-            pending.remove(alertId)
-            cancelled.add(alertId)
-        }
-    }
 }

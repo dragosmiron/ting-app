@@ -16,7 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
-import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class AlertTransitionsCoordinatorInboundTest {
@@ -49,7 +48,7 @@ class AlertTransitionsCoordinatorInboundTest {
             val saved =
                 coordinator().applyIncoming(
                     existing = null,
-                    incoming = incomingDraft(title = "New Incident", dedupeKey = "incident-1"),
+                    draft = incomingDraft(title = "New Incident", dedupeKey = "incident-1"),
                 )
 
             assertTrue(saved.id > 0L)
@@ -75,14 +74,14 @@ class AlertTransitionsCoordinatorInboundTest {
                     priority = "normal",
                     dedupeKey = "disk-neo2",
                 )
-            val stored = coordinator().applyIncoming(existing = null, incoming = initial)
+            val stored = coordinator().applyIncoming(existing = null, draft = initial)
             val snoozedUntil = coordinator().snooze(stored.id, SnoozePreset.HOURS_1)
             presenter.present(db.alertDao().getById(stored.id)!!)
 
             val updated =
                 coordinator().applyIncoming(
                     existing = db.alertDao().getById(stored.id)!!,
-                    incoming =
+                    draft =
                         incomingDraft(
                             title = "Disk 98%",
                             body = "Critical",
@@ -120,19 +119,19 @@ class AlertTransitionsCoordinatorInboundTest {
             val stored =
                 coordinator().applyIncoming(
                     existing = null,
-                    incoming = incomingDraft(dedupeKey = "cpu-neo2"),
+                    draft = incomingDraft(dedupeKey = "cpu-neo2"),
                 )
             val other =
                 coordinator().applyIncoming(
                     existing = null,
-                    incoming = incomingDraft(title = "Other", dedupeKey = "other"),
+                    draft = incomingDraft(title = "Other", dedupeKey = "other"),
                 )
             val otherId = other.id
             coordinator().snooze(otherId, SnoozePreset.MINUTES_15)
 
             coordinator().applyIncoming(
                 existing = db.alertDao().getById(stored.id)!!,
-                incoming = incomingDraft(title = "CPU 99%", dedupeKey = "cpu-neo2"),
+                draft = incomingDraft(title = "CPU 99%", dedupeKey = "cpu-neo2"),
             )
 
             assertEquals(emptyList<Long>(), scheduler.cancelled)
@@ -145,7 +144,7 @@ class AlertTransitionsCoordinatorInboundTest {
             val stored =
                 coordinator().applyIncoming(
                     existing = null,
-                    incoming = incomingDraft(title = "Disk 95%", dedupeKey = "disk-neo2"),
+                    draft = incomingDraft(title = "Disk 95%", dedupeKey = "disk-neo2"),
                 )
             coordinator().snooze(stored.id, SnoozePreset.HOURS_1)
             presenter.cancelled.clear()
@@ -169,14 +168,7 @@ class AlertTransitionsCoordinatorInboundTest {
             assertFalse(scheduler.pending.containsKey(stored.id))
         }
 
-    private fun coordinator(): AlertTransitionsCoordinator =
-        AlertTransitionsCoordinator(
-            alertDao = db.alertDao(),
-            notificationPresenter = presenter,
-            snoozeScheduler = scheduler,
-            clockEpochMs = { now },
-            zoneId = ZoneOffset.UTC,
-        )
+    private fun coordinator(): AlertTransitionsCoordinator = transitionsCoordinator(db, presenter, scheduler, now)
 
     @Suppress("LongParameterList")
     private fun incomingDraft(
@@ -200,41 +192,4 @@ class AlertTransitionsCoordinatorInboundTest {
             label = label,
             dedupeKey = dedupeKey,
         )
-
-    private class TrackingNotificationPresenter : NotificationPresenter {
-        val active = linkedSetOf<Long>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun ensureChannels() = Unit
-
-        override fun present(alert: AlertEntity) {
-            active.add(alert.id)
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelled.add(alertId)
-            active.remove(alertId)
-        }
-
-        override fun cancelAll() {
-            active.clear()
-        }
-    }
-
-    private class TrackingSnoozeScheduler : SnoozeScheduler {
-        val pending = mutableMapOf<Long, Long>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun schedule(
-            alertId: Long,
-            triggerAtEpochMs: Long,
-        ) {
-            pending[alertId] = triggerAtEpochMs
-        }
-
-        override fun cancel(alertId: Long) {
-            pending.remove(alertId)
-            cancelled.add(alertId)
-        }
-    }
 }

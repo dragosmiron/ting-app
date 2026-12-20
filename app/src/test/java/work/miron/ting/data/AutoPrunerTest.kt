@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +18,10 @@ import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
+import work.miron.ting.fcm.AlertTransitionsCoordinator
+import work.miron.ting.fcm.TrackingNotificationPresenter
+import work.miron.ting.fcm.TrackingSnoozeScheduler
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -142,5 +150,61 @@ class AutoPrunerTest {
 
             val remaining = dao.observeAllNewestFirst().first().map { it.title }
             assertEquals(listOf("Recent Read 2", "Too Old Unread"), remaining)
+        }
+
+    @Test
+    fun `pruning read alerts leaves no pending snooze alarms or tray notifications behind`() =
+        runTest {
+            val nowMs = TimeUnit.DAYS.toMillis(30)
+            val presenter = TrackingNotificationPresenter()
+            val scheduler = TrackingSnoozeScheduler()
+            val transitions =
+                AlertTransitionsCoordinator(
+                    alertDao = dao,
+                    notificationPresenter = presenter,
+                    snoozeScheduler = scheduler,
+                    clockEpochMs = { nowMs },
+                    zoneId = ZoneOffset.UTC,
+                )
+            val oldReadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Snoozed",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        snoozedUntilEpochMs = nowMs + 60_000L,
+                    ),
+                )
+            presenter.present(dao.getById(oldReadId)!!)
+            scheduler.schedule(oldReadId, nowMs + 60_000L)
+            transitions.markRead(oldReadId)
+            val oldUnreadId =
+                dao.insert(
+                    AlertEntity(
+                        title = "Old Unread Snoozed",
+                        body = "",
+                        priority = "normal",
+                        source = "",
+                        url = "",
+                        receivedAtEpochMs = nowMs - TimeUnit.DAYS.toMillis(20),
+                        snoozedUntilEpochMs = nowMs + 120_000L,
+                    ),
+                )
+            presenter.present(dao.getById(oldUnreadId)!!)
+            scheduler.schedule(oldUnreadId, nowMs + 120_000L)
+            repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = null))
+
+            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).pruneIfEnabled()
+
+            assertEquals(1, pruned)
+            assertNull(dao.getById(oldReadId))
+            assertFalse(presenter.active.contains(oldReadId))
+            assertFalse(scheduler.pending.containsKey(oldReadId))
+            assertNotNull(dao.getById(oldUnreadId))
+            assertTrue(presenter.active.contains(oldUnreadId))
+            assertTrue(scheduler.pending.containsKey(oldUnreadId))
         }
 }

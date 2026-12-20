@@ -209,18 +209,35 @@ class AlertTransitionsCoordinatorSnoozeTest {
             assertEquals(listOf(91L to (now + 60_000L)), scheduler.scheduled)
             assertEquals(listOf(92L), presenter.presented.map { it.id })
             assertNull(db.alertDao().getById(92L)?.snoozedUntilEpochMs)
+            assertNull(db.alertDao().getById(93L)?.snoozedUntilEpochMs)
             assertFalse(scheduler.scheduled.any { it.first == 93L })
             assertFalse(presenter.presented.any { it.id == 93L })
         }
 
-    private fun coordinator(): AlertTransitionsCoordinator =
-        AlertTransitionsCoordinator(
-            alertDao = db.alertDao(),
-            notificationPresenter = presenter,
-            snoozeScheduler = scheduler,
-            clockEpochMs = { now },
-            zoneId = ZoneOffset.UTC,
-        )
+    @Test
+    fun `fireReminder clears snooze and skips presenting when the alert is read`() =
+        runTest {
+            val id = insertAlert(isRead = true, snoozedUntilEpochMs = now + 60_000L)
+
+            coordinator().fireReminder(id)
+
+            val after = db.alertDao().getById(id)!!
+            assertNull(after.snoozedUntilEpochMs)
+            assertTrue(after.isRead)
+            assertTrue(presenter.presented.isEmpty())
+        }
+
+    @Test
+    fun `fireReminder presents an unread alert that has no snooze state`() =
+        runTest {
+            val id = insertAlert()
+
+            coordinator().fireReminder(id)
+
+            assertEquals(listOf(id), presenter.presented.map { it.id })
+        }
+
+    private fun coordinator(): AlertTransitionsCoordinator = transitionsCoordinator(db, presenter, scheduler, now)
 
     private suspend fun insertAlert(
         title: String = "Disk Full",
@@ -239,45 +256,4 @@ class AlertTransitionsCoordinatorSnoozeTest {
                 snoozedUntilEpochMs = snoozedUntilEpochMs,
             ),
         )
-
-    private class TrackingNotificationPresenter : NotificationPresenter {
-        val presented = mutableListOf<AlertEntity>()
-        val active = linkedSetOf<Long>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun ensureChannels() = Unit
-
-        override fun present(alert: AlertEntity) {
-            presented.add(alert)
-            active.add(alert.id)
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelled.add(alertId)
-            active.remove(alertId)
-        }
-
-        override fun cancelAll() {
-            active.clear()
-        }
-    }
-
-    private class TrackingSnoozeScheduler : SnoozeScheduler {
-        val pending = mutableMapOf<Long, Long>()
-        val scheduled = mutableListOf<Pair<Long, Long>>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun schedule(
-            alertId: Long,
-            triggerAtEpochMs: Long,
-        ) {
-            pending[alertId] = triggerAtEpochMs
-            scheduled.add(alertId to triggerAtEpochMs)
-        }
-
-        override fun cancel(alertId: Long) {
-            pending.remove(alertId)
-            cancelled.add(alertId)
-        }
-    }
 }
