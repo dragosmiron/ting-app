@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -375,7 +376,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
-                    snoozeScheduler = scheduler,
+                    alertTransitions = AlertTransitionsCoordinator(db.alertDao(), presenter, scheduler),
                 )
             }
         }

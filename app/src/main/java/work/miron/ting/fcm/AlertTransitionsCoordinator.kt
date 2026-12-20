@@ -17,49 +17,24 @@ class AlertTransitionsCoordinator(
     suspend fun markRead(alertId: Long) = markRead(listOf(alertId))
 
     suspend fun markRead(alertIds: List<Long>) {
-        if (alertIds.isEmpty()) return
-        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-            alertDao.markReadByIds(chunk)
-        }
-        alertIds.forEach { id ->
-            notificationPresenter.cancel(id)
-            snoozeScheduler.cancel(id)
-        }
+        chunkedWrite(alertIds) { chunk -> alertDao.markReadByIds(chunk) }
+        cancelSideEffects(alertIds)
     }
 
-    suspend fun markAllRead() {
-        val snoozedIds = alertDao.getSnoozedAlertIds()
-        alertDao.markAllRead()
-        notificationPresenter.cancelAll()
-        snoozedIds.forEach { snoozeScheduler.cancel(it) }
-    }
+    suspend fun markAllRead() = clearWith { alertDao.markAllRead() }
 
     suspend fun markUnread(alertId: Long) = markUnread(listOf(alertId))
 
     suspend fun markUnread(alertIds: List<Long>) {
-        if (alertIds.isEmpty()) return
-        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-            alertDao.markUnreadByIds(chunk)
-        }
+        chunkedWrite(alertIds) { chunk -> alertDao.markUnreadByIds(chunk) }
     }
 
     suspend fun delete(alertIds: List<Long>) {
-        if (alertIds.isEmpty()) return
-        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-            alertDao.deleteByIds(chunk)
-        }
-        alertIds.forEach { id ->
-            notificationPresenter.cancel(id)
-            snoozeScheduler.cancel(id)
-        }
+        chunkedWrite(alertIds) { chunk -> alertDao.deleteByIds(chunk) }
+        cancelSideEffects(alertIds)
     }
 
-    suspend fun clearAll() {
-        val snoozedIds = alertDao.getSnoozedAlertIds()
-        alertDao.deleteAll()
-        notificationPresenter.cancelAll()
-        snoozedIds.forEach { snoozeScheduler.cancel(it) }
-    }
+    suspend fun clearAll() = clearWith { alertDao.deleteAll() }
 
     suspend fun snooze(
         alertId: Long,
@@ -78,12 +53,10 @@ class AlertTransitionsCoordinator(
     }
 
     suspend fun fireReminder(alertId: Long) {
-        val alert = alertDao.getById(alertId)
-        if (alert != null && alert.snoozedUntilEpochMs != null) {
-            alertDao.clearSnooze(alertId)
-            if (!alert.isRead) {
-                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
-            }
+        val alert = alertDao.getById(alertId) ?: return
+        alertDao.clearSnooze(alertId)
+        if (!alert.isRead) {
+            notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null))
         }
     }
 
@@ -99,11 +72,13 @@ class AlertTransitionsCoordinator(
 
     suspend fun restoreAlerts(alerts: List<AlertEntity>) {
         if (alerts.isEmpty()) return
-        alertDao.insertAll(alerts)
+        // Every Snooze state implies an unread Alert, so a restored read Alert drops it.
+        val restored = alerts.map { if (it.isRead) it.copy(snoozedUntilEpochMs = null) else it }
+        alertDao.insertAll(restored)
         val nowEpochMs = clockEpochMs()
-        for (alert in alerts) {
+        for (alert in restored) {
             val snoozedUntil = alert.snoozedUntilEpochMs
-            if (snoozedUntil != null && !alert.isRead) {
+            if (snoozedUntil != null) {
                 scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
             }
         }
@@ -111,20 +86,20 @@ class AlertTransitionsCoordinator(
 
     suspend fun applyIncoming(
         existing: AlertEntity?,
-        incoming: AlertEntity,
+        draft: AlertEntity,
     ): AlertEntity =
         if (existing != null) {
             val updated =
                 existing.copy(
-                    title = incoming.title,
-                    body = incoming.body,
-                    priority = incoming.priority,
-                    source = incoming.source,
-                    url = incoming.url,
-                    receivedAtEpochMs = incoming.receivedAtEpochMs,
+                    title = draft.title,
+                    body = draft.body,
+                    priority = draft.priority,
+                    source = draft.source,
+                    url = draft.url,
+                    receivedAtEpochMs = draft.receivedAtEpochMs,
                     isRead = false,
-                    imageUrl = incoming.imageUrl,
-                    label = incoming.label,
+                    imageUrl = draft.imageUrl,
+                    label = draft.label,
                     snoozedUntilEpochMs = null,
                     updateCount = existing.updateCount + 1,
                     updatedAtEpochMs = clockEpochMs(),
@@ -136,17 +111,9 @@ class AlertTransitionsCoordinator(
             }
             updated
         } else {
-            val draft =
-                incoming.copy(
-                    id = 0L,
-                    isRead = false,
-                    snoozedUntilEpochMs = null,
-                    updateCount = 0,
-                    updatedAtEpochMs = null,
-                    isResolved = false,
-                )
-            val insertedId = alertDao.insert(draft)
-            draft.copy(id = insertedId)
+            val inserted = draft.copy(snoozedUntilEpochMs = null)
+            val insertedId = alertDao.insert(inserted)
+            inserted.copy(id = insertedId)
         }
 
     suspend fun resolveIncomingClear(alert: AlertEntity): AlertEntity {
@@ -161,6 +128,28 @@ class AlertTransitionsCoordinator(
         notificationPresenter.cancel(alert.id)
         snoozeScheduler.cancel(alert.id)
         return cleared
+    }
+
+    private suspend fun chunkedWrite(
+        alertIds: List<Long>,
+        write: suspend (List<Long>) -> Unit,
+    ) {
+        if (alertIds.isEmpty()) return
+        alertIds.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk -> write(chunk) }
+    }
+
+    private fun cancelSideEffects(alertIds: List<Long>) {
+        alertIds.forEach { id ->
+            notificationPresenter.cancel(id)
+            snoozeScheduler.cancel(id)
+        }
+    }
+
+    private suspend fun clearWith(deleteOp: suspend () -> Unit) {
+        val snoozedIds = alertDao.getSnoozedAlertIds()
+        deleteOp()
+        notificationPresenter.cancelAll()
+        snoozedIds.forEach { snoozeScheduler.cancel(it) }
     }
 
     private suspend fun scheduleOrFire(
