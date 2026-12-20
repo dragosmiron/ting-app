@@ -9,8 +9,6 @@ enum class AlertPriority(
     URGENT("urgent"),
     ;
 
-    fun isAtLeastHigh(): Boolean = this == HIGH || this == URGENT
-
     companion object {
         fun fromWire(value: String?): AlertPriority =
             when (value?.trim()?.lowercase()) {

@@ -356,9 +356,9 @@ fun TingAppRoot(
                         onToggleRedactLockScreen = { redact ->
                             preferencesRepository.setRedactLockScreen(redact)
                         },
-                        insistentHighPriority = preferences.insistentHighPriority,
-                        onToggleInsistentHighPriority = { enabled ->
-                            preferencesRepository.setInsistentHighPriority(enabled)
+                        insistentUrgent = preferences.insistentUrgent,
+                        onToggleInsistentUrgent = { enabled ->
+                            preferencesRepository.setInsistentUrgent(enabled)
                         },
                     ),
                 health =
@@ -403,7 +403,7 @@ fun TingAppRoot(
                         onRestoreBackup = { backup ->
                             preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
                             preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
-                            preferencesRepository.setInsistentHighPriority(backup.preferences.insistentHighPriority)
+                            preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
                             retentionPreferencesRepository?.save(backup.retention)
                             retentionPrefs = backup.retention
                             quietHoursRepository?.save(backup.quietHours)

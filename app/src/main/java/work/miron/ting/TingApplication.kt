@@ -59,7 +59,7 @@ class TingApplication : Application() {
         AndroidNotificationPresenter(
             context = this,
             redactLockScreenProvider = { preferencesRepository.load().redactLockScreen },
-            insistentHighPriorityProvider = { preferencesRepository.load().insistentHighPriority },
+            insistentUrgentProvider = { preferencesRepository.load().insistentUrgent },
         )
     }
 

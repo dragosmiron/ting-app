@@ -16,7 +16,7 @@ class SettingsBackupManagerTest {
                 TingPreferences(
                     subscribedTopics = listOf("alerts", "homelab-prod"),
                     redactLockScreen = true,
-                    insistentHighPriority = true,
+                    insistentUrgent = true,
                 ),
             retention =
                 RetentionPreferences(
@@ -29,7 +29,7 @@ class SettingsBackupManagerTest {
                     enabled = true,
                     startMinuteOfDay = 23 * 60 + 15,
                     endMinuteOfDay = 6 * 60 + 45,
-                    allowHighPriorityBypass = false,
+                    allowUrgentBypass = false,
                 ),
             mutedSources =
                 listOf(
@@ -115,7 +115,7 @@ class SettingsBackupManagerTest {
             SettingsBackupManager.parse(
                 """{"version":1,"quietHours":{"enabled":true,""" +
                     """"startMinuteOfDay":1500,"endMinuteOfDay":420,""" +
-                    """"allowHighPriorityBypass":true}}""",
+                    """"allowUrgentBypass":true}}""",
             )
         assertTrue(badQuietHours.isFailure)
         assertTrue(badQuietHours.exceptionOrNull()?.message?.contains("Quiet Hours", ignoreCase = true) == true)
@@ -147,7 +147,7 @@ class SettingsBackupManagerTest {
     }
 
     @Test
-    fun `parse defaults insistentHighPriority to false when absent in older backups`() {
+    fun `parse defaults insistentUrgent to false when absent in older backups`() {
         val legacyBackup =
             SettingsBackupManager
                 .parse(
@@ -155,6 +155,6 @@ class SettingsBackupManagerTest {
                 ).getOrThrow()
         assertEquals("alerts", legacyBackup.preferences.topicName)
         assertTrue(legacyBackup.preferences.redactLockScreen)
-        assertFalse(legacyBackup.preferences.insistentHighPriority)
+        assertFalse(legacyBackup.preferences.insistentUrgent)
     }
 }

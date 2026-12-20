@@ -39,7 +39,7 @@ object SettingsBackupManager {
                 put("topicName", backup.preferences.topicName)
                 put("subscribedTopics", JSONArray(backup.preferences.subscribedTopics))
                 put("redactLockScreen", backup.preferences.redactLockScreen)
-                put("insistentHighPriority", backup.preferences.insistentHighPriority)
+                put("insistentUrgent", backup.preferences.insistentUrgent)
                 put("retention", retentionJson(backup.retention))
                 put("quietHours", quietHoursJson(backup.quietHours))
                 put("mutedSources", mutedSourcesJson(backup.mutedSources))
@@ -100,7 +100,7 @@ object SettingsBackupManager {
         return TingPreferences(
             subscribedTopics = subscribedTopics,
             redactLockScreen = optionalBoolean(root, "redactLockScreen", "redactLockScreen", false),
-            insistentHighPriority = optionalBoolean(root, "insistentHighPriority", "insistentHighPriority", false),
+            insistentUrgent = optionalBoolean(root, "insistentUrgent", "insistentUrgent", false),
         )
     }
 
@@ -135,7 +135,7 @@ object SettingsBackupManager {
             enabled = optionalBoolean(obj, "enabled", "Quiet Hours enabled", false),
             startMinuteOfDay = start,
             endMinuteOfDay = end,
-            allowHighPriorityBypass = optionalBoolean(obj, "allowHighPriorityBypass", "Quiet Hours bypass", true),
+            allowUrgentBypass = optionalBoolean(obj, "allowUrgentBypass", "Quiet Hours bypass", true),
         )
     }
 
@@ -201,7 +201,7 @@ private fun quietHoursJson(quietHours: QuietHoursConfig): JSONObject =
         put("enabled", quietHours.enabled)
         put("startMinuteOfDay", quietHours.startMinuteOfDay)
         put("endMinuteOfDay", quietHours.endMinuteOfDay)
-        put("allowHighPriorityBypass", quietHours.allowHighPriorityBypass)
+        put("allowUrgentBypass", quietHours.allowUrgentBypass)
     }
 
 private fun mutedSourcesJson(mutedSources: List<MutedSourceEntity>): JSONArray =

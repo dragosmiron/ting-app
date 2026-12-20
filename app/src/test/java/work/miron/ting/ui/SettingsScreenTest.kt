@@ -304,7 +304,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         assertEquals(6 * 60 + 45, quietRepo.load().endMinuteOfDay)
 
         composeRule.onNodeWithTag("settings_quiet_hours_bypass_switch").performScrollTo().performClick()
-        assertEquals(false, quietRepo.load().allowHighPriorityBypass)
+        assertEquals(false, quietRepo.load().allowUrgentBypass)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -533,8 +533,8 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_redact_lock_screen_switch").performScrollTo().performClick()
         assertTrue(prefsRepo.load().redactLockScreen)
 
-        composeRule.onNodeWithTag("settings_insistent_high_priority_switch").performScrollTo().performClick()
-        assertTrue(prefsRepo.load().insistentHighPriority)
+        composeRule.onNodeWithTag("settings_insistent_urgent_switch").performScrollTo().performClick()
+        assertTrue(prefsRepo.load().insistentUrgent)
 
         composeRule.onNodeWithTag("settings_send_test_notification_button").performScrollTo().performClick()
         assertEquals(1, presenter.testNotificationCalls)
@@ -726,7 +726,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
               "topicName": "restored-topic",
               "redactLockScreen": true,
               "retention": { "enabled": false, "maxAgeDays": null, "maxCount": null },
-              "quietHours": { "enabled": false, "startMinuteOfDay": 1200, "endMinuteOfDay": 360, "allowHighPriorityBypass": false },
+              "quietHours": { "enabled": false, "startMinuteOfDay": 1200, "endMinuteOfDay": 360, "allowUrgentBypass": false },
               "mutedSources": [ { "source": "gatus", "mutedUntilEpochMs": null } ]
             }
             """.trimIndent(),

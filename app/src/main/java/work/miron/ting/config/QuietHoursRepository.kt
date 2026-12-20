@@ -15,7 +15,7 @@ data class QuietHoursConfig(
     val enabled: Boolean = false,
     val startMinuteOfDay: Int = DEFAULT_START_MINUTE,
     val endMinuteOfDay: Int = DEFAULT_END_MINUTE,
-    val allowHighPriorityBypass: Boolean = true,
+    val allowUrgentBypass: Boolean = true,
 ) {
     fun isQuietAt(minuteOfDay: Int): Boolean {
         if (!enabled) return false
@@ -60,7 +60,7 @@ class SharedPreferencesQuietHoursRepository(
             .putBoolean(KEY_ENABLED, normalized.enabled)
             .putInt(KEY_START_MINUTE, normalized.startMinuteOfDay)
             .putInt(KEY_END_MINUTE, normalized.endMinuteOfDay)
-            .putBoolean(KEY_HIGH_BYPASS, normalized.allowHighPriorityBypass)
+            .putBoolean(KEY_URGENT_BYPASS, normalized.allowUrgentBypass)
             .commit()
         _config.value = normalized
     }
@@ -70,7 +70,7 @@ class SharedPreferencesQuietHoursRepository(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
             startMinuteOfDay = prefs.getInt(KEY_START_MINUTE, DEFAULT_START_MINUTE).coerceIn(0, MAX_MINUTE_OF_DAY),
             endMinuteOfDay = prefs.getInt(KEY_END_MINUTE, DEFAULT_END_MINUTE).coerceIn(0, MAX_MINUTE_OF_DAY),
-            allowHighPriorityBypass = prefs.getBoolean(KEY_HIGH_BYPASS, true),
+            allowUrgentBypass = prefs.getBoolean(KEY_URGENT_BYPASS, true),
         )
 
     companion object {
@@ -78,7 +78,7 @@ class SharedPreferencesQuietHoursRepository(
         private const val KEY_ENABLED = "enabled"
         private const val KEY_START_MINUTE = "start_minute_of_day"
         private const val KEY_END_MINUTE = "end_minute_of_day"
-        private const val KEY_HIGH_BYPASS = "allow_high_priority_bypass"
+        private const val KEY_URGENT_BYPASS = "allow_urgent_bypass"
         private const val MAX_MINUTE_OF_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR - 1
     }
 }
