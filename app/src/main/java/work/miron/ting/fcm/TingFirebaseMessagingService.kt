@@ -21,7 +21,7 @@ class TingFirebaseMessagingService : FirebaseMessagingService() {
 
         val app = application as TingApplication
         runBlocking(Dispatchers.IO) {
-            app.ingestionCoordinator.ingest(data)
+            app.ingestionCoordinator.ingest(data, remoteMessage.from)
         }
     }
 
