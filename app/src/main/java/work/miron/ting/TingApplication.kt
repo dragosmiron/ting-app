@@ -62,7 +62,6 @@ class TingApplication : Application() {
     val firebaseInitializer: FirebaseInitializer by lazy {
         AndroidFirebaseInitializer(
             context = this,
-            topicsProvider = { preferencesRepository.load().subscribedTopics },
             client = topicSubscriptionClient,
             onResubscribeTopics = { reset -> topicsManager.resubscribeAll(reset) },
             hasFailedTopics = { topicsManager.state.value.overallState == TopicSubscriptionState.FAILED },
