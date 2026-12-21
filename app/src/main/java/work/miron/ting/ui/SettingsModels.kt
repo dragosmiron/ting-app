@@ -25,6 +25,7 @@ data class SettingsHealthState(
     val onForgetHeartbeatServer: ((String) -> Unit)? = null,
     val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     val topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
+    val failedTopics: List<String> = emptyList(),
     val onRetryTopicSubscription: () -> Unit = {},
     val onSendTestNotification: () -> Unit = {},
 )

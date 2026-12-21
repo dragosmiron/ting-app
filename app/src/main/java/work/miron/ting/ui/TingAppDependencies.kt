@@ -5,6 +5,7 @@ import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
+import work.miron.ting.config.TopicsManager
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
@@ -20,6 +21,7 @@ data class TingAppDependencies(
     val firebaseInitializer: FirebaseInitializer,
     val notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
     val preferencesRepository: TingPreferencesRepository,
+    val topicsManager: TopicsManager,
     val retentionPreferencesRepository: RetentionPreferencesRepository? = null,
     val mutedSourceDao: MutedSourceDao? = null,
     val quietHoursRepository: QuietHoursRepository? = null,

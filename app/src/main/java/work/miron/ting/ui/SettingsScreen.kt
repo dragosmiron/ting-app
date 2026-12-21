@@ -289,7 +289,7 @@ fun SettingsScreen(
                 hasNotificationPermission = health.hasNotificationPermission,
                 subscriptionState = health.subscriptionState,
                 subscribedTopics = subscribedTopics,
-                topicSubscriptionStates = health.topicSubscriptionStates,
+                failedTopics = health.failedTopics,
                 hasExactAlarmPermission = health.hasExactAlarmPermission,
                 serverHeartbeats = health.serverHeartbeats,
                 heartbeatBaselineStale = health.heartbeatBaselineStale,

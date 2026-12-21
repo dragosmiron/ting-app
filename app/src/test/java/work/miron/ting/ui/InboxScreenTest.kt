@@ -10,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.ui.theme.TingTheme
 
@@ -107,5 +108,31 @@ class InboxScreenTest {
         composeRule.onNodeWithTag("filter_chip_problems_only").assertIsDisplayed()
         composeRule.onNodeWithTag("filter_chip_problems_only").performClick()
         assertTrue(toggled)
+    }
+
+    @Test
+    fun `inbox banner and setup health checklist display exact failedTopics from state`() {
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = emptyList(),
+                    sources = emptyList(),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                    subscribedTopics = listOf("alerts", "proxmox", "backups"),
+                    failedTopics = listOf("proxmox"),
+                    subscriptionState = TopicSubscriptionState.FAILED,
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Failed to subscribe to 'proxmox'. Check network and retry.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Failed (proxmox)").assertExists()
     }
 }

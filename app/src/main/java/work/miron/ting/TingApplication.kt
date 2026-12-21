@@ -1,7 +1,10 @@
 package work.miron.ting
 
 import android.app.Application
+import android.util.Log
 import work.miron.ting.config.AndroidFirebaseInitializer
+import work.miron.ting.config.AndroidTopicSubscriptionClient
+import work.miron.ting.config.DefaultTopicsManager
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.QuietHoursRepository
@@ -11,6 +14,7 @@ import work.miron.ting.config.SharedPreferencesQuietHoursRepository
 import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesTingPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
+import work.miron.ting.config.TopicSubscriptionClient
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
@@ -42,10 +46,24 @@ class TingApplication : Application() {
         SharedPreferencesQuietHoursRepository(this)
     }
 
+    private val topicSubscriptionClient: TopicSubscriptionClient by lazy {
+        AndroidTopicSubscriptionClient(this)
+    }
+
+    val topicsManager: DefaultTopicsManager by lazy {
+        DefaultTopicsManager(
+            preferencesRepository = preferencesRepository,
+            client = topicSubscriptionClient,
+            onError = { message, error -> Log.w("TingTopicsManager", message, error) },
+        )
+    }
+
     val firebaseInitializer: FirebaseInitializer by lazy {
         AndroidFirebaseInitializer(
             context = this,
             topicsProvider = { preferencesRepository.load().subscribedTopics },
+            client = topicSubscriptionClient,
+            onResubscribeTopics = { reset -> topicsManager.resubscribeAll(reset) },
         )
     }
 
@@ -111,6 +129,7 @@ class TingApplication : Application() {
             firebaseInitializer = firebaseInitializer,
             notificationPresenter = notificationPresenter,
             preferencesRepository = preferencesRepository,
+            topicsManager = topicsManager,
             retentionPreferencesRepository = retentionPreferencesRepository,
             mutedSourceDao = database.mutedSourceDao(),
             quietHoursRepository = quietHoursRepository,

@@ -49,11 +49,12 @@ class SettingsScreenTest : TingAppUiTestBase() {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `settings displays active project id topic and subscription status with retry on failure`() {
-        initializer.state.value = TopicSubscriptionState.SUBSCRIBED
+        val topicsManager = FakeTopicsManager(initialOverallState = TopicSubscriptionState.SUBSCRIBED)
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
                     preferencesRepository = InMemoryTingPreferencesRepository(),
+                    topicsManager = topicsManager,
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -70,7 +71,8 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_topic_status").assertIsDisplayed()
         composeRule.onNodeWithText("Topic status: Subscribed").assertIsDisplayed()
 
-        initializer.state.value = TopicSubscriptionState.FAILED
+        topicsManager.stateFlow.value =
+            topicsManager.stateFlow.value.copy(overallState = TopicSubscriptionState.FAILED)
         composeRule.waitUntilExactlyOneExists(hasText("Topic status: Failed"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_retry_subscribe_button").performClick()
         assertEquals(1, initializer.retryCalls)
@@ -439,6 +441,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
     @Test
     fun `settings multi-topic validates input persists adds and removes topics`() {
         val prefsRepo = InMemoryTingPreferencesRepository()
+        val topicsManager = FakeTopicsManager(initialTopics = listOf("alerts"))
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
@@ -446,6 +449,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     preferencesRepository = prefsRepo,
+                    topicsManager = topicsManager,
                 )
             }
         }
@@ -461,30 +465,30 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("bad topic")
         composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_topic_error").assertIsDisplayed()
-        assertTrue(initializer.subscribedTopicsCalls.isEmpty())
-        assertEquals(listOf("alerts"), prefsRepo.load().subscribedTopics)
+        assertTrue(topicsManager.addedTopics.isEmpty())
+        assertEquals(listOf("alerts"), topicsManager.state.value.subscribedTopics)
 
         // Duplicate topic name is rejected
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("alerts")
         composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_topic_error").assertIsDisplayed()
-        assertTrue(initializer.subscribedTopicsCalls.isEmpty())
+        assertTrue(topicsManager.addedTopics.isEmpty())
 
-        // Adding a valid topic persists and subscribes
+        // Adding a valid topic delegates to TopicsManager
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("homelab-prod")
         composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasText("Topics: alerts, homelab-prod"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_topic_status_message").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_topic_item_homelab-prod").performScrollTo().assertIsDisplayed()
-        assertEquals(listOf("alerts", "homelab-prod"), prefsRepo.load().subscribedTopics)
-        assertEquals(listOf("homelab-prod"), initializer.subscribedTopicsCalls)
+        assertEquals(listOf("alerts", "homelab-prod"), topicsManager.state.value.subscribedTopics)
+        assertEquals(listOf("homelab-prod"), topicsManager.addedTopics)
 
-        // Removing a topic persists and unsubscribes
+        // Removing a topic delegates to TopicsManager
         composeRule.onNodeWithTag("settings_remove_topic_alerts").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Topics: homelab-prod"), timeoutMillis = 5_000)
-        assertEquals(listOf("homelab-prod"), prefsRepo.load().subscribedTopics)
-        assertEquals(listOf("alerts"), initializer.unsubscribedTopicsCalls)
+        assertEquals(listOf("homelab-prod"), topicsManager.state.value.subscribedTopics)
+        assertEquals(listOf("alerts"), topicsManager.removedTopics)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -494,12 +498,16 @@ class SettingsScreenTest : TingAppUiTestBase() {
             InMemoryTingPreferencesRepository(
                 TingPreferences(subscribedTopics = listOf("alerts", "proxmox")),
             )
-        initializer.topicStates.value =
-            mapOf(
-                "alerts" to TopicSubscriptionState.SUBSCRIBED,
-                "proxmox" to TopicSubscriptionState.FAILED,
+        val topicsManager =
+            FakeTopicsManager(
+                initialTopics = listOf("alerts", "proxmox"),
+                initialOverallState = TopicSubscriptionState.FAILED,
+                initialTopicStates =
+                    mapOf(
+                        "alerts" to TopicSubscriptionState.SUBSCRIBED,
+                        "proxmox" to TopicSubscriptionState.FAILED,
+                    ),
             )
-        initializer.state.value = TopicSubscriptionState.FAILED
 
         composeRule.setContent {
             TingTheme {
@@ -508,6 +516,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     preferencesRepository = prefsRepo,
+                    topicsManager = topicsManager,
                 )
             }
         }
@@ -533,11 +542,12 @@ class SettingsScreenTest : TingAppUiTestBase() {
             InMemoryTingPreferencesRepository(
                 TingPreferences(subscribedTopics = listOf("alerts", "proxmox")),
             )
-        initializer.topicStates.value =
-            mapOf(
-                "alerts" to TopicSubscriptionState.FAILED,
+        val topicsManager =
+            FakeTopicsManager(
+                initialTopics = listOf("alerts", "proxmox"),
+                initialOverallState = TopicSubscriptionState.FAILED,
+                initialTopicStates = mapOf("alerts" to TopicSubscriptionState.FAILED),
             )
-        initializer.state.value = TopicSubscriptionState.FAILED
 
         composeRule.setContent {
             TingTheme {
@@ -546,6 +556,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     preferencesRepository = prefsRepo,
+                    topicsManager = topicsManager,
                 )
             }
         }
@@ -597,11 +608,12 @@ class SettingsScreenTest : TingAppUiTestBase() {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `settings shows compact setup and health checklist reflecting permission and subscription state`() {
-        initializer.state.value = TopicSubscriptionState.FAILED
+        val topicsManager = FakeTopicsManager(initialOverallState = TopicSubscriptionState.FAILED)
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
                     preferencesRepository = InMemoryTingPreferencesRepository(),
+                    topicsManager = topicsManager,
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -681,6 +693,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val backupFile = File(context.cacheDir, "ting-backup.json").apply { delete() }
         val prefsRepo = InMemoryTingPreferencesRepository()
+        val topicsManager = FakeTopicsManager(initialTopics = prefsRepo.load().subscribedTopics)
         val retentionRepo =
             object : work.miron.ting.config.RetentionPreferencesRepository {
                 var current =
@@ -741,6 +754,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
                         configRepository = configRepo,
                         firebaseInitializer = initializer,
                         preferencesRepository = prefsRepo,
+                        topicsManager = topicsManager,
                         retentionPreferencesRepository = retentionRepo,
                         mutedSourceDao = db.mutedSourceDao(),
                         quietHoursRepository = quietRepo,
@@ -788,7 +802,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         )
         composeRule.onNodeWithTag("settings_restore_backup_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
-        assertEquals("restored-topic", prefsRepo.load().topicName)
+        assertEquals(listOf(listOf("restored-topic")), topicsManager.replacedTopics)
         assertTrue(prefsRepo.load().redactLockScreen)
         assertEquals(false, retentionRepo.load().enabled)
         assertEquals(1200, quietRepo.load().startMinuteOfDay)

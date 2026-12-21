@@ -34,7 +34,10 @@ import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
+import work.miron.ting.config.TopicsManager
+import work.miron.ting.config.TopicsState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.NotificationPresenter
@@ -261,6 +264,50 @@ class FakeFirebaseInitializer : FirebaseInitializer {
 
     override fun syncTopics(topics: List<String>) {
         syncedTopicsCalls.add(topics)
+    }
+}
+
+class FakeTopicsManager(
+    initialTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
+    initialOverallState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
+    initialTopicStates: Map<String, TopicSubscriptionState> = emptyMap(),
+) : TopicsManager {
+    val stateFlow =
+        MutableStateFlow(
+            TopicsState(
+                subscribedTopics = initialTopics,
+                overallState = initialOverallState,
+                topicStates = initialTopicStates,
+            ),
+        )
+    override val state: StateFlow<TopicsState> = stateFlow
+    val addedTopics = mutableListOf<String>()
+    val removedTopics = mutableListOf<String>()
+    val replacedTopics = mutableListOf<List<String>>()
+
+    override fun add(topic: String) {
+        addedTopics.add(topic)
+        val trimmed = topic.trim()
+        val current = stateFlow.value
+        if (trimmed !in current.subscribedTopics) {
+            stateFlow.value = current.copy(subscribedTopics = current.subscribedTopics + trimmed)
+        }
+    }
+
+    override fun remove(topic: String) {
+        removedTopics.add(topic)
+        val trimmed = topic.trim()
+        val current = stateFlow.value
+        stateFlow.value =
+            current.copy(
+                subscribedTopics = current.subscribedTopics.filterNot { it == trimmed },
+                topicStates = current.topicStates - trimmed,
+            )
+    }
+
+    override fun replaceAll(topics: List<String>) {
+        replacedTopics.add(topics)
+        stateFlow.value = stateFlow.value.copy(subscribedTopics = topics.distinct())
     }
 }
 

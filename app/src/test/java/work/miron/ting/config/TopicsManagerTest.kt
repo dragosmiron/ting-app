@@ -177,6 +177,39 @@ class TopicsManagerTest {
         assertTrue(client.unsubscribeCalls.isEmpty())
     }
 
+    @Test
+    fun `resubscribeAll resets state on project swap and ignores stale callbacks`() {
+        val prefs = InMemoryTingPreferencesRepository(TingPreferences(subscribedTopics = listOf("alerts", "proxmox")))
+        val client = FakeTopicSubscriptionClient(initialized = true)
+        val manager = DefaultTopicsManager(preferencesRepository = prefs, client = client)
+
+        manager.resubscribeAll(reset = true)
+        assertEquals(listOf("alerts", "proxmox"), client.subscribeCalls)
+        assertEquals(TopicSubscriptionState.PENDING, manager.state.value.overallState)
+
+        // Simulate Firebase project swap before first batch finishes
+        client.subscribeCalls.clear()
+        manager.resubscribeAll(reset = true)
+        assertEquals(listOf("alerts", "proxmox"), client.subscribeCalls)
+        assertEquals(TopicSubscriptionState.PENDING, manager.state.value.overallState)
+
+        // Retry only re-subscribes non-subscribed topics when reset = false
+        client.completeSubscribe("alerts", success = true)
+        client.completeSubscribe("proxmox", success = false)
+        assertEquals(listOf("proxmox"), manager.state.value.failedTopics)
+        client.subscribeCalls.clear()
+
+        manager.resubscribeAll(reset = false)
+        assertEquals(listOf("proxmox"), client.subscribeCalls)
+    }
+
+    @Test
+    fun `statusLabel lives on TopicSubscriptionState`() {
+        assertEquals("Subscribed", TopicSubscriptionState.SUBSCRIBED.statusLabel())
+        assertEquals("Pending", TopicSubscriptionState.PENDING.statusLabel())
+        assertEquals("Failed", TopicSubscriptionState.FAILED.statusLabel())
+    }
+
     private class FakeTopicSubscriptionClient(
         var initialized: Boolean = false,
     ) : TopicSubscriptionClient {
