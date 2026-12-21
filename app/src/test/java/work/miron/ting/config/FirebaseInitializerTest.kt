@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.fcm.HeartbeatWatchdog
 
 @RunWith(RobolectricTestRunner::class)
 class FirebaseInitializerTest {
@@ -31,7 +32,10 @@ class FirebaseInitializerTest {
             )
 
         initializer.initialize(sampleConfig)
-        assertEquals(listOf("alerts", "proxmox"), client.subscribeCalls)
+        assertEquals(
+            listOf("alerts", "proxmox", HeartbeatWatchdog.HEARTBEAT_TOPIC),
+            client.subscribeCalls,
+        )
         assertEquals(TopicSubscriptionState.PENDING, initializer.subscriptionState.value)
 
         client.completeSubscribe("alerts", success = true)
@@ -56,6 +60,7 @@ class FirebaseInitializerTest {
             )
 
         initializer.initialize(sampleConfig)
+        client.completeSubscribe(HeartbeatWatchdog.HEARTBEAT_TOPIC, success = true)
         client.completeSubscribe("alerts", success = true)
         client.completeSubscribe("proxmox", success = false)
 
@@ -86,6 +91,7 @@ class FirebaseInitializerTest {
             )
 
         initializer.initialize(sampleConfig)
+        client.completeSubscribe(HeartbeatWatchdog.HEARTBEAT_TOPIC, success = true)
         client.completeSubscribe("alerts", success = true)
         client.subscribeCalls.clear()
 
@@ -174,7 +180,10 @@ class FirebaseInitializerTest {
 
         initializer.syncTopics(listOf("proxmox", "backups"))
         assertEquals(listOf("alerts"), client.unsubscribeCalls)
-        assertEquals(listOf("alerts", "proxmox", "backups"), client.subscribeCalls)
+        assertEquals(
+            listOf("alerts", HeartbeatWatchdog.HEARTBEAT_TOPIC, "proxmox", "backups"),
+            client.subscribeCalls,
+        )
         client.completeSubscribe("proxmox", success = true)
         client.completeSubscribe("backups", success = true)
 

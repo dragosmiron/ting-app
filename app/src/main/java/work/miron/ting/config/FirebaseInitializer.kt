@@ -8,6 +8,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import work.miron.ting.fcm.HeartbeatWatchdog
 
 enum class TopicSubscriptionState {
     PENDING,
@@ -128,6 +129,7 @@ class AndroidFirebaseInitializer(
 ) : FirebaseInitializer {
     private val stateLock = Any()
     private var generation = 0L
+    private var heartbeatSubscribed = false
 
     private val _topicSubscriptionStates = MutableStateFlow<Map<String, TopicSubscriptionState>>(emptyMap())
     override val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>> =
@@ -141,19 +143,21 @@ class AndroidFirebaseInitializer(
         val topics = normalizedTopics(topicsProvider())
         synchronized(stateLock) {
             generation += 1L
+            heartbeatSubscribed = false
             _topicSubscriptionStates.value = emptyMap()
             if (topics.isEmpty()) {
                 updateOverallStateLocked()
-                return
             }
         }
         topics.forEach { subscribeToTopicInternal(it) }
+        subscribeToHeartbeatTopic()
     }
 
     override fun reinitialize(config: FirebaseConfig) {
         client.deleteApps()
         synchronized(stateLock) {
             generation += 1L
+            heartbeatSubscribed = false
             _topicSubscriptionStates.value = emptyMap()
         }
         initialize(config)
@@ -167,7 +171,14 @@ class AndroidFirebaseInitializer(
                 val current = _topicSubscriptionStates.value
                 topics.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
             }
+        val needsHeartbeat =
+            synchronized(stateLock) {
+                !heartbeatSubscribed
+            }
         toRetry.forEach { subscribeToTopicInternal(it) }
+        if (needsHeartbeat) {
+            subscribeToHeartbeatTopic()
+        }
     }
 
     override fun subscribeTopic(topic: String) {
@@ -239,6 +250,23 @@ class AndroidFirebaseInitializer(
                         updateOverallStateLocked()
                     }
                 }
+            },
+        )
+    }
+
+    private fun subscribeToHeartbeatTopic() {
+        val callGeneration = synchronized(stateLock) { generation }
+        client.subscribeToTopic(
+            topic = HeartbeatWatchdog.HEARTBEAT_TOPIC,
+            onSuccess = {
+                synchronized(stateLock) {
+                    if (callGeneration == generation) {
+                        heartbeatSubscribed = true
+                    }
+                }
+            },
+            onFailure = { e ->
+                Log.w(TAG, "Failed to subscribe to heartbeat topic '${HeartbeatWatchdog.HEARTBEAT_TOPIC}'", e)
             },
         )
     }
