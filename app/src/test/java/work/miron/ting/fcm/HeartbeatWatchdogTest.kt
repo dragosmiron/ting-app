@@ -2,6 +2,7 @@ package work.miron.ting.fcm
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -176,7 +177,13 @@ class HeartbeatWatchdogTest {
 
                 assertNull(result)
                 assertEquals(mapOf("neo2" to now), store.serverHeartbeats())
-                assertTrue(db.alertDao().getAllNewestFirst().isEmpty())
+                assertTrue(
+                    db
+                        .alertDao()
+                        .observeFilteredNewestFirst("", false, null, null)
+                        .first()
+                        .isEmpty(),
+                )
                 assertTrue(presenter.warnings.isEmpty())
             } finally {
                 db.close()

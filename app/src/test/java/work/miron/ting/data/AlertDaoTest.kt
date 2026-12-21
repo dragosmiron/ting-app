@@ -72,18 +72,18 @@ class AlertDaoTest {
         }
 
     @Test
-    fun `deleteByIds removes only targeted alerts and insertAll restores them`() =
+    fun `archiveByIds and insertAll restore targeted alerts`() =
         runBlocking {
             val id1 = dao.insert(sampleAlert(title = "A1", isRead = false, receivedAt = 1_000L))
             val id2 = dao.insert(sampleAlert(title = "A2", isRead = true, receivedAt = 2_000L))
             val id3 = dao.insert(sampleAlert(title = "A3", isRead = false, receivedAt = 3_000L))
             val snapshot = listOf(dao.getById(id1)!!, dao.getById(id3)!!)
 
-            dao.deleteByIds(listOf(id1, id3))
+            dao.archiveByIds(listOf(id1, id3), 4_000L)
 
-            assertNull(dao.getById(id1))
+            assertTrue(dao.getById(id1)!!.archived)
             assertEquals("A2", dao.getById(id2)?.title)
-            assertNull(dao.getById(id3))
+            assertTrue(dao.getById(id3)!!.archived)
 
             dao.insertAll(snapshot)
 
@@ -93,12 +93,12 @@ class AlertDaoTest {
         }
 
     @Test
-    fun `archiveById archives read-unread alert and clears snooze`() =
+    fun `archiveByIds archives read-unread alert and clears snooze`() =
         runBlocking {
             val id = dao.insert(sampleAlert(title = "A1", isRead = false, receivedAt = 1_000L))
             dao.setSnoozedUntil(id, 2_000L)
 
-            val archivedCount = dao.archiveById(id, 3_000L)
+            val archivedCount = dao.archiveByIds(listOf(id), 3_000L)
 
             assertEquals(1, archivedCount)
             val archived = dao.getById(id)!!
@@ -106,24 +106,24 @@ class AlertDaoTest {
             assertEquals(3_000L, archived.archivedAtEpochMs)
             assertTrue(archived.isRead)
             assertNull(archived.snoozedUntilEpochMs)
-            assertEquals(0, dao.observeAllNewestFirst().first().size)
+            assertEquals(0, dao.observeFilteredNewestFirst("", false, null, null).first().size)
             assertEquals(0, dao.observeUnreadCount().first())
-            assertEquals(0, dao.archiveById(id, 4_000L))
+            assertEquals(0, dao.archiveByIds(listOf(id), 4_000L))
         }
 
     @Test
-    fun `restoreById brings archived alert back as unread`() =
+    fun `restoreByIds brings archived alert back as unread`() =
         runBlocking {
             val id = dao.insert(sampleAlert(title = "A1", isRead = true, receivedAt = 1_000L))
-            dao.archiveById(id, 2_000L)
+            dao.archiveByIds(listOf(id), 2_000L)
 
-            assertEquals(1, dao.restoreById(id))
+            assertEquals(1, dao.restoreByIds(listOf(id)))
 
             val restored = dao.getById(id)!!
             assertFalse(restored.archived)
             assertNull(restored.archivedAtEpochMs)
             assertFalse(restored.isRead)
-            assertEquals(1, dao.observeAllNewestFirst().first().size)
+            assertEquals(1, dao.observeFilteredNewestFirst("", false, null, null).first().size)
         }
 
     @Test
@@ -131,7 +131,7 @@ class AlertDaoTest {
         runBlocking {
             val activeId = dao.insert(sampleAlert(title = "Active", isRead = true, receivedAt = 1_000L))
             val archivedId = dao.insert(sampleAlert(title = "Archived", isRead = true, receivedAt = 2_000L))
-            dao.archiveById(archivedId, 3_000L)
+            dao.archiveByIds(listOf(archivedId), 3_000L)
 
             assertEquals(0, dao.deleteArchivedByIds(listOf(activeId)))
             assertNotNull(dao.getById(activeId))
@@ -139,7 +139,7 @@ class AlertDaoTest {
             assertNull(dao.getById(archivedId))
 
             val anotherArchivedId = dao.insert(sampleAlert(title = "Archived2", isRead = true, receivedAt = 4_000L))
-            dao.archiveById(anotherArchivedId, 5_000L)
+            dao.archiveByIds(listOf(anotherArchivedId), 5_000L)
             assertEquals(1, dao.deleteAllArchived())
             assertNull(dao.getById(anotherArchivedId))
             assertNotNull(dao.getById(activeId))
@@ -150,7 +150,7 @@ class AlertDaoTest {
         runBlocking {
             val activeId = dao.insert(sampleAlert(title = "Active", isRead = false, receivedAt = 1_000L))
             val archivedId = dao.insert(sampleAlert(title = "Archived", isRead = true, receivedAt = 2_000L))
-            dao.archiveById(archivedId, 3_000L)
+            dao.archiveByIds(listOf(archivedId), 3_000L)
 
             val all = dao.getAllIncludingArchivedNewestFirst()
             assertEquals(listOf(archivedId, activeId), all.map { it.id })

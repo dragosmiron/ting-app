@@ -19,12 +19,6 @@ interface AlertDao {
     @Update
     suspend fun update(alert: AlertEntity)
 
-    @Query("SELECT * FROM alerts WHERE archived = 0 ORDER BY receivedAtEpochMs DESC, id DESC")
-    fun observeAllNewestFirst(): Flow<List<AlertEntity>>
-
-    @Query("SELECT * FROM alerts WHERE archived = 0 ORDER BY receivedAtEpochMs DESC, id DESC")
-    suspend fun getAllNewestFirst(): List<AlertEntity>
-
     @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
     suspend fun getAllIncludingArchivedNewestFirst(): List<AlertEntity>
 
@@ -101,12 +95,6 @@ interface AlertDao {
     @Query("SELECT * FROM alerts WHERE snoozedUntilEpochMs IS NOT NULL AND isRead = 0 AND archived = 0")
     suspend fun getPendingSnoozedAlerts(): List<AlertEntity>
 
-    @Query("DELETE FROM alerts WHERE id = :id AND archived = 0")
-    suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM alerts WHERE id IN (:ids) AND archived = 0")
-    suspend fun deleteByIds(ids: List<Long>)
-
     @Query(
         """
         UPDATE alerts
@@ -145,18 +133,6 @@ interface AlertDao {
 
     @Query(
         """
-        UPDATE alerts
-        SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs, isRead = 1, snoozedUntilEpochMs = NULL
-        WHERE id = :id AND archived = 0
-        """,
-    )
-    suspend fun archiveById(
-        id: Long,
-        archivedAtEpochMs: Long,
-    ): Int
-
-    @Query(
-        """
         UPDATE alerts SET archived = 1, archivedAtEpochMs = :archivedAtEpochMs,
         isRead = 1, snoozedUntilEpochMs = NULL WHERE archived = 0
         """,
@@ -173,11 +149,6 @@ interface AlertDao {
         ids: List<Long>,
         archivedAtEpochMs: Long,
     ): Int
-
-    @Query(
-        "UPDATE alerts SET archived = 0, archivedAtEpochMs = NULL, isRead = 0 WHERE id = :id AND archived = 1",
-    )
-    suspend fun restoreById(id: Long): Int
 
     @Query(
         "UPDATE alerts SET archived = 0, archivedAtEpochMs = NULL, isRead = 0 WHERE id IN (:ids) AND archived = 1",

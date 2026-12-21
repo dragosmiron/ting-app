@@ -163,7 +163,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("source_chip_gatus").performClick()
         composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
-        runBlocking { db.alertDao().deleteById(1L) }
+        runBlocking { db.alertDao().archiveByIds(listOf(1L), System.currentTimeMillis()) }
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_filtered_inbox"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("No alerts for gatus", substring = true).assertIsDisplayed()
@@ -305,7 +305,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.waitUntilDoesNotExist(hasText("Alert 25"), timeoutMillis = 5_000)
 
         runBlocking {
-            db.alertDao().deleteById(topAlertId)
+            db.alertDao().archiveByIds(listOf(topAlertId), System.currentTimeMillis())
         }
         composeRule.waitForIdle()
 

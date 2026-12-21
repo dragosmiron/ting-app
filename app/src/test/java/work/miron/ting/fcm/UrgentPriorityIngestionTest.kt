@@ -82,7 +82,7 @@ class UrgentPriorityIngestionTest {
                 1,
                 db
                     .alertDao()
-                    .observeAllNewestFirst()
+                    .observeFilteredNewestFirst("", false, null, null)
                     .first()
                     .size,
             )
@@ -94,7 +94,7 @@ class UrgentPriorityIngestionTest {
                 2,
                 db
                     .alertDao()
-                    .observeAllNewestFirst()
+                    .observeFilteredNewestFirst("", false, null, null)
                     .first()
                     .size,
             )

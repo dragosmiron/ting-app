@@ -1,5 +1,7 @@
 package work.miron.ting.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,10 +12,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import work.miron.ting.data.AlertEntity
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ArchivedScreen(
     archivedAlerts: List<AlertEntity>,
@@ -43,6 +47,9 @@ fun ArchivedScreen(
     onDeleteAllPermanently: () -> Unit,
 ) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    val inSelectionMode = selectedIds.isNotEmpty()
+    val validSelectedIds = selectedIds.filter { id -> archivedAlerts.any { it.id == id } }.toSet()
 
     if (confirmDeleteAll) {
         AlertDialog(
@@ -58,6 +65,7 @@ fun ArchivedScreen(
                 TextButton(
                     onClick = {
                         confirmDeleteAll = false
+                        selectedIds = emptySet()
                         onDeleteAllPermanently()
                     },
                     modifier = Modifier.testTag("confirm_delete_all_archived"),
@@ -75,24 +83,60 @@ fun ArchivedScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Archived") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("archived_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (archivedAlerts.isNotEmpty()) {
-                        TextButton(
-                            onClick = { confirmDeleteAll = true },
-                            modifier = Modifier.testTag("delete_all_archived_button"),
+            if (inSelectionMode && validSelectedIds.isNotEmpty()) {
+                TopAppBar(
+                    title = { Text("${validSelectedIds.size} selected") },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { selectedIds = emptySet() },
+                            modifier = Modifier.testTag("archived_clear_selection_button"),
                         ) {
-                            Text("Delete all")
+                            Icon(Icons.Default.Close, contentDescription = "Clear selection")
                         }
-                    }
-                },
-            )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                val ids = validSelectedIds.toList()
+                                selectedIds = emptySet()
+                                onRestore(ids)
+                            },
+                            modifier = Modifier.testTag("restore_selected_archived_button"),
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = "Restore selected")
+                        }
+                        IconButton(
+                            onClick = {
+                                val ids = validSelectedIds.toList()
+                                selectedIds = emptySet()
+                                onDeletePermanently(ids)
+                            },
+                            modifier = Modifier.testTag("delete_selected_archived_button"),
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete selected permanently")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("Archived") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("archived_back_button")) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (archivedAlerts.isNotEmpty()) {
+                            TextButton(
+                                onClick = { confirmDeleteAll = true },
+                                modifier = Modifier.testTag("delete_all_archived_button"),
+                            ) {
+                                Text("Delete all")
+                            }
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         if (archivedAlerts.isEmpty()) {
@@ -120,11 +164,23 @@ fun ArchivedScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(archivedAlerts, key = { it.id }) { alert ->
+                    val isSelected = alert.id in validSelectedIds
+                    val toggleSelection = {
+                        selectedIds =
+                            if (isSelected) {
+                                validSelectedIds - alert.id
+                            } else {
+                                validSelectedIds + alert.id
+                            }
+                    }
                     Card(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .testTag("archived_alert_${alert.id}"),
+                                .combinedClickable(
+                                    onClick = { if (inSelectionMode) toggleSelection() },
+                                    onLongClick = toggleSelection,
+                                ).testTag("archived_alert_${alert.id}"),
                     ) {
                         Row(
                             modifier =
@@ -133,6 +189,13 @@ fun ArchivedScreen(
                                     .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (inSelectionMode) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { toggleSelection() },
+                                    modifier = Modifier.testTag("select_archived_${alert.id}"),
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = alert.title.ifBlank { "Ting Alert" },
@@ -153,17 +216,19 @@ fun ArchivedScreen(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = { onRestore(listOf(alert.id)) },
-                                modifier = Modifier.testTag("restore_archived_${alert.id}"),
-                            ) {
-                                Icon(Icons.Default.Restore, contentDescription = "Restore alert")
-                            }
-                            IconButton(
-                                onClick = { onDeletePermanently(listOf(alert.id)) },
-                                modifier = Modifier.testTag("delete_archived_${alert.id}"),
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete permanently")
+                            if (!inSelectionMode) {
+                                IconButton(
+                                    onClick = { onRestore(listOf(alert.id)) },
+                                    modifier = Modifier.testTag("restore_archived_${alert.id}"),
+                                ) {
+                                    Icon(Icons.Default.Restore, contentDescription = "Restore alert")
+                                }
+                                IconButton(
+                                    onClick = { onDeletePermanently(listOf(alert.id)) },
+                                    modifier = Modifier.testTag("delete_archived_${alert.id}"),
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete permanently")
+                                }
                             }
                         }
                     }

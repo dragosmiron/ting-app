@@ -127,16 +127,16 @@ class AlertTransitionsCoordinatorSnoozeTest {
         }
 
     @Test
-    fun `deleting alert cancels scheduled reminder and skips firing`() =
+    fun `archiving alert cancels scheduled reminder and skips firing`() =
         runTest {
             val id = insertAlert()
             val transitions = coordinator()
             transitions.snooze(id, SnoozePreset.HOURS_3)
 
-            transitions.delete(listOf(id))
+            transitions.archive(listOf(id))
             transitions.fireReminder(id)
 
-            assertNull(db.alertDao().getById(id))
+            assertTrue(db.alertDao().getById(id)!!.archived)
             assertTrue(scheduler.cancelled.contains(id))
             assertTrue(presenter.presented.isEmpty())
         }

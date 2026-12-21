@@ -331,7 +331,7 @@ fun InboxScreen(
                                 contentDescription = "Settings",
                             )
                         }
-                        if (alerts.isNotEmpty()) {
+                        if (alerts.isNotEmpty() || archivedCount > 0) {
                             Box {
                                 IconButton(
                                     onClick = { overflowExpanded = true },

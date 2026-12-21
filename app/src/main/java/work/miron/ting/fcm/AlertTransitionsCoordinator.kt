@@ -33,11 +33,6 @@ class AlertTransitionsCoordinator(
         chunkedWrite(alertIds) { chunk -> alertDao.markUnreadByIds(chunk) }
     }
 
-    suspend fun delete(alertIds: List<Long>) {
-        chunkedWrite(alertIds) { chunk -> alertDao.deleteByIds(chunk) }
-        cancelSideEffects(alertIds)
-    }
-
     suspend fun archive(alertIds: List<Long>) {
         val now = clockEpochMs()
         chunkedWrite(alertIds) { chunk -> alertDao.archiveByIds(chunk, now) }
@@ -77,8 +72,6 @@ class AlertTransitionsCoordinator(
         }
         return transitioned
     }
-
-    suspend fun clearAll() = clearWith { alertDao.deleteAll() }
 
     suspend fun snooze(
         alertId: Long,

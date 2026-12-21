@@ -25,6 +25,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -792,7 +793,14 @@ class SettingsScreenTest : TingAppUiTestBase() {
         assertEquals(false, retentionRepo.load().enabled)
         assertEquals(1200, quietRepo.load().startMinuteOfDay)
         runBlocking {
-            assertEquals(listOf("gatus"), db.mutedSourceDao().getAll().map { it.source })
+            assertEquals(
+                listOf("gatus"),
+                db
+                    .mutedSourceDao()
+                    .observeAll()
+                    .first()
+                    .map { it.source },
+            )
         }
     }
 }

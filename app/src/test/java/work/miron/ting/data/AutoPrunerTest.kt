@@ -82,7 +82,7 @@ class AutoPrunerTest {
 
             val pruner = AutoPruner(dao, repo, clockEpochMs = { TimeUnit.DAYS.toMillis(10) })
             assertEquals(0, pruner.pruneIfEnabled())
-            assertEquals(1, dao.observeAllNewestFirst().first().size)
+            assertEquals(1, dao.observeFilteredNewestFirst("", false, null, null).first().size)
         }
 
     @Test
@@ -155,7 +155,7 @@ class AutoPrunerTest {
             assertFalse(dao.getById(tooOldUnreadId)?.archived == true)
             assertFalse(dao.getById(recentRead2Id)?.archived == true)
 
-            val remaining = dao.observeAllNewestFirst().first().map { it.title }
+            val remaining = dao.observeFilteredNewestFirst("", false, null, null).first().map { it.title }
             assertEquals(listOf("Recent Read 2", "Too Old Unread"), remaining)
         }
 
