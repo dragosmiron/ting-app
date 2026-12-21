@@ -18,11 +18,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.GoogleServicesParser
 
@@ -43,6 +47,7 @@ fun FirebaseConfigEditor(
     onConfigSubmitted: (FirebaseConfig) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showManualForm by remember { mutableStateOf(false) }
     var projectId by remember(initialConfig) { mutableStateOf(initialConfig?.projectId.orEmpty()) }
     var applicationId by remember(initialConfig) { mutableStateOf(initialConfig?.applicationId.orEmpty()) }
@@ -55,27 +60,30 @@ fun FirebaseConfigEditor(
             contract = ActivityResultContracts.OpenDocument(),
         ) { uri: Uri? ->
             if (uri == null) return@rememberLauncherForActivityResult
-            val rawJson =
-                runCatching {
-                    context.contentResolver
-                        .openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                }.getOrNull()
+            scope.launch {
+                val rawResult =
+                    withContext(Dispatchers.IO) {
+                        readTextWithLimit(context, uri, MAX_BACKUP_BYTES)
+                    }
+                val rawJson =
+                    rawResult.getOrElse { err ->
+                        withContext(Dispatchers.Main) {
+                            errorMessage = err.message ?: "Unable to read the selected file."
+                        }
+                        return@launch
+                    }
 
-            if (rawJson == null) {
-                errorMessage = "Unable to read the selected file."
-                return@rememberLauncherForActivityResult
-            }
-
-            GoogleServicesParser
-                .parse(rawJson)
-                .onSuccess { parsed ->
-                    errorMessage = null
-                    onConfigSubmitted(parsed)
-                }.onFailure { err ->
-                    errorMessage = err.message ?: "Invalid google-services.json"
+                val parsedResult = GoogleServicesParser.parse(rawJson)
+                withContext(Dispatchers.Main) {
+                    parsedResult
+                        .onSuccess { parsed ->
+                            errorMessage = null
+                            onConfigSubmitted(parsed)
+                        }.onFailure { err ->
+                            errorMessage = err.message ?: "Invalid google-services.json"
+                        }
                 }
+            }
         }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

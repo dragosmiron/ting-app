@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
@@ -35,6 +36,7 @@ import work.miron.ting.fcm.NoOpNotificationPresenter
 import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.ServerHeartbeatStatus
 
 @Composable
 fun TingAppRoot(
@@ -50,6 +52,10 @@ fun TingAppRoot(
     retentionPreferencesRepository: RetentionPreferencesRepository? = null,
     hasExactAlarmPermission: Boolean = true,
     onRequestExactAlarmPermission: () -> Unit = {},
+    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    heartbeatBaselineStale: Boolean = false,
+    onForgetHeartbeatServer: ((String) -> Unit)? = null,
+    onOnboardingComplete: () -> Unit = {},
     mutedSourceDao: MutedSourceDao? = null,
     quietHoursRepository: QuietHoursRepository? = null,
     alertTransitions: AlertTransitionsCoordinator =
@@ -61,15 +67,7 @@ fun TingAppRoot(
                 notificationPolicy = NotificationPolicy(),
             )
         },
-) {
-    val navController = rememberNavController()
-    val scope = rememberCoroutineScope()
-    var currentConfig by remember { mutableStateOf(configRepository.load()) }
-    var retentionPrefs by remember(retentionPreferencesRepository) {
-        mutableStateOf(retentionPreferencesRepository?.load() ?: RetentionPreferences())
-    }
-    var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
-    val autoPruner =
+    autoPruner: AutoPruner? =
         remember(alertDao, retentionPreferencesRepository, alertTransitions) {
             retentionPreferencesRepository?.let {
                 AutoPruner(
@@ -78,7 +76,80 @@ fun TingAppRoot(
                     alertTransitions = alertTransitions,
                 )
             }
+        },
+) {
+    val deps =
+        remember(
+            alertDao,
+            configRepository,
+            firebaseInitializer,
+            notificationPresenter,
+            preferencesRepository,
+            retentionPreferencesRepository,
+            mutedSourceDao,
+            quietHoursRepository,
+            alertTransitions,
+            autoPruner,
+        ) {
+            TingAppDependencies(
+                alertDao = alertDao,
+                configRepository = configRepository,
+                firebaseInitializer = firebaseInitializer,
+                notificationPresenter = notificationPresenter,
+                preferencesRepository = preferencesRepository,
+                retentionPreferencesRepository = retentionPreferencesRepository,
+                mutedSourceDao = mutedSourceDao,
+                quietHoursRepository = quietHoursRepository,
+                alertTransitions = alertTransitions,
+                autoPruner = autoPruner,
+            )
         }
+    TingAppRoot(
+        deps = deps,
+        deepLinkAlertId = deepLinkAlertId,
+        onDeepLinkConsumed = onDeepLinkConsumed,
+        hasNotificationPermission = hasNotificationPermission,
+        onRequestNotificationPermission = onRequestNotificationPermission,
+        hasExactAlarmPermission = hasExactAlarmPermission,
+        onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+        serverHeartbeats = serverHeartbeats,
+        heartbeatBaselineStale = heartbeatBaselineStale,
+        onForgetHeartbeatServer = onForgetHeartbeatServer,
+        onOnboardingComplete = onOnboardingComplete,
+    )
+}
+
+@Composable
+fun TingAppRoot(
+    deps: TingAppDependencies,
+    deepLinkAlertId: Long? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    hasExactAlarmPermission: Boolean = true,
+    onRequestExactAlarmPermission: () -> Unit = {},
+    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    heartbeatBaselineStale: Boolean = false,
+    onForgetHeartbeatServer: ((String) -> Unit)? = null,
+    onOnboardingComplete: () -> Unit = {},
+) {
+    val alertDao = deps.alertDao
+    val configRepository = deps.configRepository
+    val firebaseInitializer = deps.firebaseInitializer
+    val notificationPresenter = deps.notificationPresenter
+    val preferencesRepository = deps.preferencesRepository
+    val retentionPreferencesRepository = deps.retentionPreferencesRepository
+    val mutedSourceDao = deps.mutedSourceDao
+    val quietHoursRepository = deps.quietHoursRepository
+    val alertTransitions = deps.alertTransitions
+    val autoPruner = deps.autoPruner
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+    var currentConfig by remember { mutableStateOf(configRepository.load()) }
+    var retentionPrefs by remember(retentionPreferencesRepository) {
+        mutableStateOf(retentionPreferencesRepository?.load() ?: RetentionPreferences())
+    }
+    var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(autoPruner) {
         autoPruner?.pruneIfEnabled()
     }
@@ -102,6 +173,7 @@ fun TingAppRoot(
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
     val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
+    val archivedCount by alertDao.observeArchivedCount().collectAsStateWithLifecycle(initialValue = 0)
     val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
     val topicSubscriptionStates by firebaseInitializer.topicSubscriptionStates.collectAsStateWithLifecycle()
     val allMutedSources by remember(mutedSourceDao) {
@@ -193,6 +265,7 @@ fun TingAppRoot(
                     configRepository.save(config)
                     firebaseInitializer.reinitialize(config)
                     currentConfig = config
+                    onOnboardingComplete()
                     onRequestNotificationPermission()
                     navController.navigate(ROUTE_INBOX) {
                         popUpTo(ROUTE_ONBOARDING) { inclusive = true }
@@ -264,10 +337,14 @@ fun TingAppRoot(
                 },
                 onClearAll = archiveFilteredAlerts,
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                archivedCount = archivedCount,
+                onOpenArchived = { navController.navigate(ROUTE_ARCHIVED) },
                 hasNotificationPermission = hasNotificationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 hasExactAlarmPermission = hasExactAlarmPermission,
                 onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                serverHeartbeats = serverHeartbeats,
+                heartbeatBaselineStale = heartbeatBaselineStale,
                 hasFirebaseConfig = currentConfig != null,
                 subscribedTopics = preferences.subscribedTopics,
                 topicSubscriptionStates = topicSubscriptionStates,
@@ -293,7 +370,7 @@ fun TingAppRoot(
                 alertDao.observeById(alertId)
             }.collectAsStateWithLifecycle(initialValue = null)
             var isDeleting by remember(alertId) { mutableStateOf(false) }
-            var hasMarkedRead by remember(alertId) { mutableStateOf(false) }
+            var hasMarkedRead by rememberSaveable(alertId) { mutableStateOf(false) }
             LaunchedEffect(alertId, alert) {
                 val loaded = alert
                 if (loaded != null) {
@@ -352,6 +429,19 @@ fun TingAppRoot(
             )
         }
 
+        composable(ROUTE_ARCHIVED) {
+            val archivedAlerts by alertDao
+                .observeArchivedNewestFirst()
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            ArchivedScreen(
+                archivedAlerts = archivedAlerts,
+                onBack = { navController.popBackStack() },
+                onRestore = { ids -> scope.launch { alertTransitions.restoreArchived(ids) } },
+                onDeletePermanently = { ids -> scope.launch { alertTransitions.deleteArchived(ids) } },
+                onDeleteAllPermanently = { scope.launch { alertTransitions.deleteAllArchived() } },
+            )
+        }
+
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
@@ -387,6 +477,9 @@ fun TingAppRoot(
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         hasExactAlarmPermission = hasExactAlarmPermission,
                         onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+                        serverHeartbeats = serverHeartbeats,
+                        heartbeatBaselineStale = heartbeatBaselineStale,
+                        onForgetHeartbeatServer = onForgetHeartbeatServer,
                         subscriptionState = subscriptionState,
                         topicSubscriptionStates = topicSubscriptionStates,
                         onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
@@ -447,4 +540,5 @@ fun TingAppRoot(
 private const val ROUTE_ONBOARDING = "onboarding"
 private const val ROUTE_INBOX = "inbox"
 private const val ROUTE_DETAIL = "detail/{alertId}"
+private const val ROUTE_ARCHIVED = "archived"
 private const val ROUTE_SETTINGS = "settings"

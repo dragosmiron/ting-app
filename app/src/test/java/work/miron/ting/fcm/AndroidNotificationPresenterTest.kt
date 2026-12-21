@@ -398,7 +398,7 @@ class AndroidNotificationPresenterTest {
         assertEquals("ting_alerts_urgent", urgentPosted.channelId)
         val highPosted = shadowManager.getNotification(91)
         assertNotNull(highPosted)
-        assertEquals(AndroidNotificationPresenter.CHANNEL_HIGH, highPosted.channelId)
+        assertEquals(NotificationChannels.CHANNEL_HIGH, highPosted.channelId)
     }
 
     @Test

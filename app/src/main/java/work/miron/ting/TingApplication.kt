@@ -17,9 +17,13 @@ import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
 import work.miron.ting.fcm.AlertIngestionCoordinator
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.AndroidNotificationPresenter
+import work.miron.ting.fcm.HeartbeatStore
+import work.miron.ting.fcm.HeartbeatWatchdog
 import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.SharedPreferencesHeartbeatStore
 import work.miron.ting.fcm.SnoozeScheduler
+import work.miron.ting.ui.TingAppDependencies
 
 class TingApplication : Application() {
     val configRepository: FirebaseConfigRepository by lazy {
@@ -72,6 +76,10 @@ class TingApplication : Application() {
         )
     }
 
+    val heartbeatStore: HeartbeatStore by lazy {
+        SharedPreferencesHeartbeatStore(this)
+    }
+
     val ingestionCoordinator: AlertIngestionCoordinator by lazy {
         AlertIngestionCoordinator(
             alertDao = database.alertDao(),
@@ -79,6 +87,7 @@ class TingApplication : Application() {
             notificationPresenter = notificationPresenter,
             autoPruner = autoPruner,
             notificationPolicy = notificationPolicy,
+            heartbeatStore = heartbeatStore,
         )
     }
 
@@ -95,6 +104,21 @@ class TingApplication : Application() {
         )
     }
 
+    val uiDependencies: TingAppDependencies by lazy {
+        TingAppDependencies(
+            alertDao = database.alertDao(),
+            configRepository = configRepository,
+            firebaseInitializer = firebaseInitializer,
+            notificationPresenter = notificationPresenter,
+            preferencesRepository = preferencesRepository,
+            retentionPreferencesRepository = retentionPreferencesRepository,
+            mutedSourceDao = database.mutedSourceDao(),
+            quietHoursRepository = quietHoursRepository,
+            alertTransitions = alertTransitions,
+            autoPruner = autoPruner,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         notificationPresenter.ensureChannels()
@@ -103,6 +127,8 @@ class TingApplication : Application() {
         val savedConfig = configRepository.load()
         if (savedConfig != null) {
             firebaseInitializer.initialize(savedConfig)
+            heartbeatStore.ensureBaseline()
+            HeartbeatWatchdog.schedule(this)
         }
     }
 }

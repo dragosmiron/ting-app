@@ -11,6 +11,8 @@ private const val MIN_RESPONSE_CODE = 200
 private const val READ_BUFFER_BYTES = 8192
 
 private const val IMAGE_TIMEOUT_MS = 3_000
+private const val NANOS_PER_MILLISECOND = 1_000_000L
+private const val IMAGE_DEADLINE_NANOS = IMAGE_TIMEOUT_MS * NANOS_PER_MILLISECOND
 private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 private const val MAX_BITMAP_DIMENSION = 1024
 
@@ -33,14 +35,17 @@ fun loadAlertBitmap(rawUrl: String): Bitmap? =
             }
         try {
             if (conn.responseCode !in MIN_RESPONSE_CODE..MAX_RESPONSE_CODE) return null
+            val deadlineNanos = System.nanoTime() + IMAGE_DEADLINE_NANOS
             val bytes =
                 conn.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
                     val buf = ByteArray(READ_BUFFER_BYTES)
                     var total = 0
                     while (true) {
+                        if (System.nanoTime() >= deadlineNanos) return null
                         val read = input.read(buf)
                         if (read <= 0) break
+                        if (System.nanoTime() >= deadlineNanos) return null
                         total += read
                         if (total > MAX_IMAGE_BYTES) return null
                         out.write(buf, 0, read)

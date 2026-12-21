@@ -18,7 +18,6 @@ enum class TopicSubscriptionState {
 interface FirebaseInitializer {
     val subscriptionState: StateFlow<TopicSubscriptionState>
     val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>>
-        get() = MutableStateFlow(emptyMap())
 
     fun initialize(config: FirebaseConfig)
 
@@ -26,16 +25,16 @@ interface FirebaseInitializer {
 
     fun retryTopicSubscription()
 
-    fun subscribeTopic(topic: String) {}
+    fun subscribeTopic(topic: String)
 
-    fun unsubscribeTopic(topic: String) {}
+    fun unsubscribeTopic(topic: String)
 
-    fun syncTopics(topics: List<String>) {}
+    fun syncTopics(topics: List<String>)
+}
 
-    fun retryFailedTopicSubscription() {
-        if (subscriptionState.value == TopicSubscriptionState.FAILED) {
-            retryTopicSubscription()
-        }
+fun FirebaseInitializer.retryFailedTopicSubscription() {
+    if (subscriptionState.value == TopicSubscriptionState.FAILED) {
+        retryTopicSubscription()
     }
 }
 
@@ -128,6 +127,7 @@ class AndroidFirebaseInitializer(
     private val client: TopicSubscriptionClient = AndroidTopicSubscriptionClient(context),
 ) : FirebaseInitializer {
     private val stateLock = Any()
+    private var generation = 0L
 
     private val _topicSubscriptionStates = MutableStateFlow<Map<String, TopicSubscriptionState>>(emptyMap())
     override val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>> =
@@ -140,6 +140,7 @@ class AndroidFirebaseInitializer(
         client.initializeApp(config)
         val topics = normalizedTopics(topicsProvider())
         synchronized(stateLock) {
+            generation += 1L
             _topicSubscriptionStates.value = emptyMap()
             if (topics.isEmpty()) {
                 updateOverallStateLocked()
@@ -152,6 +153,7 @@ class AndroidFirebaseInitializer(
     override fun reinitialize(config: FirebaseConfig) {
         client.deleteApps()
         synchronized(stateLock) {
+            generation += 1L
             _topicSubscriptionStates.value = emptyMap()
         }
         initialize(config)
@@ -210,15 +212,18 @@ class AndroidFirebaseInitializer(
     }
 
     private fun subscribeToTopicInternal(topic: String) {
-        synchronized(stateLock) {
-            _topicSubscriptionStates.value = _topicSubscriptionStates.value + (topic to TopicSubscriptionState.PENDING)
-            updateOverallStateLocked()
-        }
+        val callGeneration =
+            synchronized(stateLock) {
+                _topicSubscriptionStates.value =
+                    _topicSubscriptionStates.value + (topic to TopicSubscriptionState.PENDING)
+                updateOverallStateLocked()
+                generation
+            }
         client.subscribeToTopic(
             topic = topic,
             onSuccess = {
                 synchronized(stateLock) {
-                    if (topic in _topicSubscriptionStates.value) {
+                    if (callGeneration == generation && topic in _topicSubscriptionStates.value) {
                         _topicSubscriptionStates.value =
                             _topicSubscriptionStates.value + (topic to TopicSubscriptionState.SUBSCRIBED)
                         updateOverallStateLocked()
@@ -228,7 +233,7 @@ class AndroidFirebaseInitializer(
             onFailure = { e ->
                 Log.w(TAG, "Failed to subscribe to topic '$topic'", e)
                 synchronized(stateLock) {
-                    if (topic in _topicSubscriptionStates.value) {
+                    if (callGeneration == generation && topic in _topicSubscriptionStates.value) {
                         _topicSubscriptionStates.value =
                             _topicSubscriptionStates.value + (topic to TopicSubscriptionState.FAILED)
                         updateOverallStateLocked()

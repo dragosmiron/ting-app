@@ -6,6 +6,7 @@ import work.miron.ting.config.SettingsBackup
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.MutedSourceEntity
+import work.miron.ting.fcm.ServerHeartbeatStatus
 
 data class SettingsPrivacyState(
     val redactLockScreen: Boolean = false,
@@ -19,6 +20,9 @@ data class SettingsHealthState(
     val onRequestNotificationPermission: () -> Unit = {},
     val hasExactAlarmPermission: Boolean = true,
     val onRequestExactAlarmPermission: () -> Unit = {},
+    val serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    val heartbeatBaselineStale: Boolean = false,
+    val onForgetHeartbeatServer: ((String) -> Unit)? = null,
     val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     val topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     val onRetryTopicSubscription: () -> Unit = {},

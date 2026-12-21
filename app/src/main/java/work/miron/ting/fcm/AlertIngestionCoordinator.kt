@@ -14,6 +14,7 @@ private const val EPOCH_MILLIS_THRESHOLD = 1_000_000_000_000L
 private const val MILLIS_PER_SECOND = 1000L
 private const val TOPIC_PREFIX = "/topics/"
 
+@Suppress("LongParameterList")
 class AlertIngestionCoordinator(
     private val alertDao: AlertDao,
     private val alertTransitions: AlertTransitionsCoordinator,
@@ -21,22 +22,31 @@ class AlertIngestionCoordinator(
     private val notificationPolicy: NotificationPolicy,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val autoPruner: AutoPruner? = null,
+    private val heartbeatStore: HeartbeatStore? = null,
 ) {
     suspend fun ingest(
         data: Map<String, String>,
         from: String? = null,
     ): AlertEntity? {
         val nowEpochMs = clockEpochMs()
+        if (data["heartbeat"]?.trim()?.equals("true", ignoreCase = true) == true) {
+            val serverId = data["server_id"]?.trim()?.takeIf { it.isNotEmpty() } ?: HeartbeatWatchdog.DEFAULT_SERVER_ID
+            heartbeatStore?.recordHeartbeat(serverId, nowEpochMs)
+            return null
+        }
         val dedupeKey = data["dedupe_key"]?.trim()?.takeIf { it.isNotEmpty() }
         val isClear = data["clear"]?.trim()?.equals("true", ignoreCase = true) == true
         return if (isClear) {
             clearMatching(dedupeKey)
         } else {
             val payload = parsePayload(data, from, nowEpochMs)
-            val persisted = updateOrInsert(dedupeKey, payload)
+            val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
+            val persisted = updateOrInsert(existing, dedupeKey, payload)
             val decision = notificationPolicy.evaluate(persisted)
             if (decision.postsToShade) {
                 notificationPresenter.present(persisted, decision)
+            } else if (existing != null) {
+                notificationPresenter.cancel(persisted.id)
             }
             autoPruner?.pruneIfEnabled()
             persisted
@@ -49,10 +59,10 @@ class AlertIngestionCoordinator(
     }
 
     private suspend fun updateOrInsert(
+        existing: AlertEntity?,
         dedupeKey: String?,
         payload: ParsedAlertPayload,
     ): AlertEntity {
-        val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
         val draft =
             AlertEntity(
                 title = payload.title,

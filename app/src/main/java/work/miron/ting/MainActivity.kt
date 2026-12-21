@@ -16,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import work.miron.ting.config.retryFailedTopicSubscription
+import work.miron.ting.fcm.HeartbeatWatchdog
+import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.ui.TingAppRoot
 import work.miron.ting.ui.theme.TingTheme
 
@@ -23,6 +26,8 @@ class MainActivity : ComponentActivity() {
     private var deepLinkAlertId by mutableStateOf<Long?>(null)
     private var hasNotificationPermission by mutableStateOf(true)
     private var hasExactAlarmPermission by mutableStateOf(true)
+    private var serverHeartbeats by mutableStateOf<List<ServerHeartbeatStatus>>(emptyList())
+    private var heartbeatBaselineStale by mutableStateOf(false)
 
     private val requestNotificationPermission =
         registerForActivityResult(
@@ -39,24 +44,28 @@ class MainActivity : ComponentActivity() {
         hasExactAlarmPermission = checkExactAlarmPermission()
 
         val app = application as TingApplication
+        refreshHeartbeatStatus(app)
         setContent {
             TingTheme {
                 TingAppRoot(
-                    alertDao = app.database.alertDao(),
-                    configRepository = app.configRepository,
-                    firebaseInitializer = app.firebaseInitializer,
-                    notificationPresenter = app.notificationPresenter,
-                    preferencesRepository = app.preferencesRepository,
+                    deps = app.uiDependencies,
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
                     hasNotificationPermission = hasNotificationPermission,
                     onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
-                    retentionPreferencesRepository = app.retentionPreferencesRepository,
                     hasExactAlarmPermission = hasExactAlarmPermission,
                     onRequestExactAlarmPermission = { requestExactAlarmPermissionIfNeeded() },
-                    mutedSourceDao = app.database.mutedSourceDao(),
-                    quietHoursRepository = app.quietHoursRepository,
-                    alertTransitions = app.alertTransitions,
+                    serverHeartbeats = serverHeartbeats,
+                    heartbeatBaselineStale = heartbeatBaselineStale,
+                    onForgetHeartbeatServer = { serverId ->
+                        app.heartbeatStore.forgetServer(serverId)
+                        refreshHeartbeatStatus(app)
+                    },
+                    onOnboardingComplete = {
+                        app.heartbeatStore.ensureBaseline()
+                        HeartbeatWatchdog.schedule(app)
+                        refreshHeartbeatStatus(app)
+                    },
                 )
             }
         }
@@ -67,7 +76,15 @@ class MainActivity : ComponentActivity() {
         hasNotificationPermission = checkNotificationPermission()
         hasExactAlarmPermission = checkExactAlarmPermission()
         val app = application as TingApplication
+        refreshHeartbeatStatus(app)
         app.firebaseInitializer.retryFailedTopicSubscription()
+    }
+
+    private fun refreshHeartbeatStatus(app: TingApplication) {
+        serverHeartbeats = HeartbeatWatchdog.statuses(app.heartbeatStore)
+        heartbeatBaselineStale =
+            app.configRepository.load() != null &&
+            HeartbeatWatchdog.isBaselineStale(app.heartbeatStore)
     }
 
     override fun onNewIntent(intent: Intent) {

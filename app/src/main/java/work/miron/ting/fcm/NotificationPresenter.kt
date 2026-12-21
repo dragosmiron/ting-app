@@ -31,12 +31,12 @@ interface NotificationPresenter {
         decision: NotificationDecision,
     )
 
-    /** Convenience for diagnostics and test doubles: post with no insistent flag. */
-    fun present(alert: AlertEntity) {
-        present(alert, NotificationPolicy.decisionForPost(alert))
-    }
-
     fun presentTestNotification() {}
+
+    fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) {}
 
     fun cancel(alertId: Long)
 
@@ -52,6 +52,11 @@ object NoOpNotificationPresenter : NotificationPresenter {
     ) = Unit
 
     override fun presentTestNotification() = Unit
+
+    override fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) = Unit
 
     override fun cancel(alertId: Long) = Unit
 
@@ -75,25 +80,32 @@ class AndroidNotificationPresenter(
         val channels =
             listOf(
                 NotificationChannel(
-                    CHANNEL_LOW,
+                    NotificationChannels.CHANNEL_LOW,
                     "Low Priority Alerts",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
                     description = "Quiet homelab alerts"
                 },
                 NotificationChannel(
-                    CHANNEL_NORMAL,
+                    NotificationChannels.CHANNEL_NORMAL,
                     "Normal Priority Alerts",
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Standard homelab alerts"
                 },
                 NotificationChannel(
-                    CHANNEL_HIGH,
+                    NotificationChannels.CHANNEL_HIGH,
                     "High Priority Alerts",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     description = "High priority homelab alerts"
+                },
+                NotificationChannel(
+                    CHANNEL_SYSTEM_HEALTH,
+                    "System Health",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Warnings when server heartbeats stop arriving"
                 },
                 urgentChannel(notificationPolicyAccessProvider()),
             )
@@ -201,23 +213,28 @@ class AndroidNotificationPresenter(
             .setGroup(groupKey)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
-            .addAction(
-                0,
-                "Mark Read",
-                actionBroadcastPendingIntent(
-                    alertId = alert.id,
-                    action = NotificationActionReceiver.ACTION_MARK_READ,
-                    requestCodeOffset = REQUEST_OFFSET_MARK_READ,
-                ),
-            ).addAction(
-                0,
-                "Snooze",
-                actionBroadcastPendingIntent(
-                    alertId = alert.id,
-                    action = NotificationActionReceiver.ACTION_SNOOZE,
-                    requestCodeOffset = REQUEST_OFFSET_SNOOZE,
-                ),
-            )
+            .apply {
+                if (alert.id > 0L) {
+                    addAction(
+                        0,
+                        "Mark Read",
+                        actionBroadcastPendingIntent(
+                            alertId = alert.id,
+                            action = NotificationActionReceiver.ACTION_MARK_READ,
+                            requestCodeOffset = REQUEST_OFFSET_MARK_READ,
+                        ),
+                    )
+                    addAction(
+                        0,
+                        "Snooze",
+                        actionBroadcastPendingIntent(
+                            alertId = alert.id,
+                            action = NotificationActionReceiver.ACTION_SNOOZE,
+                            requestCodeOffset = REQUEST_OFFSET_SNOOZE,
+                        ),
+                    )
+                }
+            }
 
     private fun addOpenUrlAction(
         builder: NotificationCompat.Builder,
@@ -284,7 +301,7 @@ class AndroidNotificationPresenter(
     }
 
     override fun presentTestNotification() {
-        present(
+        val alert =
             AlertEntity(
                 id = TEST_NOTIFICATION_ID,
                 title = "Ting Test Notification",
@@ -293,7 +310,41 @@ class AndroidNotificationPresenter(
                 source = "diagnostics",
                 url = "",
                 receivedAtEpochMs = System.currentTimeMillis(),
-            ),
+            )
+        present(
+            alert = alert,
+            decision =
+                NotificationDecision(
+                    postsToShade = true,
+                    channelId = NotificationChannels.CHANNEL_HIGH,
+                    compatPriority = NotificationCompat.PRIORITY_HIGH,
+                ),
+        )
+    }
+
+    override fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) {
+        val alert =
+            AlertEntity(
+                id = heartbeatWarningIdFor(serverId),
+                title = "No Heartbeat Received",
+                body = "No heartbeat received from $serverId in ${hoursSinceLast}h. Check server or FCM.",
+                priority = AlertPriority.HIGH.wireValue,
+                source = "system/heartbeat",
+                url = "",
+                receivedAtEpochMs = System.currentTimeMillis(),
+            )
+        present(
+            alert = alert,
+            decision =
+                NotificationDecision(
+                    postsToShade = true,
+                    channelId = CHANNEL_SYSTEM_HEALTH,
+                    compatPriority = NotificationCompat.PRIORITY_HIGH,
+                    insistent = false,
+                ),
         )
     }
 
@@ -343,12 +394,11 @@ class AndroidNotificationPresenter(
     }
 
     companion object {
-        const val CHANNEL_LOW = "ting_alerts_low"
-        const val CHANNEL_NORMAL = "ting_alerts_normal"
-        const val CHANNEL_HIGH = "ting_alerts_high"
-        const val CHANNEL_URGENT = "ting_alerts_urgent"
+        const val CHANNEL_SYSTEM_HEALTH = "ting_system_health"
         private val URGENT_VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500)
         const val TEST_NOTIFICATION_ID = -100L
+        private const val HEARTBEAT_WARNING_ID_BASE = -20_000_000L
+        private const val HEARTBEAT_HASH_MASK = 0x00FFFFFF
         const val DEFAULT_GROUP_NAME = "Alerts"
         private const val GROUP_KEY_PREFIX = "ting_source_"
         private const val SUMMARY_ID_BASE = -1_000_000
@@ -359,6 +409,11 @@ class AndroidNotificationPresenter(
 
         private const val SUMMARY_HASH_MASK = 0x00FFFFFF
         private const val REQUEST_CODE_STRIDE = 4
+
+        fun heartbeatWarningIdFor(serverId: String): Long {
+            val hash = serverId.hashCode() and HEARTBEAT_HASH_MASK
+            return HEARTBEAT_WARNING_ID_BASE - hash
+        }
 
         fun isSafeHttpUrl(raw: String): Boolean {
             val trimmed = raw.trim()
@@ -377,7 +432,7 @@ class AndroidNotificationPresenter(
 
         internal fun urgentChannel(notificationPolicyAccessGranted: Boolean): NotificationChannel =
             NotificationChannel(
-                CHANNEL_URGENT,
+                NotificationChannels.CHANNEL_URGENT,
                 "Urgent Priority Alerts",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
