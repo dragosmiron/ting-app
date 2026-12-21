@@ -53,23 +53,4 @@ class TingPreferencesRepositoryTest {
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals(listOf("legacy-topic"), repo.load().subscribedTopics)
     }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `rejects blank topic name on add`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences("test_ting_prefs_invalid", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-
-        val repo = SharedPreferencesTingPreferencesRepository(prefs)
-        repo.addTopic("   ")
-    }
-
-    @Test
-    fun `validates FCM topic characters`() {
-        assertTrue(isValidFcmTopic("alerts"))
-        assertTrue(isValidFcmTopic("homelab_prod-01.v2~%"))
-        assertFalse(isValidFcmTopic(""))
-        assertFalse(isValidFcmTopic("bad topic"))
-        assertFalse(isValidFcmTopic("bad/topic"))
-    }
 }

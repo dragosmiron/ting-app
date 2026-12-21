@@ -37,10 +37,6 @@ interface TingPreferencesRepository {
     fun setInsistentUrgent(enabled: Boolean)
 }
 
-private val FCM_TOPIC_REGEX = Regex("""^[a-zA-Z0-9\-_.~%]{1,900}$""")
-
-fun isValidFcmTopic(topic: String): Boolean = FCM_TOPIC_REGEX.matches(topic.trim())
-
 /**
  * Synchronous SharedPreferences-backed preferences store so TingApplication and
  * AndroidNotificationPresenter can read Topic and privacy settings without async races.
@@ -58,27 +54,21 @@ class SharedPreferencesTingPreferencesRepository(
     override fun load(): TingPreferences = readFromPrefs()
 
     override fun setSubscribedTopics(topics: List<String>) {
-        val normalized = normalizeAndValidateTopics(topics)
-        prefs.edit().putString(KEY_SUBSCRIBED_TOPICS, JSONArray(normalized).toString()).commit()
+        prefs.edit().putString(KEY_SUBSCRIBED_TOPICS, JSONArray(topics).toString()).commit()
         _preferences.value = readFromPrefs()
     }
 
     override fun addTopic(topicName: String) {
-        val trimmed = topicName.trim()
-        require(isValidFcmTopic(trimmed)) {
-            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-        }
         val current = readFromPrefs().subscribedTopics
-        if (trimmed !in current) {
-            setSubscribedTopics(current + trimmed)
+        if (topicName !in current) {
+            setSubscribedTopics(current + topicName)
         }
     }
 
     override fun removeTopic(topicName: String) {
-        val trimmed = topicName.trim()
         val current = readFromPrefs().subscribedTopics
-        if (trimmed in current) {
-            setSubscribedTopics(current.filterNot { it == trimmed })
+        if (topicName in current) {
+            setSubscribedTopics(current.filterNot { it == topicName })
         }
     }
 
@@ -137,18 +127,4 @@ class SharedPreferencesTingPreferencesRepository(
         private const val KEY_REDACT_LOCK_SCREEN = "redact_lock_screen"
         private const val KEY_INSISTENT_URGENT = "insistent_urgent"
     }
-}
-
-private fun normalizeAndValidateTopics(topics: List<String>): List<String> {
-    val result = ArrayList<String>(topics.size)
-    for (raw in topics) {
-        val trimmed = raw.trim()
-        require(isValidFcmTopic(trimmed)) {
-            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-        }
-        if (trimmed !in result) {
-            result.add(trimmed)
-        }
-    }
-    return result
 }

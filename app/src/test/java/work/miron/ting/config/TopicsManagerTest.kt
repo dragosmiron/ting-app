@@ -1,6 +1,7 @@
 package work.miron.ting.config
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -208,6 +209,30 @@ class TopicsManagerTest {
         assertEquals("Subscribed", TopicSubscriptionState.SUBSCRIBED.statusLabel())
         assertEquals("Pending", TopicSubscriptionState.PENDING.statusLabel())
         assertEquals("Failed", TopicSubscriptionState.FAILED.statusLabel())
+    }
+
+    @Test
+    fun `validates FCM topic characters`() {
+        assertTrue(isValidFcmTopic("alerts"))
+        assertTrue(isValidFcmTopic("homelab_prod-01.v2~%"))
+        assertFalse(isValidFcmTopic(""))
+        assertFalse(isValidFcmTopic("   "))
+        assertFalse(isValidFcmTopic("bad topic"))
+        assertFalse(isValidFcmTopic("bad/topic"))
+    }
+
+    @Test
+    fun `add rejects blank topic without persisting or subscribing`() {
+        val prefs = InMemoryTingPreferencesRepository(TingPreferences(subscribedTopics = listOf("alerts")))
+        val client = FakeTopicSubscriptionClient(initialized = true)
+        val manager = DefaultTopicsManager(preferencesRepository = prefs, client = client)
+
+        val result = runCatching { manager.add("   ") }
+
+        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(listOf("alerts"), prefs.load().subscribedTopics)
+        assertEquals(listOf("alerts"), manager.state.value.subscribedTopics)
+        assertTrue(client.subscribeCalls.isEmpty())
     }
 
     private class FakeTopicSubscriptionClient(

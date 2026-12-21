@@ -160,7 +160,7 @@ class AndroidFirebaseInitializer(
             subscribeToHeartbeatTopic()
             return
         }
-        val topics = normalizedTopics(topicsProvider())
+        val topics = topicsProvider()
         synchronized(stateLock) {
             generation += 1L
             heartbeatSubscribed = false
@@ -197,7 +197,7 @@ class AndroidFirebaseInitializer(
             }
             return
         }
-        val topics = normalizedTopics(topicsProvider())
+        val topics = topicsProvider()
         val toRetry =
             synchronized(stateLock) {
                 val current = _topicSubscriptionStates.value
@@ -214,31 +214,28 @@ class AndroidFirebaseInitializer(
     }
 
     override fun subscribeTopic(topic: String) {
-        val trimmed = topic.trim()
-        if (!isValidFcmTopic(trimmed)) return
         if (!client.isFirebaseInitialized()) return
-        subscribeToTopicInternal(trimmed)
+        subscribeToTopicInternal(topic)
     }
 
     override fun unsubscribeTopic(topic: String) {
-        val trimmed = topic.trim()
         synchronized(stateLock) {
-            _topicSubscriptionStates.value = _topicSubscriptionStates.value - trimmed
+            _topicSubscriptionStates.value = _topicSubscriptionStates.value - topic
             updateOverallStateLocked()
         }
         if (client.isFirebaseInitialized()) {
             client.unsubscribeFromTopic(
-                topic = trimmed,
+                topic = topic,
                 onSuccess = {},
                 onFailure = { e ->
-                    Log.w(TAG, "Failed to unsubscribe from topic '$trimmed'", e)
+                    Log.w(TAG, "Failed to unsubscribe from topic '$topic'", e)
                 },
             )
         }
     }
 
     override fun syncTopics(topics: List<String>) {
-        val target = normalizedTopics(topics)
+        val target = topics
         val targetSet = target.toSet()
         val toRemove =
             synchronized(stateLock) {
@@ -312,12 +309,6 @@ class AndroidFirebaseInitializer(
                 else -> TopicSubscriptionState.SUBSCRIBED
             }
     }
-
-    private fun normalizedTopics(raw: List<String>): List<String> =
-        raw
-            .map { it.trim() }
-            .filter { isValidFcmTopic(it) }
-            .distinct()
 
     companion object {
         private const val TAG = "TingFirebaseInit"
