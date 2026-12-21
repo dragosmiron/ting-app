@@ -42,6 +42,7 @@ import work.miron.ting.data.AlertEntity
 import work.miron.ting.ui.theme.TingTheme
 import java.io.File
 
+@Suppress("LargeClass")
 @RunWith(RobolectricTestRunner::class)
 class SettingsScreenTest : TingAppUiTestBase() {
     @OptIn(ExperimentalTestApi::class)
@@ -51,6 +52,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -79,6 +81,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -117,6 +120,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -154,6 +158,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -181,6 +186,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -236,6 +242,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -277,6 +284,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -354,6 +362,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -390,6 +399,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -590,6 +600,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -634,6 +645,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
                 TingTheme {
                     TingAppRoot(
+                        preferencesRepository = InMemoryTingPreferencesRepository(),
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
                         firebaseInitializer = initializer,

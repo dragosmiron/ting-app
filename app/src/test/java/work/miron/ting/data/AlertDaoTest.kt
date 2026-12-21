@@ -127,15 +127,15 @@ class AlertDaoTest {
         }
 
     @Test
-    fun `deleteArchivedById and deleteAllArchived only remove archived rows`() =
+    fun `deleteArchivedByIds and deleteAllArchived only remove archived rows`() =
         runBlocking {
             val activeId = dao.insert(sampleAlert(title = "Active", isRead = true, receivedAt = 1_000L))
             val archivedId = dao.insert(sampleAlert(title = "Archived", isRead = true, receivedAt = 2_000L))
             dao.archiveById(archivedId, 3_000L)
 
-            assertEquals(0, dao.deleteArchivedById(activeId))
+            assertEquals(0, dao.deleteArchivedByIds(listOf(activeId)))
             assertNotNull(dao.getById(activeId))
-            assertEquals(1, dao.deleteArchivedById(archivedId))
+            assertEquals(1, dao.deleteArchivedByIds(listOf(archivedId)))
             assertNull(dao.getById(archivedId))
 
             val anotherArchivedId = dao.insert(sampleAlert(title = "Archived2", isRead = true, receivedAt = 4_000L))
@@ -143,6 +143,29 @@ class AlertDaoTest {
             assertEquals(1, dao.deleteAllArchived())
             assertNull(dao.getById(anotherArchivedId))
             assertNotNull(dao.getById(activeId))
+        }
+
+    @Test
+    fun `getAllIncludingArchivedNewestFirst returns both active and archived alerts`() =
+        runBlocking {
+            val activeId = dao.insert(sampleAlert(title = "Active", isRead = false, receivedAt = 1_000L))
+            val archivedId = dao.insert(sampleAlert(title = "Archived", isRead = true, receivedAt = 2_000L))
+            dao.archiveById(archivedId, 3_000L)
+
+            val all = dao.getAllIncludingArchivedNewestFirst()
+            assertEquals(listOf(archivedId, activeId), all.map { it.id })
+            assertEquals(listOf(true, false), all.map { it.archived })
+        }
+
+    @Test
+    fun `observeById emits updates when alert changes`() =
+        runBlocking {
+            val id = dao.insert(sampleAlert(title = "Initial", isRead = false, receivedAt = 1_000L))
+            assertEquals("Initial", dao.observeById(id).first()?.title)
+
+            dao.update(dao.getById(id)!!.copy(title = "Updated", updateCount = 1))
+            assertEquals("Updated", dao.observeById(id).first()?.title)
+            assertEquals(1, dao.observeById(id).first()?.updateCount)
         }
 
     private fun sampleAlert(

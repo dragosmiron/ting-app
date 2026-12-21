@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.ui.theme.TingTheme
 import java.io.File
@@ -37,6 +38,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -60,6 +62,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -130,6 +133,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
                 TingTheme {
                     TingAppRoot(
+                        preferencesRepository = InMemoryTingPreferencesRepository(),
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
                         firebaseInitializer = initializer,
@@ -178,6 +182,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,

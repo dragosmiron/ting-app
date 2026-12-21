@@ -15,15 +15,14 @@ private const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
 private const val MAX_BITMAP_DIMENSION = 1024
 
 /**
- * Downloads and decodes an HTTP/HTTPS image URL into a [Bitmap], returning null on
- * invalid schemes, timeouts, HTTP errors, or decode failures.
+ * Downloads and decodes an HTTPS image URL into a [Bitmap], returning null on
+ * non-HTTPS/invalid schemes, timeouts, HTTP errors, or decode failures.
  */
 fun loadAlertBitmap(rawUrl: String): Bitmap? =
     runCatching {
         val trimmed = rawUrl.trim()
         val url = URL(trimmed)
-        val protocol = url.protocol.lowercase()
-        if (protocol != "http" && protocol != "https") return null
+        if (url.protocol.lowercase() != "https") return null
 
         val conn =
             (url.openConnection() as HttpURLConnection).apply {

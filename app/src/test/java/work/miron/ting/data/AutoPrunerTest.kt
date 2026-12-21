@@ -19,6 +19,7 @@ import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
 import work.miron.ting.fcm.AlertTransitionsCoordinator
+import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.TrackingNotificationPresenter
 import work.miron.ting.fcm.TrackingSnoozeScheduler
 import java.time.ZoneOffset
@@ -170,6 +171,7 @@ class AutoPrunerTest {
                     snoozeScheduler = scheduler,
                     clockEpochMs = { nowMs },
                     zoneId = ZoneOffset.UTC,
+                    notificationPolicy = NotificationPolicy(clockEpochMs = { nowMs }, zoneId = ZoneOffset.UTC),
                 )
             val oldReadId =
                 dao.insert(

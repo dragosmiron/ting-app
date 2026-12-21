@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,4 +29,10 @@ interface MutedSourceDao {
 
     @Query("DELETE FROM muted_sources WHERE mutedUntilEpochMs IS NOT NULL AND mutedUntilEpochMs <= :nowEpochMs")
     suspend fun deleteExpired(nowEpochMs: Long)
+
+    @Transaction
+    suspend fun replaceAll(mutedSources: List<MutedSourceEntity>) {
+        deleteAll()
+        mutedSources.forEach { upsert(it) }
+    }
 }

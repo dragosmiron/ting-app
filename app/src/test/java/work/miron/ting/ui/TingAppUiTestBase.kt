@@ -31,6 +31,7 @@ import org.junit.rules.RuleChain
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.TopicSubscriptionState
@@ -110,6 +111,7 @@ abstract class TingAppUiTestBase {
         composeRule.setContent {
             TingTheme(darkTheme = darkTheme, dynamicColor = false) {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
