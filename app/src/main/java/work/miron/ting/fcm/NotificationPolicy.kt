@@ -15,6 +15,7 @@ object NotificationChannels {
     const val CHANNEL_NORMAL = "ting_alerts_normal"
     const val CHANNEL_HIGH = "ting_alerts_high"
     const val CHANNEL_URGENT = "ting_alerts_urgent"
+    const val CHANNEL_URGENT_NO_DND = "ting_alerts_urgent_no_dnd"
 }
 
 data class NotificationDecision(

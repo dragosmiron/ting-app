@@ -1,6 +1,7 @@
 package work.miron.ting.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,8 +38,12 @@ class InboxArchiveFlowTest : TingAppUiTestBase() {
         composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
 
         composeRule.onNodeWithTag("inbox_overflow_button").performClick()
-        composeRule.onNodeWithTag("clear_all_button").performClick()
-        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.onNodeWithTag("archive_all_button").performClick()
+        composeRule.onNodeWithText("Archive filtered alerts?").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Only alerts matching the current filter will be moved to Archived.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_archive_all_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { db.alertDao().getById(1L)?.archived == true }

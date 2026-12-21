@@ -12,6 +12,7 @@ data class TingPreferences(
     val subscribedTopics: List<String> = listOf(DEFAULT_TOPIC),
     val redactLockScreen: Boolean = false,
     val insistentUrgent: Boolean = false,
+    val urgentBypassesDnd: Boolean = true,
 ) {
     val topicName: String
         get() = subscribedTopics.firstOrNull() ?: DEFAULT_TOPIC
@@ -35,6 +36,8 @@ interface TingPreferencesRepository {
     fun setRedactLockScreen(redact: Boolean)
 
     fun setInsistentUrgent(enabled: Boolean)
+
+    fun setUrgentBypassesDnd(enabled: Boolean)
 }
 
 /**
@@ -82,6 +85,11 @@ class SharedPreferencesTingPreferencesRepository(
         _preferences.value = readFromPrefs()
     }
 
+    override fun setUrgentBypassesDnd(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_URGENT_BYPASSES_DND, enabled).commit()
+        _preferences.value = readFromPrefs()
+    }
+
     private fun readFromPrefs(): TingPreferences {
         val topics =
             if (prefs.contains(KEY_SUBSCRIBED_TOPICS)) {
@@ -96,10 +104,12 @@ class SharedPreferencesTingPreferencesRepository(
             }
         val redact = prefs.getBoolean(KEY_REDACT_LOCK_SCREEN, false)
         val insistent = prefs.getBoolean(KEY_INSISTENT_URGENT, false)
+        val urgentDnd = prefs.getBoolean(KEY_URGENT_BYPASSES_DND, true)
         return TingPreferences(
             subscribedTopics = topics,
             redactLockScreen = redact,
             insistentUrgent = insistent,
+            urgentBypassesDnd = urgentDnd,
         )
     }
 
@@ -126,5 +136,6 @@ class SharedPreferencesTingPreferencesRepository(
         private const val KEY_SUBSCRIBED_TOPICS = "subscribed_topics"
         private const val KEY_REDACT_LOCK_SCREEN = "redact_lock_screen"
         private const val KEY_INSISTENT_URGENT = "insistent_urgent"
+        private const val KEY_URGENT_BYPASSES_DND = "urgent_bypasses_dnd"
     }
 }

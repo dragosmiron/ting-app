@@ -414,4 +414,73 @@ class AndroidNotificationPresenterTest {
 
         assertFalse(channel.canBypassDnd())
     }
+
+    @Test
+    fun `urgent no-DND channel omits DND bypass`() {
+        val channel =
+            AndroidNotificationPresenter.urgentChannel(
+                notificationPolicyAccessGranted = false,
+                channelId = NotificationChannels.CHANNEL_URGENT_NO_DND,
+            )
+
+        assertEquals(NotificationChannels.CHANNEL_URGENT_NO_DND, channel.id)
+        assertFalse(channel.canBypassDnd())
+    }
+
+    @Test
+    fun `ensureChannels registers both urgent DND and no-DND channels`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        Shadows.shadowOf(manager).setNotificationPolicyAccessGranted(true)
+
+        val presenter =
+            AndroidNotificationPresenter(
+                app,
+                notificationPolicyAccessProvider = { true },
+                urgentDndBypassProvider = { false },
+            )
+        presenter.ensureChannels()
+
+        val urgentChannel = manager.getNotificationChannel("ting_alerts_urgent")
+        val urgentNoDndChannel = manager.getNotificationChannel(NotificationChannels.CHANNEL_URGENT_NO_DND)
+        assertNotNull(urgentChannel)
+        assertNotNull(urgentNoDndChannel)
+        assertTrue(urgentChannel.canBypassDnd())
+        assertFalse(urgentNoDndChannel.canBypassDnd())
+    }
+
+    @Test
+    fun `present routes urgent alerts to matching DND channel when urgentDndBypassProvider flips`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val shadowManager = Shadows.shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+        var bypassEnabled = true
+        val presenter =
+            AndroidNotificationPresenter(
+                app,
+                notificationPolicyAccessProvider = { true },
+                urgentDndBypassProvider = { bypassEnabled },
+            )
+        val urgentAlert =
+            AlertEntity(
+                id = 92L,
+                title = "Urgent",
+                body = "Flip test",
+                priority = "urgent",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 1_000L,
+            )
+
+        presenter.present(urgentAlert)
+        assertEquals(NotificationChannels.CHANNEL_URGENT, shadowManager.getNotification(92).channelId)
+
+        bypassEnabled = false
+        presenter.present(urgentAlert.copy(id = 93L))
+        assertEquals(NotificationChannels.CHANNEL_URGENT_NO_DND, shadowManager.getNotification(93).channelId)
+
+        bypassEnabled = true
+        presenter.present(urgentAlert.copy(id = 94L))
+        assertEquals(NotificationChannels.CHANNEL_URGENT, shadowManager.getNotification(94).channelId)
+    }
 }

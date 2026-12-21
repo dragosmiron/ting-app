@@ -40,4 +40,8 @@ class InMemoryTingPreferencesRepository(
     override fun setInsistentUrgent(enabled: Boolean) {
         _preferences.value = _preferences.value.copy(insistentUrgent = enabled)
     }
+
+    override fun setUrgentBypassesDnd(enabled: Boolean) {
+        _preferences.value = _preferences.value.copy(urgentBypassesDnd = enabled)
+    }
 }

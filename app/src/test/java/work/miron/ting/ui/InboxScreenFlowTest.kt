@@ -174,8 +174,10 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         // Back to All -> Cron Complete is visible; clear all -> global empty state with test POST prompt
         composeRule.waitUntilExactlyOneExists(hasText("Cron Complete"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("inbox_overflow_button").performClick()
-        composeRule.onNodeWithTag("clear_all_button").performClick()
-        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.onNodeWithTag("archive_all_button").performClick()
+        composeRule.onNodeWithText("Archive all alerts?").assertIsDisplayed()
+        composeRule.onNodeWithText("All saved alerts will be moved to Archived.").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_archive_all_button").performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("POST", substring = true).assertIsDisplayed()
@@ -383,8 +385,10 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         assertEquals(true, presenter.cancelledIds.contains(1L))
 
         composeRule.onNodeWithTag("inbox_overflow_button").performClick()
-        composeRule.onNodeWithTag("clear_all_button").performClick()
-        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.onNodeWithTag("archive_all_button").performClick()
+        composeRule.onNodeWithText("Archive all alerts?").assertIsDisplayed()
+        composeRule.onNodeWithText("All saved alerts will be moved to Archived.").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_archive_all_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
         composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)

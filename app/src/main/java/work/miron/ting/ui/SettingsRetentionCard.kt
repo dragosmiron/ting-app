@@ -30,9 +30,6 @@ internal fun SettingsRetentionCard(
     var retentionEnabled by remember(preferences) { mutableStateOf(preferences.enabled) }
     var maxAgeInput by remember(preferences) { mutableStateOf(preferences.maxAgeDays?.toString().orEmpty()) }
     var maxCountInput by remember(preferences) { mutableStateOf(preferences.maxCount?.toString().orEmpty()) }
-    var archiveMaxAgeInput by remember(preferences) {
-        mutableStateOf((preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS).toString())
-    }
     var retentionError by remember { mutableStateOf<String?>(null) }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -73,15 +70,14 @@ internal fun SettingsRetentionCard(
                 label = "Max alert count (optional)",
                 testTag = "settings_autoprune_max_count_input",
             )
-            RetentionNumberField(
-                value = archiveMaxAgeInput,
-                onValueChange = {
-                    archiveMaxAgeInput = it
-                    retentionError = null
-                },
-                enabled = retentionEnabled,
-                label = "Archive retention (days, 0 = never)",
-                testTag = "settings_autoprune_archive_max_age_input",
+            Text(
+                text =
+                    "Archived alerts are always permanently deleted " +
+                        "${RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS} days after archiving, " +
+                        "regardless of this setting.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_archive_retention_notice"),
             )
             retentionError?.let { error ->
                 Text(
@@ -105,15 +101,8 @@ internal fun SettingsRetentionCard(
                 onClick = {
                     val ageTrimmed = maxAgeInput.trim()
                     val countTrimmed = maxCountInput.trim()
-                    val archiveAgeTrimmed = archiveMaxAgeInput.trim()
                     val parsedAge = parseRetentionInt(ageTrimmed, minValue = 1, defaultValue = null)
                     val parsedCount = parseRetentionInt(countTrimmed, minValue = 1, defaultValue = null)
-                    val parsedArchiveAge =
-                        parseRetentionInt(
-                            archiveAgeTrimmed,
-                            minValue = 0,
-                            defaultValue = RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
-                        )
 
                     when {
                         ageTrimmed.isNotEmpty() && parsedAge == null -> {
@@ -121,9 +110,6 @@ internal fun SettingsRetentionCard(
                         }
                         countTrimmed.isNotEmpty() && parsedCount == null -> {
                             retentionError = "Max alert count must be a positive number."
-                        }
-                        archiveAgeTrimmed.isNotEmpty() && parsedArchiveAge == null -> {
-                            retentionError = "Archive retention must be a number of days."
                         }
                         retentionEnabled && parsedAge == null && parsedCount == null -> {
                             retentionError = "Set max age in days or max alert count."
@@ -135,8 +121,6 @@ internal fun SettingsRetentionCard(
                                     enabled = retentionEnabled,
                                     maxAgeDays = parsedAge,
                                     maxCount = parsedCount,
-                                    archiveMaxAgeDays =
-                                        parsedArchiveAge ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
                                 ),
                             )
                         }

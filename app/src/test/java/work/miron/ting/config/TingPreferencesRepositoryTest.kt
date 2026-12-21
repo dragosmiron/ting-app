@@ -53,4 +53,18 @@ class TingPreferencesRepositoryTest {
         val repo = SharedPreferencesTingPreferencesRepository(prefs)
         assertEquals(listOf("legacy-topic"), repo.load().subscribedTopics)
     }
+
+    @Test
+    fun `defaults urgent bypass to true and persists updates`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_ting_prefs_urgent", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val repo = SharedPreferencesTingPreferencesRepository(prefs)
+        assertTrue(repo.load().urgentBypassesDnd)
+
+        repo.setUrgentBypassesDnd(false)
+        val reloaded = SharedPreferencesTingPreferencesRepository(prefs)
+        assertFalse(reloaded.load().urgentBypassesDnd)
+    }
 }

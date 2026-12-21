@@ -79,6 +79,7 @@ class AndroidNotificationPresenter(
     private val notificationPolicyAccessProvider: () -> Boolean = {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
     },
+    private val urgentDndBypassProvider: () -> Boolean = { true },
 ) : NotificationPresenter {
     private val notificationManager: NotificationManager?
         get() = context.getSystemService(NotificationManager::class.java)
@@ -90,33 +91,50 @@ class AndroidNotificationPresenter(
         val manager = notificationManager ?: return
         val policyAccessGranted = notificationPolicyAccessProvider()
         val channels =
-            listOf(
-                channel(
-                    NotificationChannels.CHANNEL_LOW,
-                    "Low priority alerts",
-                    NotificationManager.IMPORTANCE_LOW,
-                    "Quiet homelab alerts",
-                ),
-                channel(
-                    NotificationChannels.CHANNEL_NORMAL,
-                    "Normal priority alerts",
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                    "Standard homelab alerts",
-                ),
-                channel(
-                    NotificationChannels.CHANNEL_HIGH,
-                    "High priority alerts",
-                    NotificationManager.IMPORTANCE_HIGH,
-                    "High priority homelab alerts",
-                ),
-                channel(
-                    CHANNEL_SYSTEM_HEALTH,
-                    "System health",
-                    NotificationManager.IMPORTANCE_HIGH,
-                    "Warnings when server heartbeats stop arriving",
-                ),
-                urgentChannel(policyAccessGranted),
-            )
+            buildList {
+                add(
+                    channel(
+                        NotificationChannels.CHANNEL_LOW,
+                        "Low priority alerts",
+                        NotificationManager.IMPORTANCE_LOW,
+                        "Quiet homelab alerts",
+                    ),
+                )
+                add(
+                    channel(
+                        NotificationChannels.CHANNEL_NORMAL,
+                        "Normal priority alerts",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                        "Standard homelab alerts",
+                    ),
+                )
+                add(
+                    channel(
+                        NotificationChannels.CHANNEL_HIGH,
+                        "High priority alerts",
+                        NotificationManager.IMPORTANCE_HIGH,
+                        "High priority homelab alerts",
+                    ),
+                )
+                add(
+                    channel(
+                        CHANNEL_SYSTEM_HEALTH,
+                        "System health",
+                        NotificationManager.IMPORTANCE_HIGH,
+                        "Warnings when server heartbeats stop arriving",
+                    ),
+                )
+                add(
+                    urgentChannel(
+                        notificationPolicyAccessGranted = false,
+                        channelId = NotificationChannels.CHANNEL_URGENT_NO_DND,
+                        name = "Urgent priority alerts (respect DND)",
+                    ),
+                )
+                if (policyAccessGranted) {
+                    add(urgentChannel(notificationPolicyAccessGranted = true))
+                }
+            }
         manager.createNotificationChannels(channels)
         channelsEnsuredForPolicyAccess = policyAccessGranted
     }
@@ -144,7 +162,16 @@ class AndroidNotificationPresenter(
         }
         if (!canPostNotifications()) return
 
-        val channelId = checkNotNull(decision.channelId) { "channelId is required when posting to shade" }
+        val baseChannelId = checkNotNull(decision.channelId) { "channelId is required when posting to shade" }
+        val channelId =
+            if (
+                baseChannelId == NotificationChannels.CHANNEL_URGENT &&
+                (!currentPolicyAccess || !urgentDndBypassProvider())
+            ) {
+                NotificationChannels.CHANNEL_URGENT_NO_DND
+            } else {
+                baseChannelId
+            }
         val compatPriority =
             checkNotNull(decision.compatPriority) { "compatPriority is required when posting to shade" }
         val groupKey = groupKeyFor(alert.source)
@@ -449,10 +476,14 @@ class AndroidNotificationPresenter(
 
         fun summaryIdFor(groupKey: String): Int = SUMMARY_ID_BASE - (groupKey.hashCode() and SUMMARY_HASH_MASK)
 
-        internal fun urgentChannel(notificationPolicyAccessGranted: Boolean): NotificationChannel =
+        internal fun urgentChannel(
+            notificationPolicyAccessGranted: Boolean,
+            channelId: String = NotificationChannels.CHANNEL_URGENT,
+            name: String = "Urgent priority alerts",
+        ): NotificationChannel =
             NotificationChannel(
-                NotificationChannels.CHANNEL_URGENT,
-                "Urgent priority alerts",
+                channelId,
+                name,
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Time-sensitive urgent alerts"

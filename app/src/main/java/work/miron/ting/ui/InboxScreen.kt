@@ -110,7 +110,7 @@ fun InboxScreen(
     onDeleteAlerts: (List<Long>) -> Unit = {},
     onRestoreAlert: (AlertEntity) -> Unit = {},
     onRestoreAlerts: (List<AlertEntity>) -> Unit = {},
-    onClearAll: () -> Unit,
+    onArchiveAll: () -> Unit,
     onOpenSettings: () -> Unit,
     archivedCount: Int = 0,
     onOpenArchived: () -> Unit = {},
@@ -139,7 +139,7 @@ fun InboxScreen(
     onUnmuteSource: (String) -> Unit = {},
     onSnoozeAlert: (AlertEntity, SnoozePreset) -> Unit = { _, _ -> },
 ) {
-    var showClearConfirm by remember { mutableStateOf(false) }
+    var showArchiveAllConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val validSelectedIds =
@@ -271,14 +271,14 @@ fun InboxScreen(
         }
     }
 
-    if (showClearConfirm) {
+    if (showArchiveAllConfirm) {
         AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text(if (hasActiveFilters) "Clear filtered alerts?" else "Clear all alerts?") },
+            onDismissRequest = { showArchiveAllConfirm = false },
+            title = { Text(if (hasActiveFilters) "Archive filtered alerts?" else "Archive all alerts?") },
             text = {
                 Text(
                     if (hasActiveFilters) {
-                        "Filtered alerts will be moved to Archived."
+                        "Only alerts matching the current filter will be moved to Archived."
                     } else {
                         "All saved alerts will be moved to Archived."
                     },
@@ -287,16 +287,16 @@ fun InboxScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showClearConfirm = false
-                        onClearAll()
+                        showArchiveAllConfirm = false
+                        onArchiveAll()
                     },
-                    modifier = Modifier.testTag("confirm_clear_all_button"),
+                    modifier = Modifier.testTag("confirm_archive_all_button"),
                 ) {
-                    Text("Clear all")
+                    Text("Archive all")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
+                TextButton(onClick = { showArchiveAllConfirm = false }) {
                     Text("Cancel")
                 }
             },
@@ -412,12 +412,12 @@ fun InboxScreen(
                                         modifier = Modifier.testTag("archived_menu_item"),
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Clear all") },
+                                        text = { Text("Archive all") },
                                         onClick = {
                                             overflowExpanded = false
-                                            showClearConfirm = true
+                                            showArchiveAllConfirm = true
                                         },
-                                        modifier = Modifier.testTag("clear_all_button"),
+                                        modifier = Modifier.testTag("archive_all_button"),
                                     )
                                 }
                             }

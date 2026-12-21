@@ -84,6 +84,7 @@ class TingApplication : Application() {
         AndroidNotificationPresenter(
             context = this,
             redactLockScreenProvider = { preferencesRepository.load().redactLockScreen },
+            urgentDndBypassProvider = { preferencesRepository.load().urgentBypassesDnd },
         )
     }
 

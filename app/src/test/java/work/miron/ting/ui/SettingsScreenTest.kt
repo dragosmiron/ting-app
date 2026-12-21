@@ -1,6 +1,7 @@
 package work.miron.ting.ui
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.provider.Settings
@@ -13,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,12 +25,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -396,7 +403,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `settings retention save preserves archive retention window and allows zero for never`() {
+    fun `settings retention shows fixed 30 day archive deletion notice without input field`() {
         val retentionRepo = InMemoryRetentionRepo()
 
         composeRule.setContent {
@@ -415,26 +422,14 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_switch"), timeoutMillis = 5_000)
 
+        composeRule.onNodeWithTag("settings_archive_retention_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_autoprune_archive_max_age_input").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_autoprune_switch").performScrollTo().performClick()
-        composeRule
-            .onNodeWithTag("settings_autoprune_archive_max_age_input")
-            .performScrollTo()
-            .performTextReplacement("7")
         composeRule.onNodeWithTag("settings_autoprune_max_age_input").performScrollTo().performTextReplacement("5")
         composeRule.onNodeWithTag("settings_autoprune_save_button").performScrollTo().performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_status"), timeoutMillis = 5_000)
-        assertEquals(7, retentionRepo.load().archiveMaxAgeDays)
         assertEquals(5, retentionRepo.load().maxAgeDays)
-
-        composeRule
-            .onNodeWithTag("settings_autoprune_archive_max_age_input")
-            .performScrollTo()
-            .performTextReplacement("0")
-        composeRule.onNodeWithTag("settings_autoprune_save_button").performScrollTo().performClick()
-
-        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_autoprune_status"), timeoutMillis = 5_000)
-        assertEquals(0, retentionRepo.load().archiveMaxAgeDays)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -794,6 +789,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
               "version": 1,
               "topicName": "restored-topic",
               "redactLockScreen": true,
+              "urgentBypassesDnd": false,
               "retention": { "enabled": false, "maxAgeDays": null, "maxCount": null },
               "quietHours": { "enabled": false, "startMinuteOfDay": 1200, "endMinuteOfDay": 360, "allowUrgentBypass": false },
               "mutedSources": [ { "source": "gatus", "mutedUntilEpochMs": null } ]
@@ -804,6 +800,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
         assertEquals(listOf(listOf("restored-topic")), topicsManager.replacedTopics)
         assertTrue(prefsRepo.load().redactLockScreen)
+        assertFalse(prefsRepo.load().urgentBypassesDnd)
         assertEquals(false, retentionRepo.load().enabled)
         assertEquals(1200, quietRepo.load().startMinuteOfDay)
         runBlocking {
@@ -816,5 +813,53 @@ class SettingsScreenTest : TingAppUiTestBase() {
                     .map { it.source },
             )
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `urgent bypasses DND switch tracks policy access on resume and persists toggle`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowNm = Shadows.shadowOf(app.getSystemService(NotificationManager::class.java))
+        shadowNm.setNotificationPolicyAccessGranted(false)
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        val lifecycleOwner =
+            object : androidx.lifecycle.LifecycleOwner {
+                val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+                override val lifecycle: Lifecycle get() = registry
+            }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        preferencesRepository = prefsRepo,
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_urgent_bypasses_dnd_switch"), timeoutMillis = 5_000)
+        composeRule
+            .onNodeWithTag("settings_urgent_bypasses_dnd_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        composeRule.runOnUiThread {
+            lifecycleOwner.registry.currentState = Lifecycle.State.STARTED
+            shadowNm.setNotificationPolicyAccessGranted(true)
+            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        composeRule
+            .onNodeWithTag("settings_urgent_bypasses_dnd_switch")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertFalse(prefsRepo.load().urgentBypassesDnd)
     }
 }

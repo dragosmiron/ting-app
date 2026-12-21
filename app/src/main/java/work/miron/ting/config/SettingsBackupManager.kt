@@ -34,6 +34,7 @@ object SettingsBackupManager {
                 put("subscribedTopics", JSONArray(backup.preferences.subscribedTopics))
                 put("redactLockScreen", backup.preferences.redactLockScreen)
                 put("insistentUrgent", backup.preferences.insistentUrgent)
+                put("urgentBypassesDnd", backup.preferences.urgentBypassesDnd)
                 put("retention", retentionJson(backup.retention))
                 put("quietHours", quietHoursJson(backup.quietHours))
                 put("mutedSources", mutedSourcesJson(backup.mutedSources))
@@ -95,6 +96,7 @@ object SettingsBackupManager {
             subscribedTopics = subscribedTopics,
             redactLockScreen = optionalBoolean(root, "redactLockScreen", "redactLockScreen", false),
             insistentUrgent = optionalBoolean(root, "insistentUrgent", "insistentUrgent", false),
+            urgentBypassesDnd = optionalBoolean(root, "urgentBypassesDnd", "urgentBypassesDnd", true),
         )
     }
 
@@ -110,14 +112,6 @@ object SettingsBackupManager {
                 enabled = optionalBoolean(obj, "enabled", "retention.enabled", false),
                 maxAgeDays = parseOptionalInt(obj, "maxAgeDays", "retention.maxAgeDays"),
                 maxCount = parseOptionalInt(obj, "maxCount", "retention.maxCount"),
-                archiveMaxAgeDays =
-                    parseOptionalInt(
-                        obj,
-                        "archiveMaxAgeDays",
-                        "retention.archiveMaxAgeDays",
-                        minValue = 0,
-                        defaultValue = RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
-                    ),
             )
         }
 
@@ -196,7 +190,6 @@ private fun retentionJson(retention: RetentionPreferences): JSONObject =
         put("enabled", retention.enabled)
         put("maxAgeDays", retention.maxAgeDays ?: JSONObject.NULL)
         put("maxCount", retention.maxCount ?: JSONObject.NULL)
-        put("archiveMaxAgeDays", retention.archiveMaxAgeDays ?: JSONObject.NULL)
     }
 
 private fun quietHoursJson(quietHours: QuietHoursConfig): JSONObject =
