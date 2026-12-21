@@ -32,12 +32,5 @@ data class TingAppDependencies(
             snoozeScheduler = NoOpSnoozeScheduler,
             notificationPolicy = NotificationPolicy(),
         ),
-    val autoPruner: AutoPruner? =
-        retentionPreferencesRepository?.let {
-            AutoPruner(
-                alertDao = alertDao,
-                preferencesRepository = it,
-                alertTransitions = alertTransitions,
-            )
-        },
+    val autoPruner: AutoPruner? = null,
 )
