@@ -198,8 +198,8 @@ class AuditFixesUnitTests {
     // Ticket 08: Ignore stale topic subscription callbacks after Firebase Config swap.
     @Test
     fun `stale topic callback after reinitialize cannot overwrite new project state`() {
-        val pendingSuccess = mutableListOf<() -> Unit>()
-        val pendingFailure = mutableListOf<(Exception) -> Unit>()
+        val pendingSuccess = mutableListOf<Pair<String, () -> Unit>>()
+        val pendingFailure = mutableListOf<Pair<String, (Exception) -> Unit>>()
         val client =
             object : TopicSubscriptionClient {
                 override fun isFirebaseInitialized(): Boolean = true
@@ -213,8 +213,8 @@ class AuditFixesUnitTests {
                     onSuccess: () -> Unit,
                     onFailure: (Exception) -> Unit,
                 ) {
-                    pendingSuccess.add(onSuccess)
-                    pendingFailure.add(onFailure)
+                    pendingSuccess.add(topic to onSuccess)
+                    pendingFailure.add(topic to onFailure)
                 }
 
                 override fun unsubscribeFromTopic(
@@ -234,18 +234,25 @@ class AuditFixesUnitTests {
 
         initializer.initialize(cfg1)
         assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        assertEquals(
+            listOf("alerts", HeartbeatWatchdog.HEARTBEAT_TOPIC),
+            pendingSuccess.map { it.first },
+        )
+        assertFalse(HeartbeatWatchdog.HEARTBEAT_TOPIC in initializer.topicSubscriptionStates.value)
 
         initializer.reinitialize(cfg2)
         assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        val alertSuccesses = pendingSuccess.filter { it.first == "alerts" }.map { it.second }
+        val alertFailures = pendingFailure.filter { it.first == "alerts" }.map { it.second }
 
         // Late callbacks from cfg1 must be ignored.
-        pendingSuccess[0].invoke()
+        alertSuccesses[0].invoke()
         assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
-        pendingFailure[0].invoke(RuntimeException("late error"))
+        alertFailures[0].invoke(RuntimeException("late error"))
         assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
 
         // Active callback from cfg2 succeeds.
-        pendingSuccess[1].invoke()
+        alertSuccesses[1].invoke()
         assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["alerts"])
         assertFalse(initializer.subscriptionState.value == TopicSubscriptionState.FAILED)
     }

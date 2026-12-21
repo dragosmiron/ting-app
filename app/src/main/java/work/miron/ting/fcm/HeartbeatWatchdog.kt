@@ -172,6 +172,7 @@ object HeartbeatWatchdog {
     private const val WORK_NAME = "ting_heartbeat_watchdog"
     private const val CHECK_INTERVAL_HOURS = 6L
     private const val MILLIS_PER_HOUR = 3_600_000L
+    const val HEARTBEAT_TOPIC = "ting_heartbeat"
     const val DEFAULT_SERVER_ID = "ting-server"
     const val STALE_THRESHOLD_MS = 36L * MILLIS_PER_HOUR
     const val WARNING_COOLDOWN_MS = 24L * MILLIS_PER_HOUR
