@@ -177,13 +177,14 @@ class OnboardingScreenTest : TingAppUiTestBase() {
     @Test
     fun `denying permission and failing subscription still opens inbox with recovery banners`() {
         configRepo.clear()
-        initializer.state.value = TopicSubscriptionState.FAILED
+        val topicsManager = FakeTopicsManager(initialOverallState = TopicSubscriptionState.FAILED)
         var permissionRequestCount = 0
 
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
                     preferencesRepository = InMemoryTingPreferencesRepository(),
+                    topicsManager = topicsManager,
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,

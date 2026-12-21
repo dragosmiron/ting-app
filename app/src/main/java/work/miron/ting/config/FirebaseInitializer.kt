@@ -14,6 +14,14 @@ enum class TopicSubscriptionState {
     PENDING,
     SUBSCRIBED,
     FAILED,
+    ;
+
+    fun statusLabel(): String =
+        when (this) {
+            SUBSCRIBED -> "Subscribed"
+            PENDING -> "Pending"
+            FAILED -> "Failed"
+        }
 }
 
 interface FirebaseInitializer {
@@ -126,6 +134,7 @@ class AndroidFirebaseInitializer(
     private val context: Context,
     private val topicsProvider: () -> List<String> = { listOf(TingPreferences.DEFAULT_TOPIC) },
     private val client: TopicSubscriptionClient = AndroidTopicSubscriptionClient(context),
+    private val onResubscribeTopics: ((reset: Boolean) -> Unit)? = null,
 ) : FirebaseInitializer {
     private val stateLock = Any()
     private var generation = 0L
@@ -140,6 +149,17 @@ class AndroidFirebaseInitializer(
 
     override fun initialize(config: FirebaseConfig) {
         client.initializeApp(config)
+        val resubscribe = onResubscribeTopics
+        if (resubscribe != null) {
+            synchronized(stateLock) {
+                generation += 1L
+                heartbeatSubscribed = false
+                _topicSubscriptionStates.value = emptyMap()
+            }
+            resubscribe(true)
+            subscribeToHeartbeatTopic()
+            return
+        }
         val topics = normalizedTopics(topicsProvider())
         synchronized(stateLock) {
             generation += 1L
@@ -165,6 +185,18 @@ class AndroidFirebaseInitializer(
 
     override fun retryTopicSubscription() {
         if (!client.isFirebaseInitialized()) return
+        val resubscribe = onResubscribeTopics
+        if (resubscribe != null) {
+            val needsHeartbeat =
+                synchronized(stateLock) {
+                    !heartbeatSubscribed
+                }
+            resubscribe(false)
+            if (needsHeartbeat) {
+                subscribeToHeartbeatTopic()
+            }
+            return
+        }
         val topics = normalizedTopics(topicsProvider())
         val toRetry =
             synchronized(stateLock) {

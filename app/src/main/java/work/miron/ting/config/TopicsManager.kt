@@ -33,6 +33,7 @@ class DefaultTopicsManager(
     private val onError: (String, Throwable) -> Unit = { _, _ -> },
 ) : TopicsManager {
     private val stateLock = Any()
+    private var generation = 0L
 
     private val _state =
         MutableStateFlow(
@@ -106,29 +107,50 @@ class DefaultTopicsManager(
         }
     }
 
-    private fun subscribeToTopicInternal(topic: String) {
+    fun resubscribeAll(reset: Boolean) {
+        if (!client.isFirebaseInitialized()) return
+        val persisted = preferencesRepository.load().subscribedTopics
+        val toSubscribe: List<String>
         synchronized(stateLock) {
-            if (topic !in _state.value.subscribedTopics) return
-            val nextStates = _state.value.topicStates + (topic to TopicSubscriptionState.PENDING)
-            _state.value = buildState(_state.value.subscribedTopics, nextStates)
+            if (reset) {
+                generation += 1L
+                _state.value = buildState(subscribedTopics = persisted, topicStates = emptyMap())
+                toSubscribe = persisted
+            } else {
+                val current = _state.value.topicStates
+                toSubscribe = persisted.filter { current[it] != TopicSubscriptionState.SUBSCRIBED }
+            }
         }
+        toSubscribe.forEach { subscribeToTopicInternal(it) }
+    }
+
+    private fun subscribeToTopicInternal(topic: String) {
+        val callGeneration =
+            synchronized(stateLock) {
+                if (topic !in _state.value.subscribedTopics) return
+                val nextStates = _state.value.topicStates + (topic to TopicSubscriptionState.PENDING)
+                _state.value = buildState(_state.value.subscribedTopics, nextStates)
+                generation
+            }
         client.subscribeToTopic(
             topic = topic,
             onSuccess = {
-                updateTopicStateIfTracked(topic, TopicSubscriptionState.SUBSCRIBED)
+                updateTopicStateIfTracked(callGeneration, topic, TopicSubscriptionState.SUBSCRIBED)
             },
             onFailure = { e ->
                 onError("Failed to subscribe to topic '$topic'", e)
-                updateTopicStateIfTracked(topic, TopicSubscriptionState.FAILED)
+                updateTopicStateIfTracked(callGeneration, topic, TopicSubscriptionState.FAILED)
             },
         )
     }
 
     private fun updateTopicStateIfTracked(
+        callGeneration: Long,
         topic: String,
         newState: TopicSubscriptionState,
     ) {
         synchronized(stateLock) {
+            if (callGeneration != generation) return
             val current = _state.value
             if (topic in current.subscribedTopics && topic in current.topicStates) {
                 _state.value =

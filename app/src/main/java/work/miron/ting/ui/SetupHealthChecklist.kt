@@ -37,7 +37,7 @@ fun SetupHealthChecklist(
     hasNotificationPermission: Boolean,
     subscriptionState: TopicSubscriptionState,
     subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
-    topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
+    failedTopics: List<String> = emptyList(),
     hasExactAlarmPermission: Boolean,
     serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
     heartbeatBaselineStale: Boolean = false,
@@ -76,10 +76,6 @@ fun SetupHealthChecklist(
                 onAction = onRequestNotificationPermission,
                 testTag = "health_item_post_notifications",
             )
-            val failedTopics =
-                subscribedTopics.filter {
-                    topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
-                }
             val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
             val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
             val (topicLabel, topicStatus) =

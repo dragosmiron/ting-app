@@ -116,7 +116,7 @@ fun InboxScreen(
     heartbeatBaselineStale: Boolean = false,
     hasFirebaseConfig: Boolean = true,
     subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
-    topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
+    failedTopics: List<String> = emptyList(),
     subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
     onRetryTopicSubscription: () -> Unit = {},
     searchQuery: String = "",
@@ -389,12 +389,11 @@ fun InboxScreen(
                 )
             }
             if (subscriptionState == TopicSubscriptionState.FAILED) {
-                val failedTopics =
-                    subscribedTopics
-                        .filter {
-                            topicSubscriptionStates[it] == TopicSubscriptionState.FAILED
-                        }.ifEmpty { subscribedTopics }
-                val topicSummary = failedTopics.joinToString(", ").ifEmpty { TingPreferences.DEFAULT_TOPIC }
+                val topicSummary =
+                    failedTopics
+                        .ifEmpty { subscribedTopics }
+                        .joinToString(", ")
+                        .ifEmpty { TingPreferences.DEFAULT_TOPIC }
                 InboxWarningBanner(
                     message = "Failed to subscribe to '$topicSummary'. Check network and retry.",
                     actionLabel = "Retry subscribe",
@@ -596,7 +595,7 @@ fun InboxScreen(
                                 hasNotificationPermission = hasNotificationPermission,
                                 subscriptionState = subscriptionState,
                                 subscribedTopics = subscribedTopics,
-                                topicSubscriptionStates = topicSubscriptionStates,
+                                failedTopics = failedTopics,
                                 hasExactAlarmPermission = hasExactAlarmPermission,
                                 serverHeartbeats = serverHeartbeats,
                                 heartbeatBaselineStale = heartbeatBaselineStale,

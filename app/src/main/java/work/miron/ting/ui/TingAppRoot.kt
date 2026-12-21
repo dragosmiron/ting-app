@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import work.miron.ting.config.DefaultTopicsManager
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
@@ -26,6 +27,8 @@ import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
+import work.miron.ting.config.TopicSubscriptionClient
+import work.miron.ting.config.TopicsManager
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.AutoPruner
@@ -45,6 +48,13 @@ fun TingAppRoot(
     firebaseInitializer: FirebaseInitializer,
     notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
     preferencesRepository: TingPreferencesRepository,
+    topicsManager: TopicsManager =
+        remember(preferencesRepository) {
+            DefaultTopicsManager(
+                preferencesRepository = preferencesRepository,
+                client = NoOpTopicSubscriptionClient,
+            )
+        },
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
@@ -85,6 +95,7 @@ fun TingAppRoot(
             firebaseInitializer,
             notificationPresenter,
             preferencesRepository,
+            topicsManager,
             retentionPreferencesRepository,
             mutedSourceDao,
             quietHoursRepository,
@@ -97,6 +108,7 @@ fun TingAppRoot(
                 firebaseInitializer = firebaseInitializer,
                 notificationPresenter = notificationPresenter,
                 preferencesRepository = preferencesRepository,
+                topicsManager = topicsManager,
                 retentionPreferencesRepository = retentionPreferencesRepository,
                 mutedSourceDao = mutedSourceDao,
                 quietHoursRepository = quietHoursRepository,
@@ -138,6 +150,7 @@ fun TingAppRoot(
     val firebaseInitializer = deps.firebaseInitializer
     val notificationPresenter = deps.notificationPresenter
     val preferencesRepository = deps.preferencesRepository
+    val topicsManager = deps.topicsManager
     val retentionPreferencesRepository = deps.retentionPreferencesRepository
     val mutedSourceDao = deps.mutedSourceDao
     val quietHoursRepository = deps.quietHoursRepository
@@ -174,8 +187,7 @@ fun TingAppRoot(
     val sources by alertDao.observeDistinctSources().collectAsStateWithLifecycle(initialValue = emptyList())
     val unreadCount by alertDao.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
     val archivedCount by alertDao.observeArchivedCount().collectAsStateWithLifecycle(initialValue = 0)
-    val subscriptionState by firebaseInitializer.subscriptionState.collectAsStateWithLifecycle()
-    val topicSubscriptionStates by firebaseInitializer.topicSubscriptionStates.collectAsStateWithLifecycle()
+    val topicsState by topicsManager.state.collectAsStateWithLifecycle()
     val allMutedSources by remember(mutedSourceDao) {
         mutedSourceDao?.observeAll() ?: flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -346,9 +358,9 @@ fun TingAppRoot(
                 serverHeartbeats = serverHeartbeats,
                 heartbeatBaselineStale = heartbeatBaselineStale,
                 hasFirebaseConfig = currentConfig != null,
-                subscribedTopics = preferences.subscribedTopics,
-                topicSubscriptionStates = topicSubscriptionStates,
-                subscriptionState = subscriptionState,
+                subscribedTopics = topicsState.subscribedTopics,
+                failedTopics = topicsState.failedTopics,
+                subscriptionState = topicsState.overallState,
                 onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                 mutedSources = mutedSourceNames,
                 onMuteSource = muteSource,
@@ -445,15 +457,9 @@ fun TingAppRoot(
         composable(ROUTE_SETTINGS) {
             SettingsScreen(
                 currentConfig = currentConfig,
-                subscribedTopics = preferences.subscribedTopics,
-                onAddTopic = { newTopic ->
-                    preferencesRepository.addTopic(newTopic)
-                    firebaseInitializer.subscribeTopic(newTopic)
-                },
-                onRemoveTopic = { topic ->
-                    preferencesRepository.removeTopic(topic)
-                    firebaseInitializer.unsubscribeTopic(topic)
-                },
+                subscribedTopics = topicsState.subscribedTopics,
+                onAddTopic = { newTopic -> topicsManager.add(newTopic) },
+                onRemoveTopic = { topic -> topicsManager.remove(topic) },
                 onSwapConfig = { newConfig: FirebaseConfig ->
                     configRepository.save(newConfig)
                     firebaseInitializer.reinitialize(newConfig)
@@ -480,8 +486,9 @@ fun TingAppRoot(
                         serverHeartbeats = serverHeartbeats,
                         heartbeatBaselineStale = heartbeatBaselineStale,
                         onForgetHeartbeatServer = onForgetHeartbeatServer,
-                        subscriptionState = subscriptionState,
-                        topicSubscriptionStates = topicSubscriptionStates,
+                        subscriptionState = topicsState.overallState,
+                        topicSubscriptionStates = topicsState.topicStates,
+                        failedTopics = topicsState.failedTopics,
                         onRetryTopicSubscription = { firebaseInitializer.retryTopicSubscription() },
                         onSendTestNotification = { notificationPresenter.presentTestNotification() },
                     ),
@@ -514,7 +521,7 @@ fun TingAppRoot(
                     SettingsBackupState(
                         onLoadAllAlerts = { alertDao.getAllIncludingArchivedNewestFirst() },
                         onRestoreBackup = { backup ->
-                            preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
+                            topicsManager.replaceAll(backup.preferences.subscribedTopics)
                             preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
                             preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
                             retentionPreferencesRepository?.save(backup.retention)
@@ -526,8 +533,6 @@ fun TingAppRoot(
                                 configRepository.save(restoredConfig)
                                 firebaseInitializer.reinitialize(restoredConfig)
                                 currentConfig = restoredConfig
-                            } else {
-                                firebaseInitializer.syncTopics(backup.preferences.subscribedTopics)
                             }
                         },
                     ),
@@ -542,3 +547,23 @@ private const val ROUTE_INBOX = "inbox"
 private const val ROUTE_DETAIL = "detail/{alertId}"
 private const val ROUTE_ARCHIVED = "archived"
 private const val ROUTE_SETTINGS = "settings"
+
+private object NoOpTopicSubscriptionClient : TopicSubscriptionClient {
+    override fun isFirebaseInitialized(): Boolean = false
+
+    override fun initializeApp(config: FirebaseConfig) = Unit
+
+    override fun deleteApps() = Unit
+
+    override fun subscribeToTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) = Unit
+
+    override fun unsubscribeFromTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) = Unit
+}
