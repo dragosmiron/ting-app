@@ -20,8 +20,9 @@ class TingFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         val app = application as TingApplication
+        val sentTime = remoteMessage.sentTime.takeIf { it > 0L }
         runBlocking(Dispatchers.IO) {
-            app.ingestionCoordinator.ingest(data, remoteMessage.from)
+            app.ingestionCoordinator.ingest(data, remoteMessage.from, sentTime)
         }
     }
 

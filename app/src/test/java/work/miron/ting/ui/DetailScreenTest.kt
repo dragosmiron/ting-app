@@ -1,5 +1,8 @@
 package work.miron.ting.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -129,6 +132,77 @@ class DetailScreenTest {
 
         composeRule.onNodeWithTag("detail_priority_badge").assertIsDisplayed()
         composeRule.onNodeWithText("URGENT").assertIsDisplayed()
+    }
+
+    @Test
+    fun `renders sent lag line when sentAtEpochMs is at least 60s before received`() {
+        val received = 1_700_010_800_000L
+        val sent = received - 3 * 3_600_000L
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(
+                    alert =
+                        alert("neo2").copy(
+                            receivedAtEpochMs = received,
+                            sentAtEpochMs = sent,
+                        ),
+                    onBack = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        val lagNode = composeRule.onNodeWithTag("detail_sent_lag")
+        lagNode.assertIsDisplayed().assertTextEquals("sent ${formatTimestamp(sent)} · 3h earlier")
+        assertEquals(FontFamily.Monospace, lagNode.firstTextStyle().fontFamily)
+    }
+
+    @Test
+    fun `renders sent lag line at exact 60s boundary`() {
+        val received = 1_700_000_060_000L
+        val sent = received - 60_000L
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(
+                    alert =
+                        alert("neo2").copy(
+                            receivedAtEpochMs = received,
+                            sentAtEpochMs = sent,
+                        ),
+                    onBack = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithTag("detail_sent_lag")
+            .assertIsDisplayed()
+            .assertTextEquals("sent ${formatTimestamp(sent)} · 1m earlier")
+    }
+
+    @Test
+    fun `omits sent lag line when sentAtEpochMs is null under 60s or in the future`() {
+        val received = 1_700_000_060_000L
+        var sentState by mutableStateOf<Long?>(null)
+        composeRule.setContent {
+            TingTheme {
+                DetailScreen(
+                    alert =
+                        alert("neo2").copy(
+                            receivedAtEpochMs = received,
+                            sentAtEpochMs = sentState,
+                        ),
+                    onBack = {},
+                    onDelete = {},
+                )
+            }
+        }
+        val cases = listOf(null, received - 59_999L, received, received + 120_000L)
+        for (sent in cases) {
+            composeRule.runOnIdle { sentState = sent }
+            composeRule.onNodeWithTag("detail_sent_lag").assertDoesNotExist()
+        }
     }
 
     private fun SemanticsNodeInteraction.firstTextStyle(): TextStyle {

@@ -292,6 +292,15 @@ fun DetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("detail_relative_timestamp"),
                     )
+                    val sentLag = alert.sentAtEpochMs?.let { formatSentLag(it, alert.receivedAtEpochMs) }
+                    if (sentLag != null) {
+                        MonospaceText(
+                            text = sentLag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("detail_sent_lag"),
+                        )
+                    }
                 }
             }
 

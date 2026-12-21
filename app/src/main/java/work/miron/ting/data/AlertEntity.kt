@@ -28,6 +28,7 @@ data class AlertEntity(
     val isResolved: Boolean = false,
     val archived: Boolean = false,
     val archivedAtEpochMs: Long? = null,
+    val sentAtEpochMs: Long? = null,
 ) {
     val alertPriority: AlertPriority
         get() = AlertPriority.fromWire(priority)

@@ -45,3 +45,18 @@ fun formatRelativeTimestamp(
         else -> "${diffMs / MS_PER_DAY}d ago"
     }
 }
+
+fun formatSentLag(
+    sentAtEpochMs: Long,
+    receivedAtEpochMs: Long,
+): String? {
+    val diffMs = (receivedAtEpochMs - sentAtEpochMs).coerceAtLeast(0L)
+    if (diffMs < MS_PER_MINUTE) return null
+    val lag =
+        when {
+            diffMs < MS_PER_HOUR -> "${diffMs / MS_PER_MINUTE}m"
+            diffMs < MS_PER_DAY -> "${diffMs / MS_PER_HOUR}h"
+            else -> "${diffMs / MS_PER_DAY}d"
+        }
+    return "sent ${formatTimestamp(sentAtEpochMs)} · $lag earlier"
+}
