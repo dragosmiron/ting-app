@@ -20,215 +20,114 @@ class FirebaseInitializerTest {
         )
 
     @Test
-    fun `initialize subscribes to all persisted topics including default alerts`() {
+    fun `initialize initializes firebase app resets topics and subscribes heartbeat`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
-        val topics = mutableListOf("alerts", "proxmox")
+        val resubscribeCalls = mutableListOf<Boolean>()
         val initializer =
             AndroidFirebaseInitializer(
                 context = context,
-                topicsProvider = { topics },
                 client = client,
+                onResubscribeTopics = { reset -> resubscribeCalls.add(reset) },
+                hasFailedTopics = { false },
             )
 
         initializer.initialize(sampleConfig)
+
+        assertTrue(client.initialized)
+        assertEquals(listOf(true), resubscribeCalls)
+        assertEquals(listOf(HeartbeatWatchdog.HEARTBEAT_TOPIC), client.subscribeCalls)
+    }
+
+    @Test
+    fun `reinitialize deletes existing apps and re-initializes with reset`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = FakeTopicSubscriptionClient()
+        val resubscribeCalls = mutableListOf<Boolean>()
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                client = client,
+                onResubscribeTopics = { reset -> resubscribeCalls.add(reset) },
+                hasFailedTopics = { false },
+            )
+
+        initializer.initialize(sampleConfig)
+        initializer.reinitialize(sampleConfig.copy(projectId = "proj-2"))
+
+        assertEquals(1, client.deleteCalls)
+        assertEquals(listOf(true, true), resubscribeCalls)
         assertEquals(
-            listOf("alerts", "proxmox", HeartbeatWatchdog.HEARTBEAT_TOPIC),
+            listOf(HeartbeatWatchdog.HEARTBEAT_TOPIC, HeartbeatWatchdog.HEARTBEAT_TOPIC),
             client.subscribeCalls,
         )
-        assertEquals(TopicSubscriptionState.PENDING, initializer.subscriptionState.value)
-
-        client.completeSubscribe("alerts", success = true)
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["alerts"])
-        assertEquals(TopicSubscriptionState.PENDING, initializer.subscriptionState.value)
-
-        client.completeSubscribe("proxmox", success = true)
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["proxmox"])
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
     }
 
     @Test
-    fun `partial failure surfaces as FAILED and retry only retries failed topics`() {
+    fun `retryTopicSubscription skips when uninitialized and retries heartbeat until subscribed`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val client = FakeTopicSubscriptionClient()
-        val topics = mutableListOf("alerts", "proxmox")
+        val resubscribeCalls = mutableListOf<Boolean>()
         val initializer =
             AndroidFirebaseInitializer(
                 context = context,
-                topicsProvider = { topics },
                 client = client,
+                onResubscribeTopics = { reset -> resubscribeCalls.add(reset) },
+                hasFailedTopics = { false },
             )
 
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe(HeartbeatWatchdog.HEARTBEAT_TOPIC, success = true)
-        client.completeSubscribe("alerts", success = true)
-        client.completeSubscribe("proxmox", success = false)
-
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["alerts"])
-        assertEquals(TopicSubscriptionState.FAILED, initializer.topicSubscriptionStates.value["proxmox"])
-        assertEquals(TopicSubscriptionState.FAILED, initializer.subscriptionState.value)
-
-        client.subscribeCalls.clear()
         initializer.retryTopicSubscription()
-        assertEquals(listOf("proxmox"), client.subscribeCalls)
-        assertEquals(TopicSubscriptionState.PENDING, initializer.subscriptionState.value)
-
-        client.completeSubscribe("proxmox", success = true)
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["proxmox"])
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
-    }
-
-    @Test
-    fun `retryFailedTopicSubscription retries only when overall state is failed`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val client = FakeTopicSubscriptionClient()
-        val topics = mutableListOf("alerts")
-        val initializer =
-            AndroidFirebaseInitializer(
-                context = context,
-                topicsProvider = { topics },
-                client = client,
-            )
-
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe(HeartbeatWatchdog.HEARTBEAT_TOPIC, success = true)
-        client.completeSubscribe("alerts", success = true)
-        client.subscribeCalls.clear()
-
-        initializer.retryFailedTopicSubscription()
+        assertTrue(resubscribeCalls.isEmpty())
         assertTrue(client.subscribeCalls.isEmpty())
 
-        topics.add("proxmox")
-        initializer.syncTopics(listOf("alerts", "proxmox"))
-        client.completeSubscribe("proxmox", success = false)
-        assertEquals(TopicSubscriptionState.FAILED, initializer.subscriptionState.value)
+        initializer.initialize(sampleConfig)
+        resubscribeCalls.clear()
         client.subscribeCalls.clear()
 
+        // Heartbeat hasn't succeeded yet, so retry attempts heartbeat again.
+        initializer.retryTopicSubscription()
+        assertEquals(listOf(false), resubscribeCalls)
+        assertEquals(listOf(HeartbeatWatchdog.HEARTBEAT_TOPIC), client.subscribeCalls)
+
+        // Once heartbeat succeeds, retry does not re-subscribe to it.
+        client.completeSubscribe(HeartbeatWatchdog.HEARTBEAT_TOPIC, success = true)
+        resubscribeCalls.clear()
+        client.subscribeCalls.clear()
+
+        initializer.retryTopicSubscription()
+        assertEquals(listOf(false), resubscribeCalls)
+        assertTrue(client.subscribeCalls.isEmpty())
+    }
+
+    @Test
+    fun `retryFailedTopicSubscription delegates only when hasFailedTopics is true`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val client = FakeTopicSubscriptionClient()
+        var failed = false
+        val resubscribeCalls = mutableListOf<Boolean>()
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                client = client,
+                onResubscribeTopics = { reset -> resubscribeCalls.add(reset) },
+                hasFailedTopics = { failed },
+            )
+
+        initializer.initialize(sampleConfig)
+        resubscribeCalls.clear()
+
         initializer.retryFailedTopicSubscription()
-        assertEquals(listOf("proxmox"), client.subscribeCalls)
-    }
+        assertTrue(resubscribeCalls.isEmpty())
 
-    @Test
-    fun `subscribeTopic and unsubscribeTopic sync with client and update per-topic status`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val client = FakeTopicSubscriptionClient()
-        val topics = mutableListOf("alerts")
-        val initializer =
-            AndroidFirebaseInitializer(
-                context = context,
-                topicsProvider = { topics },
-                client = client,
-            )
-
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe("alerts", success = true)
-
-        topics.add("backups")
-        initializer.subscribeTopic("backups")
-        assertTrue(client.subscribeCalls.contains("backups"))
-        client.completeSubscribe("backups", success = false)
-        assertEquals(TopicSubscriptionState.FAILED, initializer.subscriptionState.value)
-
-        // Removing the failed topic clears overall FAILED status and calls unsubscribeFromTopic
-        topics.remove("backups")
-        initializer.unsubscribeTopic("backups")
-        assertEquals(listOf("backups"), client.unsubscribeCalls)
-        assertEquals(
-            mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value,
-        )
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
-    }
-
-    @Test
-    fun `in-flight subscribe callback for removed topic does not resurrect it`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val client = FakeTopicSubscriptionClient()
-        val initializer =
-            AndroidFirebaseInitializer(
-                context = context,
-                topicsProvider = { listOf("alerts") },
-                client = client,
-            )
-
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe("alerts", success = true)
-
-        initializer.subscribeTopic("ephemeral")
-        initializer.unsubscribeTopic("ephemeral")
-        client.completeSubscribe("ephemeral", success = true)
-
-        assertEquals(
-            mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value,
-        )
-    }
-
-    @Test
-    fun `syncTopics unsubscribes removed topics and subscribes added topics`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val client = FakeTopicSubscriptionClient()
-        val initializer =
-            AndroidFirebaseInitializer(
-                context = context,
-                topicsProvider = { listOf("alerts") },
-                client = client,
-            )
-
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe("alerts", success = true)
-
-        initializer.syncTopics(listOf("proxmox", "backups"))
-        assertEquals(listOf("alerts"), client.unsubscribeCalls)
-        assertEquals(
-            listOf("alerts", HeartbeatWatchdog.HEARTBEAT_TOPIC, "proxmox", "backups"),
-            client.subscribeCalls,
-        )
-        client.completeSubscribe("proxmox", success = true)
-        client.completeSubscribe("backups", success = true)
-
-        assertEquals(
-            mapOf(
-                "proxmox" to TopicSubscriptionState.SUBSCRIBED,
-                "backups" to TopicSubscriptionState.SUBSCRIBED,
-            ),
-            initializer.topicSubscriptionStates.value,
-        )
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
-    }
-
-    @Test
-    fun `re-calling initialize clears stale topic states`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val client = FakeTopicSubscriptionClient()
-        var topics = listOf("alerts", "old-topic")
-        val initializer =
-            AndroidFirebaseInitializer(
-                context = context,
-                topicsProvider = { topics },
-                client = client,
-            )
-
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe("alerts", success = true)
-        client.completeSubscribe("old-topic", success = false)
-        assertEquals(TopicSubscriptionState.FAILED, initializer.subscriptionState.value)
-
-        topics = listOf("alerts")
-        initializer.initialize(sampleConfig)
-        client.completeSubscribe("alerts", success = true)
-
-        assertEquals(
-            mapOf("alerts" to TopicSubscriptionState.SUBSCRIBED),
-            initializer.topicSubscriptionStates.value,
-        )
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.subscriptionState.value)
+        failed = true
+        initializer.retryFailedTopicSubscription()
+        assertEquals(listOf(false), resubscribeCalls)
     }
 
     private class FakeTopicSubscriptionClient : TopicSubscriptionClient {
         var initialized = false
+        var deleteCalls = 0
         val subscribeCalls = mutableListOf<String>()
-        val unsubscribeCalls = mutableListOf<String>()
         private val pendingSubscribes = mutableMapOf<String, Pair<() -> Unit, (Exception) -> Unit>>()
 
         override fun isFirebaseInitialized(): Boolean = initialized
@@ -238,6 +137,7 @@ class FirebaseInitializerTest {
         }
 
         override fun deleteApps() {
+            deleteCalls++
             initialized = false
         }
 
@@ -255,7 +155,6 @@ class FirebaseInitializerTest {
             onSuccess: () -> Unit,
             onFailure: (Exception) -> Unit,
         ) {
-            unsubscribeCalls.add(topic)
             onSuccess()
         }
 

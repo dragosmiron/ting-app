@@ -15,8 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -32,7 +30,6 @@ import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
-import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.ui.theme.TingTheme
@@ -325,21 +322,12 @@ class AuditFixesUiTest {
     }
 
     private class NoOpFirebaseInit : FirebaseInitializer {
-        override val subscriptionState: StateFlow<TopicSubscriptionState> =
-            MutableStateFlow(TopicSubscriptionState.SUBSCRIBED)
-        override val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>> =
-            MutableStateFlow(emptyMap())
-
         override fun initialize(config: FirebaseConfig) = Unit
 
         override fun reinitialize(config: FirebaseConfig) = Unit
 
         override fun retryTopicSubscription() = Unit
 
-        override fun subscribeTopic(topic: String) = Unit
-
-        override fun unsubscribeTopic(topic: String) = Unit
-
-        override fun syncTopics(topics: List<String>) = Unit
+        override fun retryFailedTopicSubscription() = Unit
     }
 }

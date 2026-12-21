@@ -234,15 +234,8 @@ class InMemoryConfigRepo(
 }
 
 class FakeFirebaseInitializer : FirebaseInitializer {
-    val state = MutableStateFlow(TopicSubscriptionState.SUBSCRIBED)
-    val topicStates = MutableStateFlow<Map<String, TopicSubscriptionState>>(emptyMap())
-    override val subscriptionState: StateFlow<TopicSubscriptionState> = state
-    override val topicSubscriptionStates: StateFlow<Map<String, TopicSubscriptionState>> = topicStates
     var reinitCalls = 0
     var retryCalls = 0
-    val subscribedTopicsCalls = mutableListOf<String>()
-    val unsubscribedTopicsCalls = mutableListOf<String>()
-    val syncedTopicsCalls = mutableListOf<List<String>>()
 
     override fun initialize(config: FirebaseConfig) = Unit
 
@@ -254,17 +247,7 @@ class FakeFirebaseInitializer : FirebaseInitializer {
         retryCalls++
     }
 
-    override fun subscribeTopic(topic: String) {
-        subscribedTopicsCalls.add(topic)
-    }
-
-    override fun unsubscribeTopic(topic: String) {
-        unsubscribedTopicsCalls.add(topic)
-    }
-
-    override fun syncTopics(topics: List<String>) {
-        syncedTopicsCalls.add(topics)
-    }
+    override fun retryFailedTopicSubscription() = Unit
 }
 
 class FakeTopicsManager(

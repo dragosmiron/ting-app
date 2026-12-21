@@ -17,8 +17,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import work.miron.ting.config.AndroidFirebaseInitializer
+import work.miron.ting.config.DefaultTopicsManager
 import work.miron.ting.config.FirebaseConfig
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.SettingsBackupManager
+import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionClient
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
@@ -223,38 +226,48 @@ class AuditFixesUnitTests {
                     onFailure: (Exception) -> Unit,
                 ) = Unit
             }
+        val prefsRepo =
+            InMemoryTingPreferencesRepository(
+                initial = TingPreferences(subscribedTopics = listOf("alerts")),
+            )
+        val topicsManager =
+            DefaultTopicsManager(
+                preferencesRepository = prefsRepo,
+                client = client,
+            )
         val initializer =
             AndroidFirebaseInitializer(
                 context = context,
-                topicsProvider = { listOf("alerts") },
                 client = client,
+                onResubscribeTopics = { reset -> topicsManager.resubscribeAll(reset) },
+                hasFailedTopics = { topicsManager.state.value.overallState == TopicSubscriptionState.FAILED },
             )
         val cfg1 = FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1")
         val cfg2 = FirebaseConfig("proj-2", "1:2:android:2", "key-2", "2")
 
         initializer.initialize(cfg1)
-        assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
         assertEquals(
             listOf("alerts", HeartbeatWatchdog.HEARTBEAT_TOPIC),
             pendingSuccess.map { it.first },
         )
-        assertFalse(HeartbeatWatchdog.HEARTBEAT_TOPIC in initializer.topicSubscriptionStates.value)
+        assertFalse(HeartbeatWatchdog.HEARTBEAT_TOPIC in topicsManager.state.value.topicStates)
 
         initializer.reinitialize(cfg2)
-        assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
         val alertSuccesses = pendingSuccess.filter { it.first == "alerts" }.map { it.second }
         val alertFailures = pendingFailure.filter { it.first == "alerts" }.map { it.second }
 
         // Late callbacks from cfg1 must be ignored.
         alertSuccesses[0].invoke()
-        assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
         alertFailures[0].invoke(RuntimeException("late error"))
-        assertEquals(TopicSubscriptionState.PENDING, initializer.topicSubscriptionStates.value["alerts"])
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
 
         // Active callback from cfg2 succeeds.
         alertSuccesses[1].invoke()
-        assertEquals(TopicSubscriptionState.SUBSCRIBED, initializer.topicSubscriptionStates.value["alerts"])
-        assertFalse(initializer.subscriptionState.value == TopicSubscriptionState.FAILED)
+        assertEquals(TopicSubscriptionState.SUBSCRIBED, topicsManager.state.value.topicStates["alerts"])
+        assertFalse(topicsManager.state.value.overallState == TopicSubscriptionState.FAILED)
     }
 
     // Ticket 12/16: loadAlertBitmap handles invalid scheme and unreachable/non-2xx gracefully.
