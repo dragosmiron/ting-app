@@ -1,5 +1,9 @@
 package work.miron.ting.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,21 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun SettingsPrivacyCard(
-    privacy: SettingsPrivacyState,
-    onSendTestNotification: () -> Unit,
-    showFeedback: (String) -> Unit,
-) {
-    var testNotificationStatus by remember { mutableStateOf<String?>(null) }
+internal fun SettingsPrivacyCard(privacy: SettingsPrivacyState) {
+    val context = LocalContext.current
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -31,15 +28,8 @@ internal fun SettingsPrivacyCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Privacy & diagnostics",
+                text = "Notifications",
                 style = MaterialTheme.typography.titleMedium,
-            )
-            SettingsSwitchRow(
-                title = "Hide alert details on lock screen",
-                description = "Shows a generic notification on the lock screen.",
-                checked = privacy.redactLockScreen,
-                onCheckedChange = privacy.onToggleRedactLockScreen,
-                testTag = "settings_redact_lock_screen_switch",
             )
             SettingsSwitchRow(
                 title = "Insistent urgent sound",
@@ -50,34 +40,65 @@ internal fun SettingsPrivacyCard(
             )
             SettingsSwitchRow(
                 title = "Urgent bypasses Do Not Disturb",
-                description = "Allows urgent alerts to bypass phone Do Not Disturb.",
+                description =
+                    if (privacy.hasNotificationPolicyAccess) {
+                        "Allows urgent alerts to bypass phone Do Not Disturb."
+                    } else {
+                        "Requires Do Not Disturb access in Android settings."
+                    },
                 checked = privacy.urgentBypassesDnd,
                 onCheckedChange = privacy.onToggleUrgentBypassesDnd,
                 enabled = privacy.hasNotificationPolicyAccess,
                 testTag = "settings_urgent_bypasses_dnd_switch",
             )
-            testNotificationStatus?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("settings_test_notification_status"),
-                )
+            if (!privacy.hasNotificationPolicyAccess) {
+                OutlinedButton(
+                    onClick = { launchSettings(context, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_grant_dnd_access_button"),
+                ) {
+                    Text("Grant DND access")
+                }
             }
+            SettingsSwitchRow(
+                title = "Hide alert details on lock screen",
+                description = "Shows a generic notification on the lock screen.",
+                checked = privacy.redactLockScreen,
+                onCheckedChange = privacy.onToggleRedactLockScreen,
+                testTag = "settings_redact_lock_screen_switch",
+            )
             OutlinedButton(
                 onClick = {
-                    onSendTestNotification()
-                    val msg = "Test notification sent"
-                    testNotificationStatus = msg
-                    showFeedback(msg)
+                    launchSettings(context, Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    }
                 },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .testTag("settings_send_test_notification_button"),
+                        .testTag("settings_notification_channels_button"),
             ) {
-                Text("Send test notification")
+                Text("Notification settings")
             }
         }
+    }
+}
+
+private fun launchSettings(
+    context: Context,
+    action: String,
+    configure: Intent.() -> Unit = {},
+) {
+    runCatching {
+        val intent =
+            Intent(action).apply {
+                configure()
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+        context.startActivity(intent)
     }
 }

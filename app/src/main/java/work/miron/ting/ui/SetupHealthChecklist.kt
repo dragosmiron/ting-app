@@ -11,12 +11,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -45,8 +51,46 @@ fun SetupHealthChecklist(
     onRequestNotificationPermission: (() -> Unit)? = null,
     onRetryTopicSubscription: (() -> Unit)? = null,
     onRequestExactAlarmPermission: (() -> Unit)? = null,
+    onSendTestNotification: (() -> Unit)? = null,
+    showFeedback: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    var testNotificationStatus by remember { mutableStateOf<String?>(null) }
+    var pendingForgetServerId by remember { mutableStateOf<String?>(null) }
+
+    pendingForgetServerId?.let { serverId ->
+        AlertDialog(
+            onDismissRequest = { pendingForgetServerId = null },
+            title = { Text("Forget heartbeat for '$serverId'?") },
+            text = {
+                Text(
+                    "Use this when a server has been retired or renamed. Stops tracking this server " +
+                        "and clears its stale heartbeat warnings. If it sends a heartbeat again, " +
+                        "Ting will automatically track it again.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingForgetServerId = null
+                        onForgetHeartbeatServer?.invoke(serverId)
+                    },
+                    modifier = Modifier.testTag("confirm_forget_heartbeat_$serverId"),
+                ) {
+                    Text("Forget")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingForgetServerId = null },
+                    modifier = Modifier.testTag("cancel_forget_heartbeat_$serverId"),
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     Card(
         modifier =
             modifier
@@ -58,8 +102,8 @@ fun SetupHealthChecklist(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Setup & health checklist",
-                style = MaterialTheme.typography.titleSmall,
+                text = "Health & diagnostics",
+                style = MaterialTheme.typography.titleMedium,
             )
             HealthChecklistRow(
                 label = "Firebase Config",
@@ -133,7 +177,7 @@ fun SetupHealthChecklist(
                             statusText = statusText,
                             status = status,
                             actionLabel = if (onForgetHeartbeatServer != null) "Forget" else null,
-                            onAction = onForgetHeartbeatServer?.let { forget -> { forget(server.serverId) } },
+                            onAction = onForgetHeartbeatServer?.let { { pendingForgetServerId = server.serverId } },
                             testTag = "health_item_heartbeat_${server.serverId}",
                         )
                     }
@@ -147,6 +191,31 @@ fun SetupHealthChecklist(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            if (onSendTestNotification != null) {
+                testNotificationStatus?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("settings_test_notification_status"),
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        onSendTestNotification()
+                        val msg = "Test notification sent"
+                        testNotificationStatus = msg
+                        showFeedback?.invoke(msg)
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("settings_send_test_notification_button"),
+                ) {
+                    Text("Send test notification")
+                }
+            }
         }
     }
 }

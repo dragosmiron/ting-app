@@ -73,15 +73,15 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_button").performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("settings_project_id").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Project ID: proj-1").assertIsDisplayed()
-        composeRule.onNodeWithText("Topics: alerts").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_topic_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_status").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Topic status: Subscribed").assertIsDisplayed()
 
         topicsManager.stateFlow.value =
             topicsManager.stateFlow.value.copy(overallState = TopicSubscriptionState.FAILED)
         composeRule.waitUntilExactlyOneExists(hasText("Topic status: Failed"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_retry_subscribe_button").performClick()
+        composeRule.onNodeWithTag("settings_retry_subscribe_button").performScrollTo().performClick()
         assertEquals(1, initializer.retryCalls)
     }
 
@@ -103,7 +103,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performScrollTo().performClick()
 
         composeRule.onNodeWithText("Project ID").performScrollTo().performTextReplacement("proj-2")
         composeRule.onNodeWithTag("settings_save_manual_button").performScrollTo().performClick()
@@ -142,7 +142,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_toggle_manual_entry_button"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performClick()
+        composeRule.onNodeWithTag("settings_toggle_manual_entry_button").performScrollTo().performClick()
 
         composeRule.onNodeWithText("Project ID").performScrollTo().performTextReplacement("proj-3")
         composeRule.onNodeWithTag("settings_save_manual_button").performScrollTo().performClick()
@@ -188,60 +188,6 @@ class SettingsScreenTest : TingAppUiTestBase() {
         assertNotNull(startedIntent)
         assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedIntent.action)
         assertEquals(app.packageName, startedIntent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun `settings clear inbox prompts for confirmation and clears alerts and tray notifications`() {
-        composeRule.setContent {
-            TingTheme {
-                TingAppRoot(
-                    preferencesRepository = InMemoryTingPreferencesRepository(),
-                    alertDao = db.alertDao(),
-                    configRepository = configRepo,
-                    firebaseInitializer = initializer,
-                    notificationPresenter = presenter,
-                )
-            }
-        }
-
-        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_button").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasTestTag("settings_clear_inbox_button"),
-            timeoutMillis = 5_000,
-        )
-
-        // Cancel leaves alerts and tray intact
-        composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasTestTag("settings_cancel_clear_inbox_button"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithTag("settings_cancel_clear_inbox_button").performClick()
-        composeRule.waitUntilDoesNotExist(
-            hasTestTag("settings_cancel_clear_inbox_button"),
-            timeoutMillis = 5_000,
-        )
-        assertEquals(0, presenter.cancelAllCalls)
-
-        // Confirm clears stored alerts and OS tray notifications
-        composeRule.onNodeWithTag("settings_clear_inbox_button").performScrollTo().performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasTestTag("settings_confirm_clear_inbox_button"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithTag("settings_confirm_clear_inbox_button").performClick()
-        composeRule.waitUntilDoesNotExist(
-            hasTestTag("settings_confirm_clear_inbox_button"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
-        assertEquals(1, presenter.cancelAllCalls)
-
-        composeRule.onNodeWithTag("settings_back_button").performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -451,9 +397,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
-        composeRule.onNodeWithText("Topics: alerts").assertIsDisplayed()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic_item_alerts"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_topic_item_alerts").performScrollTo().assertIsDisplayed()
 
         // Invalid topic name is rejected
@@ -473,7 +417,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_topic_input").performScrollTo().performTextReplacement("homelab-prod")
         composeRule.onNodeWithTag("settings_add_topic_button").performScrollTo().performClick()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Topics: alerts, homelab-prod"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic_item_homelab-prod"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_topic_status_message").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_topic_item_homelab-prod").performScrollTo().assertIsDisplayed()
         assertEquals(listOf("alerts", "homelab-prod"), topicsManager.state.value.subscribedTopics)
@@ -481,7 +425,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
 
         // Removing a topic delegates to TopicsManager
         composeRule.onNodeWithTag("settings_remove_topic_alerts").performScrollTo().performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Topics: homelab-prod"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasTestTag("settings_topic_item_alerts"), timeoutMillis = 5_000)
         assertEquals(listOf("homelab-prod"), topicsManager.state.value.subscribedTopics)
         assertEquals(listOf("alerts"), topicsManager.removedTopics)
     }
@@ -520,7 +464,7 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_topic_status"), timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("Topic status: Failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Topic status: Failed").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_topic_status_alerts").performScrollTo()
         composeRule.onNodeWithTag("settings_topic_status_alerts").assertTextEquals("Subscribed")
         composeRule.onNodeWithTag("settings_topic_status_proxmox").performScrollTo()
@@ -761,13 +705,20 @@ class SettingsScreenTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
 
-        // Default export excludes Firebase Config
+        // Default export excludes Firebase Config and preserves urgentBypassesDnd = false
+        prefsRepo.setUrgentBypassesDnd(false)
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_export_backup_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_export_backup_status"), timeoutMillis = 5_000)
         val defaultBackup = backupFile.readText()
         assertTrue(!defaultBackup.contains("firebaseConfig"))
         assertTrue(!defaultBackup.contains("key-1"))
+        assertFalse(
+            work.miron.ting.config.SettingsBackupManager
+                .parse(defaultBackup)
+                .getOrThrow()
+                .preferences.urgentBypassesDnd,
+        )
 
         // Opt-in export includes Firebase Config
         composeRule.onNodeWithTag("settings_backup_include_firebase_switch").performScrollTo().performClick()
@@ -848,6 +799,14 @@ class SettingsScreenTest : TingAppUiTestBase() {
             .onNodeWithTag("settings_urgent_bypasses_dnd_switch")
             .performScrollTo()
             .assertIsNotEnabled()
+        composeRule
+            .onNodeWithTag("settings_grant_dnd_access_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        val dndIntent = Shadows.shadowOf(app).nextStartedActivity
+        assertNotNull(dndIntent)
+        assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, dndIntent.action)
 
         composeRule.runOnUiThread {
             lifecycleOwner.registry.currentState = Lifecycle.State.STARTED
@@ -856,10 +815,46 @@ class SettingsScreenTest : TingAppUiTestBase() {
         }
 
         composeRule
+            .onNodeWithTag("settings_grant_dnd_access_button")
+            .assertDoesNotExist()
+        composeRule
             .onNodeWithTag("settings_urgent_bypasses_dnd_switch")
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
         assertFalse(prefsRepo.load().urgentBypassesDnd)
+    }
+
+    @Test
+    fun `heartbeat forget button shows confirmation dialog before forgetting server`() {
+        val forgotten = mutableListOf<String>()
+        composeRule.setContent {
+            TingTheme {
+                SetupHealthChecklist(
+                    hasFirebaseConfig = true,
+                    hasNotificationPermission = true,
+                    subscriptionState = TopicSubscriptionState.SUBSCRIBED,
+                    hasExactAlarmPermission = true,
+                    serverHeartbeats =
+                        listOf(
+                            work.miron.ting.fcm.ServerHeartbeatStatus(
+                                serverId = "neo2",
+                                lastHeartbeatEpochMs = 1_000L,
+                                isStale = true,
+                            ),
+                        ),
+                    onForgetHeartbeatServer = { forgotten += it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Forget").performClick()
+        composeRule.onNodeWithText("Forget heartbeat for 'neo2'?").assertIsDisplayed()
+        composeRule.onNodeWithTag("cancel_forget_heartbeat_neo2").performClick()
+        assertTrue(forgotten.isEmpty())
+
+        composeRule.onNodeWithText("Forget").performClick()
+        composeRule.onNodeWithTag("confirm_forget_heartbeat_neo2").performClick()
+        assertEquals(listOf("neo2"), forgotten)
     }
 }

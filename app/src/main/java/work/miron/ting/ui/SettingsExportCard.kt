@@ -98,6 +98,7 @@ internal fun SettingsExportCard(
                             subscribedTopics = subscribedTopics,
                             redactLockScreen = privacy.redactLockScreen,
                             insistentUrgent = privacy.insistentUrgent,
+                            urgentBypassesDnd = privacy.urgentBypassesDnd,
                         ),
                     retention = retentionPreferences,
                     quietHours = quietHoursConfig,
