@@ -48,8 +48,8 @@ fun ArchivedScreen(
 ) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
-    val inSelectionMode = selectedIds.isNotEmpty()
     val validSelectedIds = selectedIds.filter { id -> archivedAlerts.any { it.id == id } }.toSet()
+    val inSelectionMode = validSelectedIds.isNotEmpty()
 
     if (confirmDeleteAll) {
         AlertDialog(
