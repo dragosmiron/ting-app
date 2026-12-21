@@ -9,7 +9,6 @@ import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
@@ -31,18 +30,10 @@ class NotificationPresenterTest {
     }
 
     @Test
-    fun `renders BigPictureStyle when imageUrl loads`() {
+    fun `renders BigPictureStyle when pre-fetched bitmap is provided`() {
         val sampleBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val presenter =
-            AndroidNotificationPresenter(
-                context = context,
-                imageLoader = { url ->
-                    assertEquals("https://cam.example.com/snap.jpg", url)
-                    sampleBitmap
-                },
-            )
-
-        presenter.present(
+        val presenter = AndroidNotificationPresenter(context = context)
+        val alert =
             AlertEntity(
                 id = 42L,
                 title = "Motion",
@@ -52,7 +43,12 @@ class NotificationPresenterTest {
                 url = "",
                 receivedAtEpochMs = 1_700_000_000_000L,
                 imageUrl = "https://cam.example.com/snap.jpg",
-            ),
+            )
+
+        presenter.present(
+            alert = alert,
+            decision = NotificationPolicy.decisionForPost(alert),
+            image = sampleBitmap,
         )
 
         val shadowNm = Shadows.shadowOf(notificationManager)
@@ -65,14 +61,9 @@ class NotificationPresenterTest {
     }
 
     @Test
-    fun `falls back to BigTextStyle when imageUrl fails or throws`() {
-        val failingPresenter =
-            AndroidNotificationPresenter(
-                context = context,
-                imageLoader = { throw java.io.IOException("network timeout") },
-            )
-
-        failingPresenter.present(
+    fun `falls back to BigTextStyle when pre-fetched bitmap is null`() {
+        val presenter = AndroidNotificationPresenter(context = context)
+        val alert =
             AlertEntity(
                 id = 43L,
                 title = "Motion",
@@ -82,7 +73,12 @@ class NotificationPresenterTest {
                 url = "",
                 receivedAtEpochMs = 1_700_000_000_000L,
                 imageUrl = "https://cam.example.com/timeout.jpg",
-            ),
+            )
+
+        presenter.present(
+            alert = alert,
+            decision = NotificationPolicy.decisionForPost(alert),
+            image = null,
         )
 
         val shadowNm = Shadows.shadowOf(notificationManager)
@@ -95,16 +91,8 @@ class NotificationPresenterTest {
     }
 
     @Test
-    fun `does not invoke imageLoader when imageUrl is blank`() {
-        var called = false
-        val presenter =
-            AndroidNotificationPresenter(
-                context = context,
-                imageLoader = {
-                    called = true
-                    null
-                },
-            )
+    fun `two-arg present renders BigTextStyle without loading images`() {
+        val presenter = AndroidNotificationPresenter(context = context)
 
         presenter.present(
             AlertEntity(
@@ -115,11 +103,10 @@ class NotificationPresenterTest {
                 source = "gatus",
                 url = "",
                 receivedAtEpochMs = 1_700_000_000_000L,
-                imageUrl = "",
+                imageUrl = "https://cam.example.com/should-not-fetch.jpg",
             ),
         )
 
-        assertFalse(called)
         val shadowNm = Shadows.shadowOf(notificationManager)
         val posted = shadowNm.getNotification(44)
         assertNotNull(posted)

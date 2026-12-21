@@ -1,7 +1,9 @@
 package work.miron.ting.ui
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,19 +30,31 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
+import work.miron.ting.config.DefaultTopicsManager
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferences
+import work.miron.ting.config.TingPreferencesRepository
+import work.miron.ting.config.TopicSubscriptionClient
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.config.TopicsManager
 import work.miron.ting.config.TopicsState
+import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AutoPruner
+import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.data.TingDatabase
+import work.miron.ting.fcm.AlertTransitionsCoordinator
+import work.miron.ting.fcm.NoOpNotificationPresenter
+import work.miron.ting.fcm.NoOpSnoozeScheduler
+import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
+import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.SnoozeScheduler
 import work.miron.ting.ui.theme.TingTheme
 
@@ -317,4 +331,114 @@ class FakeNotificationPresenter : NotificationPresenter {
     override fun cancelAll() {
         cancelAllCalls++
     }
+}
+
+@Composable
+internal fun TingAppRoot(
+    alertDao: AlertDao,
+    configRepository: FirebaseConfigRepository,
+    firebaseInitializer: FirebaseInitializer,
+    notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
+    preferencesRepository: TingPreferencesRepository,
+    topicsManager: TopicsManager =
+        remember(preferencesRepository) {
+            DefaultTopicsManager(
+                preferencesRepository = preferencesRepository,
+                client = NoOpTopicSubscriptionClient,
+            )
+        },
+    deepLinkAlertId: Long? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+    hasNotificationPermission: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    retentionPreferencesRepository: RetentionPreferencesRepository? = null,
+    hasExactAlarmPermission: Boolean = true,
+    onRequestExactAlarmPermission: () -> Unit = {},
+    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    heartbeatBaselineStale: Boolean = false,
+    onForgetHeartbeatServer: ((String) -> Unit)? = null,
+    onOnboardingComplete: () -> Unit = {},
+    mutedSourceDao: MutedSourceDao? = null,
+    quietHoursRepository: QuietHoursRepository? = null,
+    alertTransitions: AlertTransitionsCoordinator =
+        remember(alertDao, notificationPresenter) {
+            AlertTransitionsCoordinator(
+                alertDao = alertDao,
+                notificationPresenter = notificationPresenter,
+                snoozeScheduler = NoOpSnoozeScheduler,
+                notificationPolicy = NotificationPolicy(),
+            )
+        },
+    autoPruner: AutoPruner? =
+        remember(alertDao, retentionPreferencesRepository, alertTransitions) {
+            retentionPreferencesRepository?.let {
+                AutoPruner(
+                    alertDao = alertDao,
+                    preferencesRepository = it,
+                    alertTransitions = alertTransitions,
+                )
+            }
+        },
+) {
+    val deps =
+        remember(
+            alertDao,
+            configRepository,
+            firebaseInitializer,
+            notificationPresenter,
+            preferencesRepository,
+            topicsManager,
+            retentionPreferencesRepository,
+            mutedSourceDao,
+            quietHoursRepository,
+            alertTransitions,
+            autoPruner,
+        ) {
+            TingAppDependencies(
+                alertDao = alertDao,
+                configRepository = configRepository,
+                firebaseInitializer = firebaseInitializer,
+                notificationPresenter = notificationPresenter,
+                preferencesRepository = preferencesRepository,
+                topicsManager = topicsManager,
+                retentionPreferencesRepository = retentionPreferencesRepository,
+                mutedSourceDao = mutedSourceDao,
+                quietHoursRepository = quietHoursRepository,
+                alertTransitions = alertTransitions,
+                autoPruner = autoPruner,
+            )
+        }
+    TingAppRoot(
+        deps = deps,
+        deepLinkAlertId = deepLinkAlertId,
+        onDeepLinkConsumed = onDeepLinkConsumed,
+        hasNotificationPermission = hasNotificationPermission,
+        onRequestNotificationPermission = onRequestNotificationPermission,
+        hasExactAlarmPermission = hasExactAlarmPermission,
+        onRequestExactAlarmPermission = onRequestExactAlarmPermission,
+        serverHeartbeats = serverHeartbeats,
+        heartbeatBaselineStale = heartbeatBaselineStale,
+        onForgetHeartbeatServer = onForgetHeartbeatServer,
+        onOnboardingComplete = onOnboardingComplete,
+    )
+}
+
+private object NoOpTopicSubscriptionClient : TopicSubscriptionClient {
+    override fun isFirebaseInitialized(): Boolean = false
+
+    override fun initializeApp(config: FirebaseConfig) = Unit
+
+    override fun deleteApps() = Unit
+
+    override fun subscribeToTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) = Unit
+
+    override fun unsubscribeFromTopic(
+        topic: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) = Unit
 }

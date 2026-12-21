@@ -83,7 +83,7 @@ fun ArchivedScreen(
 
     Scaffold(
         topBar = {
-            if (inSelectionMode && validSelectedIds.isNotEmpty()) {
+            if (inSelectionMode) {
                 TopAppBar(
                     title = { Text("${validSelectedIds.size} selected") },
                     navigationIcon = {

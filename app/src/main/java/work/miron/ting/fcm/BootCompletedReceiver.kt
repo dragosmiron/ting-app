@@ -3,9 +3,6 @@ package work.miron.ting.fcm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import work.miron.ting.TingApplication
 
 /**
@@ -18,13 +15,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val app = context.applicationContext as? TingApplication ?: return
-        val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                app.alertTransitions.rescheduleAllPendingSnoozes()
-            } finally {
-                pendingResult.finish()
-            }
+        launchAsync {
+            app.alertTransitions.rescheduleAllPendingSnoozes()
         }
     }
 }

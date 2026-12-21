@@ -3,6 +3,7 @@ package work.miron.ting.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -15,121 +16,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import work.miron.ting.config.DefaultTopicsManager
 import work.miron.ting.config.FirebaseConfig
-import work.miron.ting.config.FirebaseConfigRepository
-import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.QuietHoursConfig
-import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferences
-import work.miron.ting.config.RetentionPreferencesRepository
-import work.miron.ting.config.TingPreferencesRepository
-import work.miron.ting.config.TopicSubscriptionClient
-import work.miron.ting.config.TopicsManager
-import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertPriority
-import work.miron.ting.data.AutoPruner
-import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.data.MutedSourceEntity
-import work.miron.ting.fcm.AlertTransitionsCoordinator
-import work.miron.ting.fcm.NoOpNotificationPresenter
-import work.miron.ting.fcm.NoOpSnoozeScheduler
-import work.miron.ting.fcm.NotificationPolicy
-import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.ServerHeartbeatStatus
-
-@Composable
-fun TingAppRoot(
-    alertDao: AlertDao,
-    configRepository: FirebaseConfigRepository,
-    firebaseInitializer: FirebaseInitializer,
-    notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
-    preferencesRepository: TingPreferencesRepository,
-    topicsManager: TopicsManager =
-        remember(preferencesRepository) {
-            DefaultTopicsManager(
-                preferencesRepository = preferencesRepository,
-                client = NoOpTopicSubscriptionClient,
-            )
-        },
-    deepLinkAlertId: Long? = null,
-    onDeepLinkConsumed: () -> Unit = {},
-    hasNotificationPermission: Boolean = true,
-    onRequestNotificationPermission: () -> Unit = {},
-    retentionPreferencesRepository: RetentionPreferencesRepository? = null,
-    hasExactAlarmPermission: Boolean = true,
-    onRequestExactAlarmPermission: () -> Unit = {},
-    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
-    heartbeatBaselineStale: Boolean = false,
-    onForgetHeartbeatServer: ((String) -> Unit)? = null,
-    onOnboardingComplete: () -> Unit = {},
-    mutedSourceDao: MutedSourceDao? = null,
-    quietHoursRepository: QuietHoursRepository? = null,
-    alertTransitions: AlertTransitionsCoordinator =
-        remember(alertDao, notificationPresenter) {
-            AlertTransitionsCoordinator(
-                alertDao = alertDao,
-                notificationPresenter = notificationPresenter,
-                snoozeScheduler = NoOpSnoozeScheduler,
-                notificationPolicy = NotificationPolicy(),
-            )
-        },
-    autoPruner: AutoPruner? =
-        remember(alertDao, retentionPreferencesRepository, alertTransitions) {
-            retentionPreferencesRepository?.let {
-                AutoPruner(
-                    alertDao = alertDao,
-                    preferencesRepository = it,
-                    alertTransitions = alertTransitions,
-                )
-            }
-        },
-) {
-    val deps =
-        remember(
-            alertDao,
-            configRepository,
-            firebaseInitializer,
-            notificationPresenter,
-            preferencesRepository,
-            topicsManager,
-            retentionPreferencesRepository,
-            mutedSourceDao,
-            quietHoursRepository,
-            alertTransitions,
-            autoPruner,
-        ) {
-            TingAppDependencies(
-                alertDao = alertDao,
-                configRepository = configRepository,
-                firebaseInitializer = firebaseInitializer,
-                notificationPresenter = notificationPresenter,
-                preferencesRepository = preferencesRepository,
-                topicsManager = topicsManager,
-                retentionPreferencesRepository = retentionPreferencesRepository,
-                mutedSourceDao = mutedSourceDao,
-                quietHoursRepository = quietHoursRepository,
-                alertTransitions = alertTransitions,
-                autoPruner = autoPruner,
-            )
-        }
-    TingAppRoot(
-        deps = deps,
-        deepLinkAlertId = deepLinkAlertId,
-        onDeepLinkConsumed = onDeepLinkConsumed,
-        hasNotificationPermission = hasNotificationPermission,
-        onRequestNotificationPermission = onRequestNotificationPermission,
-        hasExactAlarmPermission = hasExactAlarmPermission,
-        onRequestExactAlarmPermission = onRequestExactAlarmPermission,
-        serverHeartbeats = serverHeartbeats,
-        heartbeatBaselineStale = heartbeatBaselineStale,
-        onForgetHeartbeatServer = onForgetHeartbeatServer,
-        onOnboardingComplete = onOnboardingComplete,
-    )
-}
 
 @Composable
 fun TingAppRoot(
@@ -166,11 +62,12 @@ fun TingAppRoot(
     LaunchedEffect(autoPruner) {
         autoPruner?.pruneIfEnabled()
     }
-    var searchQuery by remember { mutableStateOf("") }
-    var unreadOnly by remember { mutableStateOf(false) }
-    var selectedPriority by remember { mutableStateOf<AlertPriority?>(null) }
-    var selectedSource by remember { mutableStateOf<String?>(null) }
-    var problemsOnly by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    var selectedPriorityWire by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedPriority = selectedPriorityWire?.let(AlertPriority::fromWire)
+    var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var problemsOnly by rememberSaveable { mutableStateOf(false) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
 
     val alertsFlow =
@@ -191,8 +88,21 @@ fun TingAppRoot(
     val allMutedSources by remember(mutedSourceDao) {
         mutedSourceDao?.observeAll() ?: flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var muteExpiryTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(allMutedSources, muteExpiryTick) {
+        val now = System.currentTimeMillis()
+        val nextExpiry =
+            allMutedSources
+                .mapNotNull { it.mutedUntilEpochMs }
+                .filter { it > now }
+                .minOrNull()
+        if (nextExpiry != null) {
+            delay((nextExpiry - now).coerceAtLeast(1L))
+            muteExpiryTick++
+        }
+    }
     val activeMutedSources =
-        remember(allMutedSources) {
+        remember(allMutedSources, muteExpiryTick) {
             val now = System.currentTimeMillis()
             allMutedSources.filter { it.isActiveAt(now) }
         }
@@ -226,7 +136,7 @@ fun TingAppRoot(
     val resetFilters: () -> Unit = {
         searchQuery = ""
         unreadOnly = false
-        selectedPriority = null
+        selectedPriorityWire = null
         selectedSource = null
         problemsOnly = false
     }
@@ -297,7 +207,7 @@ fun TingAppRoot(
                 unreadOnly = unreadOnly,
                 onToggleUnreadOnly = { unreadOnly = !unreadOnly },
                 selectedPriority = selectedPriority,
-                onSelectPriority = { selectedPriority = it },
+                onSelectPriority = { selectedPriorityWire = it?.wireValue },
                 problemsOnly = problemsOnly,
                 onToggleProblemsOnly = { problemsOnly = !problemsOnly },
                 onClearFilters = resetFilters,
@@ -519,6 +429,12 @@ fun TingAppRoot(
                     SettingsBackupState(
                         onLoadAllAlerts = { alertDao.getAllIncludingArchivedNewestFirst() },
                         onRestoreBackup = { backup ->
+                            val restoredConfig = backup.firebaseConfig
+                            if (restoredConfig != null) {
+                                configRepository.save(restoredConfig)
+                                firebaseInitializer.reinitialize(restoredConfig)
+                                currentConfig = restoredConfig
+                            }
                             topicsManager.replaceAll(backup.preferences.subscribedTopics)
                             preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
                             preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
@@ -526,12 +442,6 @@ fun TingAppRoot(
                             retentionPrefs = backup.retention
                             quietHoursRepository?.save(backup.quietHours)
                             mutedSourceDao?.replaceAll(backup.mutedSources)
-                            val restoredConfig = backup.firebaseConfig
-                            if (restoredConfig != null) {
-                                configRepository.save(restoredConfig)
-                                firebaseInitializer.reinitialize(restoredConfig)
-                                currentConfig = restoredConfig
-                            }
                         },
                     ),
                 onBack = { navController.popBackStack() },
@@ -545,23 +455,3 @@ private const val ROUTE_INBOX = "inbox"
 private const val ROUTE_DETAIL = "detail/{alertId}"
 private const val ROUTE_ARCHIVED = "archived"
 private const val ROUTE_SETTINGS = "settings"
-
-private object NoOpTopicSubscriptionClient : TopicSubscriptionClient {
-    override fun isFirebaseInitialized(): Boolean = false
-
-    override fun initializeApp(config: FirebaseConfig) = Unit
-
-    override fun deleteApps() = Unit
-
-    override fun subscribeToTopic(
-        topic: String,
-        onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit,
-    ) = Unit
-
-    override fun unsubscribeFromTopic(
-        topic: String,
-        onSuccess: () -> Unit,
-        onFailure: (Exception) -> Unit,
-    ) = Unit
-}

@@ -136,15 +136,24 @@ fun InboxScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    val isMultiSelect = selectedIds.isNotEmpty()
+    val validSelectedIds =
+        remember(selectedIds, alerts) {
+            val liveIds = alerts.mapTo(mutableSetOf()) { it.id }
+            selectedIds.intersect(liveIds)
+        }
+    val isMultiSelect = validSelectedIds.isNotEmpty()
     var searchExpanded by remember { mutableStateOf(false) }
     var muteDialogSource by remember { mutableStateOf<String?>(null) }
     var snoozeDialogAlert by remember { mutableStateOf<AlertEntity?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var knownAlertIds by remember(selectedSource) { mutableStateOf(alerts.map { it.id }.toSet()) }
-    var showJumpToNewest by remember(selectedSource) { mutableStateOf(false) }
+    var knownAlertIds by remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+        mutableStateOf(alerts.map { it.id }.toSet())
+    }
+    var showJumpToNewest by remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+        mutableStateOf(false)
+    }
 
     BackHandler(enabled = isMultiSelect) {
         selectedIds = emptySet()
@@ -153,12 +162,12 @@ fun InboxScreen(
     LaunchedEffect(alerts) {
         val currentIds = alerts.map { it.id }.toSet()
         val newestId = alerts.firstOrNull()?.id
-        if (newestId != null && knownAlertIds.isNotEmpty() && newestId !in knownAlertIds) {
-            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                showJumpToNewest = true
-            }
+        val isAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        val hasNewAlert = newestId != null && knownAlertIds.isNotEmpty() && newestId !in knownAlertIds
+        if (hasNewAlert && !isAtTop) {
+            showJumpToNewest = true
         }
-        knownAlertIds = knownAlertIds + currentIds
+        knownAlertIds = if (isAtTop) currentIds else knownAlertIds + currentIds
     }
 
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
@@ -235,21 +244,21 @@ fun InboxScreen(
         topBar = {
             if (isMultiSelect) {
                 MultiSelectTopAppBar(
-                    selectedCount = selectedIds.size,
+                    selectedCount = validSelectedIds.size,
                     onClose = { selectedIds = emptySet() },
                     onSelectAll = { selectedIds = alerts.map { it.id }.toSet() },
                     onMarkRead = {
-                        val ids = selectedIds.toList()
+                        val ids = validSelectedIds.toList()
                         selectedIds = emptySet()
                         onMarkAlertsRead(ids)
                     },
                     onMarkUnread = {
-                        val ids = selectedIds.toList()
+                        val ids = validSelectedIds.toList()
                         selectedIds = emptySet()
                         onMarkAlertsUnread(ids)
                     },
                     onDelete = {
-                        val deletedAlerts = alerts.filter { it.id in selectedIds }
+                        val deletedAlerts = alerts.filter { it.id in validSelectedIds }
                         selectedIds = emptySet()
                         if (deletedAlerts.isNotEmpty()) {
                             onDeleteAlerts(deletedAlerts.map { it.id })
@@ -615,7 +624,7 @@ fun InboxScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(alerts, key = { it.id }) { alert ->
-                            val isSelected = alert.id in selectedIds
+                            val isSelected = alert.id in validSelectedIds
                             AlertRow(
                                 alert = alert,
                                 isMultiSelect = isMultiSelect,
@@ -624,16 +633,16 @@ fun InboxScreen(
                                     if (isMultiSelect) {
                                         selectedIds =
                                             if (isSelected) {
-                                                selectedIds - alert.id
+                                                validSelectedIds - alert.id
                                             } else {
-                                                selectedIds + alert.id
+                                                validSelectedIds + alert.id
                                             }
                                     } else {
                                         onOpenAlert(alert.id)
                                     }
                                 },
                                 onLongClick = {
-                                    selectedIds = selectedIds + alert.id
+                                    selectedIds = validSelectedIds + alert.id
                                 },
                                 onToggleRead = { onToggleRead(alert) },
                                 onSnoozeClick = { snoozeDialogAlert = alert },

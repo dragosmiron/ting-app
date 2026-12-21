@@ -1,5 +1,8 @@
 package work.miron.ting.fcm
 
+import android.graphics.Bitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
@@ -23,6 +26,9 @@ class AlertIngestionCoordinator(
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val autoPruner: AutoPruner? = null,
     private val heartbeatStore: HeartbeatStore? = null,
+    private val imageLoader: suspend (String) -> Bitmap? = { url ->
+        withContext(Dispatchers.IO) { loadAlertBitmap(url) }
+    },
 ) {
     suspend fun ingest(
         data: Map<String, String>,
@@ -45,7 +51,11 @@ class AlertIngestionCoordinator(
             val persisted = updateOrInsert(existing, dedupeKey, payload)
             val decision = notificationPolicy.evaluate(persisted)
             if (decision.postsToShade) {
-                notificationPresenter.present(persisted, decision)
+                val image =
+                    persisted.imageUrl
+                        .takeIf { it.isNotBlank() }
+                        ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
+                notificationPresenter.present(persisted, decision, image)
             } else if (existing != null) {
                 notificationPresenter.cancel(persisted.id)
             }

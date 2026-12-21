@@ -54,7 +54,7 @@ class AuditFixesUnitTests {
         shadowOf(context as android.app.Application).grantPermissions(
             android.Manifest.permission.POST_NOTIFICATIONS,
         )
-        val presenter = AndroidNotificationPresenter(context = context, imageLoader = { null })
+        val presenter = AndroidNotificationPresenter(context = context)
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
         val shadowNm = shadowOf(nm)
 

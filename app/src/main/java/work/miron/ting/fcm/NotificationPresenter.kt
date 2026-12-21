@@ -31,6 +31,15 @@ interface NotificationPresenter {
         decision: NotificationDecision,
     )
 
+    /**
+     * Render an already-decided notification with an optional pre-fetched [image].
+     */
+    fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+        image: Bitmap?,
+    ) = present(alert, decision)
+
     fun presentTestNotification() {}
 
     fun presentHeartbeatWarning(
@@ -70,13 +79,16 @@ class AndroidNotificationPresenter(
     private val notificationPolicyAccessProvider: () -> Boolean = {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
     },
-    private val imageLoader: (String) -> Bitmap? = ::loadAlertBitmap,
 ) : NotificationPresenter {
-    private val notificationManager: NotificationManager
+    private val notificationManager: NotificationManager?
         get() = context.getSystemService(NotificationManager::class.java)
+
+    @Volatile
+    private var channelsEnsuredForPolicyAccess: Boolean? = null
 
     override fun ensureChannels() {
         val manager = notificationManager ?: return
+        val policyAccessGranted = notificationPolicyAccessProvider()
         val channels =
             listOf(
                 NotificationChannel(
@@ -107,16 +119,26 @@ class AndroidNotificationPresenter(
                 ).apply {
                     description = "Warnings when server heartbeats stop arriving"
                 },
-                urgentChannel(notificationPolicyAccessProvider()),
+                urgentChannel(policyAccessGranted),
             )
         manager.createNotificationChannels(channels)
+        channelsEnsuredForPolicyAccess = policyAccessGranted
     }
 
     override fun present(
         alert: AlertEntity,
         decision: NotificationDecision,
+    ) = present(alert, decision, image = null)
+
+    override fun present(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+        image: Bitmap?,
     ) {
-        ensureChannels()
+        val currentPolicyAccess = notificationPolicyAccessProvider()
+        if (channelsEnsuredForPolicyAccess != currentPolicyAccess) {
+            ensureChannels()
+        }
         if (!canPostNotifications()) return
 
         val channelId = checkNotNull(decision.channelId) { "channelId is required when posting to shade" }
@@ -131,7 +153,7 @@ class AndroidNotificationPresenter(
                 compatPriority = compatPriority,
                 pendingIntent = openPendingIntent(alert),
                 groupKey = groupKey,
-            )
+            ).setStyle(contentStyle(alert, alert.title.ifBlank { "Ting Alert" }, image))
         addOpenUrlAction(builder, alert)
         applyVisibility(builder, redactLockScreen, channelId)
 
@@ -176,12 +198,9 @@ class AndroidNotificationPresenter(
     private fun contentStyle(
         alert: AlertEntity,
         title: String,
-    ): NotificationCompat.Style {
-        val picture =
-            alert.imageUrl
-                .takeIf { it.isNotBlank() }
-                ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
-        return if (picture != null) {
+        picture: Bitmap?,
+    ): NotificationCompat.Style =
+        if (picture != null) {
             NotificationCompat
                 .BigPictureStyle()
                 .bigPicture(picture)
@@ -192,7 +211,6 @@ class AndroidNotificationPresenter(
         } else {
             NotificationCompat.BigTextStyle().bigText(alert.body)
         }
-    }
 
     private fun baseNotificationBuilder(
         alert: AlertEntity,
@@ -206,7 +224,6 @@ class AndroidNotificationPresenter(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(alert.title.ifBlank { "Ting Alert" })
             .setContentText(alert.body)
-            .setStyle(contentStyle(alert, alert.title.ifBlank { "Ting Alert" }))
             .setPriority(compatPriority)
             .setSubText(alert.source.takeIf { it.isNotBlank() })
             .setContentIntent(pendingIntent)
@@ -350,17 +367,16 @@ class AndroidNotificationPresenter(
 
     override fun cancel(alertId: Long) {
         val compat = NotificationManagerCompat.from(context)
-        val manager = notificationManager
+        val activeNotifications = notificationManager?.activeNotifications
         val cancelledGroup =
-            manager
-                ?.activeNotifications
+            activeNotifications
                 ?.firstOrNull { it.id == alertId.toInt() }
                 ?.notification
                 ?.group
         compat.cancel(alertId.toInt())
         if (cancelledGroup != null) {
             val hasRemainingChildren =
-                manager.activeNotifications.any { sbn ->
+                activeNotifications.any { sbn ->
                     sbn.id != alertId.toInt() &&
                         sbn.notification.group == cancelledGroup &&
                         (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
