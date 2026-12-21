@@ -389,11 +389,7 @@ fun InboxScreen(
                 )
             }
             if (subscriptionState == TopicSubscriptionState.FAILED) {
-                val topicSummary =
-                    failedTopics
-                        .ifEmpty { subscribedTopics }
-                        .joinToString(", ")
-                        .ifEmpty { TingPreferences.DEFAULT_TOPIC }
+                val topicSummary = failedTopics.joinToString(", ").ifEmpty { TingPreferences.DEFAULT_TOPIC }
                 InboxWarningBanner(
                     message = "Failed to subscribe to '$topicSummary'. Check network and retry.",
                     actionLabel = "Retry subscribe",

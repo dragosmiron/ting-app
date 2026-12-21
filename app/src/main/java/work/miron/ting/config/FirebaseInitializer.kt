@@ -39,11 +39,11 @@ interface FirebaseInitializer {
     fun unsubscribeTopic(topic: String)
 
     fun syncTopics(topics: List<String>)
-}
 
-fun FirebaseInitializer.retryFailedTopicSubscription() {
-    if (subscriptionState.value == TopicSubscriptionState.FAILED) {
-        retryTopicSubscription()
+    fun retryFailedTopicSubscription() {
+        if (subscriptionState.value == TopicSubscriptionState.FAILED) {
+            retryTopicSubscription()
+        }
     }
 }
 
@@ -135,6 +135,7 @@ class AndroidFirebaseInitializer(
     private val topicsProvider: () -> List<String> = { listOf(TingPreferences.DEFAULT_TOPIC) },
     private val client: TopicSubscriptionClient = AndroidTopicSubscriptionClient(context),
     private val onResubscribeTopics: ((reset: Boolean) -> Unit)? = null,
+    private val hasFailedTopics: (() -> Boolean)? = null,
 ) : FirebaseInitializer {
     private val stateLock = Any()
     private var generation = 0L
@@ -181,6 +182,13 @@ class AndroidFirebaseInitializer(
             _topicSubscriptionStates.value = emptyMap()
         }
         initialize(config)
+    }
+
+    override fun retryFailedTopicSubscription() {
+        val hasFailed = hasFailedTopics?.invoke() ?: (subscriptionState.value == TopicSubscriptionState.FAILED)
+        if (hasFailed) {
+            retryTopicSubscription()
+        }
     }
 
     override fun retryTopicSubscription() {
