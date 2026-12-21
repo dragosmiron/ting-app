@@ -1,8 +1,5 @@
 package work.miron.ting.fcm
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,12 +17,7 @@ class TopicIngestionTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         fakePresenter = FakeNotificationPresenter()
     }
 
@@ -38,14 +30,7 @@ class TopicIngestionTest {
     fun `stores topic from FCM sender and updates it on dedupe, clear leaves it`() =
         runTest {
             var now = 1_700_000_000_000L
-            val coordinator =
-                AlertIngestionCoordinator(
-                    alertDao = db.alertDao(),
-                    alertTransitions = transitionsCoordinator(db, fakePresenter, NoOpSnoozeScheduler, now),
-                    notificationPresenter = fakePresenter,
-                    notificationPolicy = NotificationPolicy(clockEpochMs = { now }),
-                    clockEpochMs = { now },
-                )
+            val coordinator = ingestionCoordinator(db.alertDao(), fakePresenter, clockEpochMs = { now })
 
             val initial =
                 coordinator.ingest(
@@ -75,21 +60,9 @@ class TopicIngestionTest {
     @Test
     fun `ignores non-topic FCM sender`() =
         runTest {
-            val coordinator =
-                AlertIngestionCoordinator(
-                    alertDao = db.alertDao(),
-                    alertTransitions =
-                        transitionsCoordinator(db, fakePresenter, NoOpSnoozeScheduler, 1_700_000_000_000L),
-                    notificationPresenter = fakePresenter,
-                    notificationPolicy = NotificationPolicy(clockEpochMs = { 1_700_000_000_000L }),
-                    clockEpochMs = { 1_700_000_000_000L },
-                )
+            val coordinator = ingestionCoordinator(db.alertDao(), fakePresenter, clockEpochMs = { 1_700_000_000_000L })
 
-            val saved =
-                coordinator.ingest(
-                    mapOf("title" to "Direct"),
-                    from = "1234567890",
-                )!!
+            val saved = coordinator.ingest(mapOf("title" to "Direct"), from = "1234567890")!!
 
             assertEquals("", saved.topic)
         }

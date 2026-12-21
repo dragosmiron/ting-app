@@ -45,11 +45,11 @@ internal fun SettingsTopicsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "FCM Topics",
+                text = "FCM topics",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "FCM Topics subscribed by this device (matches ting-server).",
+                text = "FCM topics subscribed by this device (matches ting-server).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -97,7 +97,7 @@ internal fun SettingsTopicsCard(
                             onClick = {
                                 topicError = null
                                 onRemoveTopic(topic)
-                                val msg = "Removed topic '$topic'."
+                                val msg = "Removed topic '$topic'"
                                 topicStatusMessage = msg
                                 showFeedback(msg)
                             },
@@ -156,14 +156,14 @@ internal fun SettingsTopicsCard(
                             topicError = null
                             topicInput = ""
                             onAddTopic(trimmed)
-                            val msg = "Added topic '$trimmed'."
+                            val msg = "Added topic '$trimmed'"
                             topicStatusMessage = msg
                             showFeedback(msg)
                         }
                     },
                     modifier = Modifier.testTag("settings_add_topic_button"),
                 ) {
-                    Text("Add Topic")
+                    Text("Add topic")
                 }
             }
         }

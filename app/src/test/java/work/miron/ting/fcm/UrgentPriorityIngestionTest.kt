@@ -1,8 +1,5 @@
 package work.miron.ting.fcm
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -24,12 +21,7 @@ class UrgentPriorityIngestionTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         fakePresenter = FakeNotificationPresenter()
     }
 
@@ -82,7 +74,7 @@ class UrgentPriorityIngestionTest {
                 1,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -94,7 +86,7 @@ class UrgentPriorityIngestionTest {
                 2,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )

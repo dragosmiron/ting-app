@@ -3,7 +3,6 @@ package work.miron.ting.fcm
 import android.app.Notification
 import android.content.Context
 import androidx.core.app.NotificationCompat
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,11 +35,7 @@ class AuditFixesUnitTests {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
     }
 
     @After
@@ -77,7 +72,7 @@ class AuditFixesUnitTests {
                 ),
         )
         val realNotif: Notification = shadowNm.getNotification(42)
-        assertEquals(listOf("Mark Read", "Snooze"), realNotif.actions?.map { it.title?.toString() })
+        assertEquals(listOf("Mark read", "Snooze"), realNotif.actions?.map { it.title?.toString() })
 
         presenter.presentTestNotification()
         val testNotif: Notification =

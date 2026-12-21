@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-private const val MINUTES_PER_HOUR = 60
+internal const val MINUTES_PER_HOUR = 60
 private const val HOURS_PER_DAY = 24
 internal const val DEFAULT_QUIET_START_MINUTE = 22 * MINUTES_PER_HOUR
 internal const val DEFAULT_QUIET_END_MINUTE = 7 * MINUTES_PER_HOUR

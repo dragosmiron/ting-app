@@ -1,9 +1,6 @@
 package work.miron.ting.fcm
 
-import android.content.Context
 import androidx.core.app.NotificationCompat
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,12 +29,7 @@ class NotificationPolicyTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         quietHours = InMemoryQuietHoursRepository()
     }
 

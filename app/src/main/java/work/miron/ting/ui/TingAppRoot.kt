@@ -64,20 +64,27 @@ fun TingAppRoot(
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
-    var selectedPriorityWire by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedPriority = selectedPriorityWire?.let(AlertPriority::fromWire)
+    var selectedPriorityWires by rememberSaveable { mutableStateOf("") }
+    val selectedPriorities =
+        remember(selectedPriorityWires) {
+            selectedPriorityWires
+                .split(',')
+                .filter { it.isNotEmpty() }
+                .map(AlertPriority::fromWire)
+                .toSet()
+        }
+    val priorityWireList = remember(selectedPriorities) { selectedPriorities.map { it.wireValue } }
     var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
-    var problemsOnly by rememberSaveable { mutableStateOf(false) }
     val preferences by preferencesRepository.preferences.collectAsStateWithLifecycle()
 
     val alertsFlow =
-        remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+        remember(searchQuery, unreadOnly, priorityWireList, selectedSource) {
             alertDao.observeFilteredNewestFirst(
                 query = searchQuery.trim(),
                 unreadOnly = unreadOnly,
-                priority = selectedPriority?.wireValue,
+                priorities = priorityWireList,
                 source = selectedSource,
-                problemsOnly = problemsOnly,
+                filterByPriority = priorityWireList.isNotEmpty(),
             )
         }
     val alerts by alertsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -136,9 +143,17 @@ fun TingAppRoot(
     val resetFilters: () -> Unit = {
         searchQuery = ""
         unreadOnly = false
-        selectedPriorityWire = null
+        selectedPriorityWires = ""
         selectedSource = null
-        problemsOnly = false
+    }
+    val togglePriority: (AlertPriority) -> Unit = { priority ->
+        val updated =
+            if (priority in selectedPriorities) {
+                selectedPriorities - priority
+            } else {
+                selectedPriorities + priority
+            }
+        selectedPriorityWires = updated.joinToString(",") { it.wireValue }
     }
     val clearInbox: () -> Unit = {
         scope.launch {
@@ -147,7 +162,7 @@ fun TingAppRoot(
         }
     }
     val hasActiveFilters =
-        searchQuery.isNotBlank() || unreadOnly || selectedPriority != null || selectedSource != null || problemsOnly
+        searchQuery.isNotBlank() || unreadOnly || selectedPriorities.isNotEmpty() || selectedSource != null
     val archiveFilteredAlerts: () -> Unit = {
         scope.launch {
             if (hasActiveFilters) {
@@ -206,10 +221,8 @@ fun TingAppRoot(
                 onSearchQueryChange = { searchQuery = it },
                 unreadOnly = unreadOnly,
                 onToggleUnreadOnly = { unreadOnly = !unreadOnly },
-                selectedPriority = selectedPriority,
-                onSelectPriority = { selectedPriorityWire = it?.wireValue },
-                problemsOnly = problemsOnly,
-                onToggleProblemsOnly = { problemsOnly = !problemsOnly },
+                selectedPriorities = selectedPriorities,
+                onTogglePriority = togglePriority,
                 onClearFilters = resetFilters,
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
                 onToggleRead = { alert ->
@@ -296,9 +309,11 @@ fun TingAppRoot(
             LaunchedEffect(alertId, alert) {
                 val loaded = alert
                 if (loaded != null) {
-                    if (!loaded.isRead && !hasMarkedRead) {
+                    if (!hasMarkedRead) {
                         hasMarkedRead = true
-                        alertTransitions.markRead(alertId)
+                        if (!loaded.isRead) {
+                            alertTransitions.markRead(alertId)
+                        }
                     }
                 } else if (!isDeleting && alertDao.getById(alertId) == null) {
                     withContext(Dispatchers.Main) {
@@ -410,7 +425,7 @@ fun TingAppRoot(
                                 val pruned = autoPruner?.pruneIfEnabled() ?: 0
                                 retentionStatusMessage =
                                     if (updated.enabled) {
-                                        "Retention saved. Updated $pruned alert(s)."
+                                        "Retention saved. Updated ${pluralizeAlerts(pruned)}."
                                     } else {
                                         "Auto-prune disabled."
                                     }

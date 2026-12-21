@@ -1,7 +1,5 @@
 package work.miron.ting.fcm
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,12 +27,7 @@ class AlertTransitionsCoordinatorArchiveTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         presenter = TrackingNotificationPresenter()
         scheduler = TrackingSnoozeScheduler()
     }

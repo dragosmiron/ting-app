@@ -80,7 +80,7 @@ fun FirebaseConfigEditor(
                             errorMessage = null
                             onConfigSubmitted(parsed)
                         }.onFailure { err ->
-                            errorMessage = err.message ?: "Invalid google-services.json"
+                            errorMessage = err.message ?: "Invalid google-services.json."
                         }
                 }
             }
@@ -164,7 +164,7 @@ fun FirebaseConfigEditor(
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
-                label = { Text("API Key (current_key)") },
+                label = { Text("API key (current_key)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

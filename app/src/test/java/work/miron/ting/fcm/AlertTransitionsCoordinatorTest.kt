@@ -1,8 +1,5 @@
 package work.miron.ting.fcm
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -28,12 +25,7 @@ class AlertTransitionsCoordinatorTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         presenter = TrackingNotificationPresenter()
         scheduler = TrackingSnoozeScheduler()
     }
@@ -70,7 +62,7 @@ class AlertTransitionsCoordinatorTest {
             val alerts =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .associateBy { it.id }
             presenter.present(alerts.getValue(first))
@@ -177,13 +169,13 @@ class AlertTransitionsCoordinatorTest {
             val ids =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .map { it.id }
 
             coordinator().markRead(ids)
 
-            val stored = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val stored = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(count, stored.size)
             assertTrue(stored.all { it.isRead && it.snoozedUntilEpochMs == null })
             assertEquals(ids.toSet(), presenter.cancelled.toSet())
@@ -196,7 +188,7 @@ class AlertTransitionsCoordinatorTest {
             assertTrue(
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .all { !it.isRead },
             )
@@ -213,7 +205,7 @@ class AlertTransitionsCoordinatorTest {
             val alerts =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .associateBy { it.id }
             presenter.present(alerts.getValue(snoozed))
@@ -241,7 +233,7 @@ class AlertTransitionsCoordinatorTest {
             val alerts =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .associateBy { it.id }
             presenter.present(alerts.getValue(first))
@@ -298,7 +290,7 @@ class AlertTransitionsCoordinatorTest {
             val ids =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .map { it.id }
             ids.forEach { scheduler.schedule(it, now + 60_000L) }
@@ -308,7 +300,7 @@ class AlertTransitionsCoordinatorTest {
             assertTrue(
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .isEmpty(),
             )
@@ -326,7 +318,7 @@ class AlertTransitionsCoordinatorTest {
             val alerts =
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .associateBy { it.id }
             presenter.present(alerts.getValue(snoozed))
@@ -338,7 +330,7 @@ class AlertTransitionsCoordinatorTest {
             assertTrue(
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .isEmpty(),
             )
@@ -379,7 +371,7 @@ class AlertTransitionsCoordinatorTest {
         val readIds =
             db
                 .alertDao()
-                .observeFilteredNewestFirst("", false, null, null)
+                .observeFilteredNewestFirst("", false, emptyList(), null)
                 .first()
                 .filter { it.isRead }
                 .map { it.id }

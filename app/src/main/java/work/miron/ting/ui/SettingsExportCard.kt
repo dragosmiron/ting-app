@@ -14,7 +14,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -58,58 +56,40 @@ internal fun SettingsExportCard(
     var exportBackupStatus by remember { mutableStateOf<String?>(null) }
     var exportBackupError by remember { mutableStateOf<String?>(null) }
 
+    val onSuccess: (String) -> Unit = { msg ->
+        exportBackupError = null
+        exportBackupStatus = msg
+    }
+    val onError: (String) -> Unit = { msg ->
+        exportBackupStatus = null
+        exportBackupError = msg
+    }
+
     val exportJsonLauncher =
         rememberCreateDocumentLauncher(
-            mimeType = "application/json",
-            fallbackError = "Failed to export alerts as JSON.",
-            onSuccessMessage = { msg ->
-                exportBackupError = null
-                exportBackupStatus = msg
-            },
-            onErrorMessage = { msg ->
-                exportBackupStatus = null
-                exportBackupError = msg
-            },
+            "application/json",
+            "Failed to export alerts as JSON.",
+            onSuccess,
+            onError,
         ) { uri ->
             val alerts = onLoadAllAlerts()
-            withContext(Dispatchers.IO) {
-                writeTextToUri(context, uri, AlertExporter.toJson(alerts))
-            }
-            "Exported ${alerts.size} alert(s) as JSON."
+            writeTextToUri(context, uri, AlertExporter.toJson(alerts))
+            "Exported ${pluralizeAlerts(alerts.size)} as JSON."
         }
 
     val exportCsvLauncher =
-        rememberCreateDocumentLauncher(
-            mimeType = "text/csv",
-            fallbackError = "Failed to export alerts as CSV.",
-            onSuccessMessage = { msg ->
-                exportBackupError = null
-                exportBackupStatus = msg
-            },
-            onErrorMessage = { msg ->
-                exportBackupStatus = null
-                exportBackupError = msg
-            },
-        ) { uri ->
+        rememberCreateDocumentLauncher("text/csv", "Failed to export alerts as CSV.", onSuccess, onError) { uri ->
             val alerts = onLoadAllAlerts()
-            withContext(Dispatchers.IO) {
-                writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
-            }
-            "Exported ${alerts.size} alert(s) as CSV."
+            writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
+            "Exported ${pluralizeAlerts(alerts.size)} as CSV."
         }
 
     val exportBackupLauncher =
         rememberCreateDocumentLauncher(
-            mimeType = "application/json",
-            fallbackError = "Failed to export settings backup.",
-            onSuccessMessage = { msg ->
-                exportBackupError = null
-                exportBackupStatus = msg
-            },
-            onErrorMessage = { msg ->
-                exportBackupStatus = null
-                exportBackupError = msg
-            },
+            "application/json",
+            "Failed to export settings backup.",
+            onSuccess,
+            onError,
         ) { uri ->
             val backup =
                 SettingsBackup(
@@ -124,14 +104,12 @@ internal fun SettingsExportCard(
                     mutedSources = mutedSources,
                     firebaseConfig = currentConfig,
                 )
-            withContext(Dispatchers.IO) {
-                val content =
-                    SettingsBackupManager.toJson(
-                        backup = backup,
-                        includeFirebaseConfig = includeFirebaseInBackup,
-                    )
-                writeTextToUri(context, uri, content)
-            }
+            val content =
+                SettingsBackupManager.toJson(
+                    backup = backup,
+                    includeFirebaseConfig = includeFirebaseInBackup,
+                )
+            writeTextToUri(context, uri, content)
             if (includeFirebaseInBackup && currentConfig != null) {
                 "Settings backup exported (including Firebase Config)."
             } else {
@@ -190,11 +168,11 @@ internal fun SettingsExportCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Export & Backup",
+                text = "Export & backup",
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "Export Alert history or back up and restore app settings.",
+                text = "Export alert history or back up and restore app settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -254,28 +232,13 @@ internal fun SettingsExportCard(
 
             HorizontalDivider()
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = "Include Firebase Config (sensitive)",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "Excludes Firebase Config by default.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = includeFirebaseInBackup,
-                    onCheckedChange = { includeFirebaseInBackup = it },
-                    modifier = Modifier.testTag("settings_backup_include_firebase_switch"),
-                )
-            }
+            SettingsSwitchRow(
+                title = "Include Firebase Config (sensitive)",
+                description = "Excludes Firebase Config by default.",
+                checked = includeFirebaseInBackup,
+                onCheckedChange = { includeFirebaseInBackup = it },
+                testTag = "settings_backup_include_firebase_switch",
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -288,7 +251,7 @@ internal fun SettingsExportCard(
                             .weight(1f)
                             .testTag("settings_export_backup_button"),
                 ) {
-                    Text("Backup Settings")
+                    Text("Back up settings")
                 }
                 OutlinedButton(
                     onClick = { restoreBackupLauncher.launch(arrayOf("application/json", "*/*")) },
@@ -297,7 +260,7 @@ internal fun SettingsExportCard(
                             .weight(1f)
                             .testTag("settings_restore_backup_button"),
                 ) {
-                    Text("Restore Settings")
+                    Text("Restore settings")
                 }
             }
         }

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Snooze
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -100,6 +99,11 @@ fun DetailScreen(
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val openExternalUrl: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())))
+        }
+    }
     var showMuteDialog by remember { mutableStateOf(false) }
     var showSnoozeDialog by remember { mutableStateOf(false) }
 
@@ -128,7 +132,7 @@ fun DetailScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Alert Detail") },
+                title = { Text("Alert detail") },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -312,28 +316,24 @@ fun DetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (alert.isResolved) {
-                        Badge(
+                        AlertStatusBadge(
+                            text = "Resolved",
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("detail_resolved_badge"),
-                        ) {
-                            Text(
-                                text = "Resolved",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                            testTag = "detail_resolved_badge",
+                            horizontalPadding = 6.dp,
+                            verticalPadding = 2.dp,
+                        )
                     }
                     if (alert.updateCount > 0) {
-                        Badge(
+                        AlertStatusBadge(
+                            text = "Updated ${alert.updateCount}x",
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.testTag("detail_updated_badge"),
-                        ) {
-                            Text(
-                                text = "Updated ${alert.updateCount}x",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                            testTag = "detail_updated_badge",
+                            horizontalPadding = 6.dp,
+                            verticalPadding = 2.dp,
+                        )
                     }
                 }
             }
@@ -344,16 +344,14 @@ fun DetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Badge(
+                    AlertStatusBadge(
+                        text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.testTag("detail_snoozed_badge"),
-                    ) {
-                        Text(
-                            text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
+                        testTag = "detail_snoozed_badge",
+                        horizontalPadding = 6.dp,
+                        verticalPadding = 2.dp,
+                    )
                     TextButton(
                         onClick = onCancelSnooze,
                         modifier = Modifier.testTag("detail_cancel_snooze_button"),
@@ -373,12 +371,7 @@ fun DetailScreen(
                             text = bodyText,
                             linkColor = linkColor,
                             urlRanges = urlRanges,
-                            onOpenUrl = { url ->
-                                runCatching {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                    context.startActivity(intent)
-                                }
-                            },
+                            onOpenUrl = openExternalUrl,
                         )
                     }
                 Text(
@@ -453,12 +446,7 @@ fun DetailScreen(
 
             if (AndroidNotificationPresenter.isSafeHttpUrl(alert.url)) {
                 Button(
-                    onClick = {
-                        runCatching {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(alert.url.trim()))
-                            context.startActivity(intent)
-                        }
-                    },
+                    onClick = { openExternalUrl(alert.url) },
                     modifier =
                         Modifier
                             .fillMaxWidth()

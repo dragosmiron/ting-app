@@ -91,39 +91,42 @@ class AndroidNotificationPresenter(
         val policyAccessGranted = notificationPolicyAccessProvider()
         val channels =
             listOf(
-                NotificationChannel(
+                channel(
                     NotificationChannels.CHANNEL_LOW,
-                    "Low Priority Alerts",
+                    "Low priority alerts",
                     NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Quiet homelab alerts"
-                },
-                NotificationChannel(
+                    "Quiet homelab alerts",
+                ),
+                channel(
                     NotificationChannels.CHANNEL_NORMAL,
-                    "Normal Priority Alerts",
+                    "Normal priority alerts",
                     NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = "Standard homelab alerts"
-                },
-                NotificationChannel(
+                    "Standard homelab alerts",
+                ),
+                channel(
                     NotificationChannels.CHANNEL_HIGH,
-                    "High Priority Alerts",
+                    "High priority alerts",
                     NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "High priority homelab alerts"
-                },
-                NotificationChannel(
+                    "High priority homelab alerts",
+                ),
+                channel(
                     CHANNEL_SYSTEM_HEALTH,
-                    "System Health",
+                    "System health",
                     NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = "Warnings when server heartbeats stop arriving"
-                },
+                    "Warnings when server heartbeats stop arriving",
+                ),
                 urgentChannel(policyAccessGranted),
             )
         manager.createNotificationChannels(channels)
         channelsEnsuredForPolicyAccess = policyAccessGranted
     }
+
+    private fun channel(
+        id: String,
+        name: String,
+        importance: Int,
+        description: String,
+    ): NotificationChannel = NotificationChannel(id, name, importance).apply { this.description = description }
 
     override fun present(
         alert: AlertEntity,
@@ -153,7 +156,7 @@ class AndroidNotificationPresenter(
                 compatPriority = compatPriority,
                 pendingIntent = openPendingIntent(alert),
                 groupKey = groupKey,
-            ).setStyle(contentStyle(alert, alert.title.ifBlank { "Ting Alert" }, image))
+            ).setStyle(contentStyle(alert, alert.title.ifBlank { "Ting alert" }, image))
         addOpenUrlAction(builder, alert)
         applyVisibility(builder, redactLockScreen, channelId)
 
@@ -222,7 +225,7 @@ class AndroidNotificationPresenter(
         NotificationCompat
             .Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(alert.title.ifBlank { "Ting Alert" })
+            .setContentTitle(alert.title.ifBlank { "Ting alert" })
             .setContentText(alert.body)
             .setPriority(compatPriority)
             .setSubText(alert.source.takeIf { it.isNotBlank() })
@@ -234,7 +237,7 @@ class AndroidNotificationPresenter(
                 if (alert.id > 0L) {
                     addAction(
                         0,
-                        "Mark Read",
+                        "Mark read",
                         actionBroadcastPendingIntent(
                             alertId = alert.id,
                             action = NotificationActionReceiver.ACTION_MARK_READ,
@@ -300,7 +303,7 @@ class AndroidNotificationPresenter(
         redactLockScreen: Boolean,
     ): Notification {
         val groupName = groupNameFor(alert.source)
-        val title = alert.title.ifBlank { "Ting Alert" }
+        val title = alert.title.ifBlank { "Ting alert" }
         val summaryBuilder =
             NotificationCompat
                 .Builder(context, channelId)
@@ -321,7 +324,7 @@ class AndroidNotificationPresenter(
         val alert =
             AlertEntity(
                 id = TEST_NOTIFICATION_ID,
-                title = "Ting Test Notification",
+                title = "Ting test notification",
                 body = "Local test notification. Tap to open Ting.",
                 priority = AlertPriority.HIGH.wireValue,
                 source = "diagnostics",
@@ -346,7 +349,7 @@ class AndroidNotificationPresenter(
         val alert =
             AlertEntity(
                 id = heartbeatWarningIdFor(serverId),
-                title = "No Heartbeat Received",
+                title = "No heartbeat received",
                 body = "No heartbeat received from $serverId in ${hoursSinceLast}h. Check server or FCM.",
                 priority = AlertPriority.HIGH.wireValue,
                 source = "system/heartbeat",
@@ -449,7 +452,7 @@ class AndroidNotificationPresenter(
         internal fun urgentChannel(notificationPolicyAccessGranted: Boolean): NotificationChannel =
             NotificationChannel(
                 NotificationChannels.CHANNEL_URGENT,
-                "Urgent Priority Alerts",
+                "Urgent priority alerts",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Time-sensitive urgent alerts"

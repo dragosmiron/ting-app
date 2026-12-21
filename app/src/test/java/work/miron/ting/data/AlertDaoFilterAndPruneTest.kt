@@ -90,7 +90,7 @@ class AlertDaoFilterAndPruneTest {
                     .observeFilteredNewestFirst(
                         query = "NEO2",
                         unreadOnly = false,
-                        priority = null,
+                        priorities = emptyList(),
                         source = null,
                     ).first()
             assertEquals(listOf("Disk Full on Neo2", "Backup Complete", "Cert Renewed"), neo2Matches.map { it.title })
@@ -101,7 +101,7 @@ class AlertDaoFilterAndPruneTest {
                     .observeFilteredNewestFirst(
                         query = "neo2",
                         unreadOnly = true,
-                        priority = null,
+                        priorities = emptyList(),
                         source = null,
                     ).first()
             assertEquals(listOf("Disk Full on Neo2", "Cert Renewed"), unreadNeo2.map { it.title })
@@ -112,7 +112,7 @@ class AlertDaoFilterAndPruneTest {
                     .observeFilteredNewestFirst(
                         query = "",
                         unreadOnly = true,
-                        priority = "high",
+                        priorities = listOf("high"),
                         source = "gatus",
                     ).first()
             assertEquals(listOf("Disk Full on Neo2"), highGatusUnread.map { it.title })
@@ -123,10 +123,32 @@ class AlertDaoFilterAndPruneTest {
                     .observeFilteredNewestFirst(
                         query = "",
                         unreadOnly = false,
-                        priority = "high",
+                        priorities = listOf("high"),
                         source = null,
                     ).first()
             assertEquals(listOf("Disk Full on Neo2", "CPU Spike"), highAll.map { it.title })
+
+            // Multiple priorities use OR semantics
+            val highOrLow =
+                dao
+                    .observeFilteredNewestFirst(
+                        query = "",
+                        unreadOnly = false,
+                        priorities = listOf("high", "low"),
+                        source = null,
+                    ).first()
+            assertEquals(listOf("Disk Full on Neo2", "Backup Complete", "CPU Spike"), highOrLow.map { it.title })
+
+            // Multiple priorities compose with unreadOnly (AND)
+            val highOrNormalUnread =
+                dao
+                    .observeFilteredNewestFirst(
+                        query = "",
+                        unreadOnly = true,
+                        priorities = listOf("high", "normal"),
+                        source = null,
+                    ).first()
+            assertEquals(listOf("Disk Full on Neo2", "Cert Renewed"), highOrNormalUnread.map { it.title })
         }
 
     @Test
@@ -302,79 +324,5 @@ class AlertDaoFilterAndPruneTest {
             assertTrue(dao.getById(read4Id)!!.archived)
             assertFalse(dao.getById(unread3Id)!!.archived)
             assertTrue(dao.getById(archivedRowId)!!.archived)
-        }
-
-    @Test
-    fun `observeFilteredNewestFirst problemsOnly hides info alerts`() =
-        runTest {
-            dao.insert(
-                AlertEntity(
-                    title = "Info Alert",
-                    body = "",
-                    priority = "info",
-                    source = "cron",
-                    url = "",
-                    receivedAtEpochMs = 4_000L,
-                    isRead = false,
-                ),
-            )
-            dao.insert(
-                AlertEntity(
-                    title = "Problem Alert",
-                    body = "",
-                    priority = "high",
-                    source = "gatus",
-                    url = "",
-                    receivedAtEpochMs = 3_000L,
-                    isRead = false,
-                ),
-            )
-
-            val all =
-                dao
-                    .observeFilteredNewestFirst(
-                        query = "",
-                        unreadOnly = false,
-                        priority = null,
-                        source = null,
-                    ).first()
-            assertEquals(listOf("Info Alert", "Problem Alert"), all.map { it.title })
-
-            val problemsOnly =
-                dao
-                    .observeFilteredNewestFirst(
-                        query = "",
-                        unreadOnly = false,
-                        priority = null,
-                        source = null,
-                        problemsOnly = true,
-                    ).first()
-            assertEquals(listOf("Problem Alert"), problemsOnly.map { it.title })
-        }
-
-    @Test
-    fun `observeFilteredNewestFirst problemsOnly with info priority filter is empty`() =
-        runTest {
-            dao.insert(
-                AlertEntity(
-                    title = "Info Alert",
-                    body = "",
-                    priority = "info",
-                    source = "cron",
-                    url = "",
-                    receivedAtEpochMs = 4_000L,
-                ),
-            )
-
-            val infoOnly =
-                dao
-                    .observeFilteredNewestFirst(
-                        query = "",
-                        unreadOnly = false,
-                        priority = AlertPriority.INFO.wireValue,
-                        source = null,
-                        problemsOnly = true,
-                    ).first()
-            assertTrue(infoOnly.isEmpty())
         }
 }

@@ -31,706 +31,312 @@ private val ALL_MIGRATIONS =
         TingDatabase.MIGRATION_9_10,
     )
 
+private const val CREATE_MUTED_SOURCES =
+    "CREATE TABLE IF NOT EXISTS `muted_sources` " +
+        "(`source` TEXT NOT NULL, `mutedUntilEpochMs` INTEGER, PRIMARY KEY(`source`))"
+
+private const val CREATE_DEDUPE_INDEX =
+    "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)"
+
+private const val BASE_ALERT_COLUMNS =
+    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+        "`title` TEXT NOT NULL, " +
+        "`body` TEXT NOT NULL, " +
+        "`priority` TEXT NOT NULL, " +
+        "`source` TEXT NOT NULL, " +
+        "`url` TEXT NOT NULL, " +
+        "`receivedAtEpochMs` INTEGER NOT NULL"
+
 @RunWith(RobolectricTestRunner::class)
 class TingDatabaseMigrationTest {
     private val dbName = "ting_migration_test.db"
 
     @After
     fun tearDown() {
+        ApplicationProvider.getApplicationContext<Context>().deleteDatabase(dbName)
+    }
+
+    private fun migrateFrom(
+        version: Int,
+        setupSql: List<String>,
+        insertSql: String,
+        verify: suspend (TingDatabase) -> Unit,
+    ) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.deleteDatabase(dbName)
+        val helper =
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration
+                    .builder(context)
+                    .name(dbName)
+                    .callback(
+                        object : SupportSQLiteOpenHelper.Callback(version) {
+                            override fun onCreate(db: SupportSQLiteDatabase) {
+                                setupSql.forEach(db::execSQL)
+                            }
+
+                            override fun onUpgrade(
+                                db: SupportSQLiteDatabase,
+                                oldVersion: Int,
+                                newVersion: Int,
+                            ) = Unit
+                        },
+                    ).build(),
+            )
+        helper.writableDatabase.use { it.execSQL(insertSql) }
+        helper.close()
+
+        val migratedDb =
+            Room
+                .databaseBuilder(context, TingDatabase::class.java, dbName)
+                .addMigrations(*ALL_MIGRATIONS)
+                .allowMainThreadQueries()
+                .build()
+        try {
+            verify(migratedDb)
+        } finally {
+            migratedDb.close()
+        }
     }
 
     @Test
     fun `migrates v1 alerts to v2 preserving existing rows as unread`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
+        migrateFrom(
+            version = 1,
+            setupSql = listOf("CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS)"),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`) " +
+                    "VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', " +
+                    "'https://gatus.miron.work', 1700000000000)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertFalse(alert.isRead)
+            assertEquals(1, db.alertDao().observeUnreadCount().first())
+            assertFalse(alert.archived)
+            assertNull(alert.archivedAtEpochMs)
 
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(1) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
-                )
-
-            helper.writableDatabase.use { v1Db ->
-                v1Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertFalse(alert.isRead)
-                assertEquals(1, migratedDb.alertDao().observeUnreadCount().first())
-
-                assertFalse(alert.archived)
-                assertNull(alert.archivedAtEpochMs)
-
-                migratedDb.alertDao().markRead(1L)
-                assertTrue(migratedDb.alertDao().getById(1L)!!.isRead)
-                assertEquals(0, migratedDb.alertDao().observeUnreadCount().first())
-            } finally {
-                migratedDb.close()
-            }
+            db.alertDao().markRead(1L)
+            assertTrue(db.alertDao().getById(1L)!!.isRead)
+            assertEquals(0, db.alertDao().observeUnreadCount().first())
         }
 
     @Test
-    fun `migrates v2 alerts to v3 preserving existing rows and enabling muted_sources table`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
+    fun `migrates v2 alerts to v3 preserving rows with empty imageUrl and enabling muted_sources`() =
+        migrateFrom(
+            version = 2,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, `isRead` INTEGER NOT NULL DEFAULT 0)",
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, " +
+                    "`receivedAtEpochMs`, `isRead`) VALUES (1, 'Disk Full', '95% used on neo2', 'high', " +
+                    "'gatus', 'https://gatus.miron.work', 1700000000000, 1)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertTrue(alert.isRead)
+            assertEquals("", alert.imageUrl)
+            assertNull(alert.snoozedUntilEpochMs)
 
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(2) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
+            val mutedSource = MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null)
+            db.mutedSourceDao().upsert(mutedSource)
+            assertEquals(mutedSource, db.mutedSourceDao().getBySource("gatus"))
+            assertEquals(listOf(mutedSource), db.mutedSourceDao().observeAll().first())
+            db.mutedSourceDao().deleteBySource("gatus")
+            assertEquals(emptyList<MutedSourceEntity>(), db.mutedSourceDao().observeAll().first())
 
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
+            val insertedId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Front Door",
+                        body = "Person detected",
+                        priority = "high",
+                        source = "frigate",
+                        url = "https://frigate.example.com/events/1",
+                        receivedAtEpochMs = 1700000005000L,
+                        imageUrl = "https://frigate.example.com/events/1/snapshot.jpg",
+                    ),
                 )
-
-            helper.writableDatabase.use { v2Db ->
-                v2Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 1)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertTrue(alert.isRead)
-                assertEquals("", alert.imageUrl)
-
-                val mutedSource = MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null)
-                migratedDb.mutedSourceDao().upsert(mutedSource)
-                assertEquals(mutedSource, migratedDb.mutedSourceDao().getBySource("gatus"))
-                assertEquals(listOf(mutedSource), migratedDb.mutedSourceDao().observeAll().first())
-
-                migratedDb.mutedSourceDao().deleteBySource("gatus")
-                assertEquals(emptyList<MutedSourceEntity>(), migratedDb.mutedSourceDao().observeAll().first())
-            } finally {
-                migratedDb.close()
-            }
-        }
-
-    @Test
-    fun `migrates v2 alerts to v3 preserving existing rows with empty imageUrl`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
-
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(2) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
-                )
-
-            helper.writableDatabase.use { v2Db ->
-                v2Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`)
-                    VALUES (1, 'Snapshot', 'Camera alert', 'normal', 'frigate', 'https://frigate.example.com', 1700000000000, 1)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Snapshot", alert!!.title)
-                assertTrue(alert.isRead)
-                assertEquals("", alert.imageUrl)
-                assertNull(alert.snoozedUntilEpochMs)
-
-                val insertedId =
-                    migratedDb.alertDao().insert(
-                        AlertEntity(
-                            title = "Front Door",
-                            body = "Person detected",
-                            priority = "high",
-                            source = "frigate",
-                            url = "https://frigate.example.com/events/1",
-                            receivedAtEpochMs = 1700000005000L,
-                            imageUrl = "https://frigate.example.com/events/1/snapshot.jpg",
-                        ),
-                    )
-                val withImage = migratedDb.alertDao().getById(insertedId)
-                assertEquals("https://frigate.example.com/events/1/snapshot.jpg", withImage?.imageUrl)
-            } finally {
-                migratedDb.close()
-            }
+            assertEquals(
+                "https://frigate.example.com/events/1/snapshot.jpg",
+                db.alertDao().getById(insertedId)?.imageUrl,
+            )
         }
 
     @Test
     fun `migrates v3 alerts to v4 preserving existing rows with null snoozedUntilEpochMs`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
+        migrateFrom(
+            version = 3,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, " +
+                        "`isRead` INTEGER NOT NULL DEFAULT 0, `imageUrl` TEXT NOT NULL DEFAULT '')",
+                    CREATE_MUTED_SOURCES,
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, " +
+                    "`receivedAtEpochMs`, `isRead`, `imageUrl`) VALUES (1, 'Disk Full', '95% used on neo2', " +
+                    "'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '')",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertFalse(alert.isRead)
+            assertNull(alert.snoozedUntilEpochMs)
 
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(3) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0,
-                                            `imageUrl` TEXT NOT NULL DEFAULT ''
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                                            `source` TEXT NOT NULL,
-                                            `mutedUntilEpochMs` INTEGER,
-                                            PRIMARY KEY(`source`)
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
-                )
-
-            helper.writableDatabase.use { v3Db ->
-                v3Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '')
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertFalse(alert.isRead)
-                assertNull(alert.snoozedUntilEpochMs)
-
-                migratedDb.alertDao().setSnoozedUntil(1L, 1700000900000L)
-                assertEquals(1700000900000L, migratedDb.alertDao().getById(1L)?.snoozedUntilEpochMs)
-
-                migratedDb.alertDao().markRead(1L)
-                val afterRead = migratedDb.alertDao().getById(1L)
-                assertTrue(afterRead!!.isRead)
-                assertNull(afterRead.snoozedUntilEpochMs)
-            } finally {
-                migratedDb.close()
-            }
+            db.alertDao().setSnoozedUntil(1L, 1700000900000L)
+            assertEquals(1700000900000L, db.alertDao().getById(1L)?.snoozedUntilEpochMs)
+            db.alertDao().markRead(1L)
+            val afterRead = db.alertDao().getById(1L)
+            assertTrue(afterRead!!.isRead)
+            assertNull(afterRead.snoozedUntilEpochMs)
         }
 
     @Test
     fun `migrates v4 alerts to v5 preserving existing rows and adding dedupe columns`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
+        migrateFrom(
+            version = 4,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, `isRead` INTEGER NOT NULL DEFAULT 0, " +
+                        "`imageUrl` TEXT NOT NULL DEFAULT '', `snoozedUntilEpochMs` INTEGER)",
+                    CREATE_MUTED_SOURCES,
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, " +
+                    "`receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`) VALUES (1, 'Disk Full', " +
+                    "'95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', NULL)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertNull(alert.dedupeKey)
+            assertEquals(0, alert.updateCount)
+            assertNull(alert.updatedAtEpochMs)
 
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(4) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0,
-                                            `imageUrl` TEXT NOT NULL DEFAULT '',
-                                            `snoozedUntilEpochMs` INTEGER
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                                            `source` TEXT NOT NULL,
-                                            `mutedUntilEpochMs` INTEGER,
-                                            PRIMARY KEY(`source`)
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
+            val insertedId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "CPU High",
+                        body = "Load 9.5",
+                        priority = "high",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = 1700000005000L,
+                        dedupeKey = "cpu-neo2",
+                        updateCount = 2,
+                        updatedAtEpochMs = 1700000010000L,
+                    ),
                 )
-
-            helper.writableDatabase.use { v4Db ->
-                v4Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', NULL)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertNull(alert.dedupeKey)
-                assertEquals(0, alert.updateCount)
-                assertNull(alert.updatedAtEpochMs)
-
-                val insertedId =
-                    migratedDb.alertDao().insert(
-                        AlertEntity(
-                            title = "CPU High",
-                            body = "Load 9.5",
-                            priority = "high",
-                            source = "gatus",
-                            url = "",
-                            receivedAtEpochMs = 1700000005000L,
-                            dedupeKey = "cpu-neo2",
-                            updateCount = 2,
-                            updatedAtEpochMs = 1700000010000L,
-                        ),
-                    )
-                val lookedUp = migratedDb.alertDao().getLatestByDedupeKey("cpu-neo2")
-                assertNotNull(lookedUp)
-                assertEquals(insertedId, lookedUp!!.id)
-                assertEquals(2, lookedUp.updateCount)
-                assertEquals(1700000010000L, lookedUp.updatedAtEpochMs)
-            } finally {
-                migratedDb.close()
-            }
+            val lookedUp = db.alertDao().getLatestByDedupeKey("cpu-neo2")
+            assertNotNull(lookedUp)
+            assertEquals(insertedId, lookedUp!!.id)
+            assertEquals(2, lookedUp.updateCount)
+            assertEquals(1700000010000L, lookedUp.updatedAtEpochMs)
         }
 
     @Test
     fun `migrates v5 alerts to v6 preserving existing rows and adding isResolved column`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
-
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(5) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0,
-                                            `imageUrl` TEXT NOT NULL DEFAULT '',
-                                            `snoozedUntilEpochMs` INTEGER,
-                                            `dedupeKey` TEXT,
-                                            `updateCount` INTEGER NOT NULL DEFAULT 0,
-                                            `updatedAtEpochMs` INTEGER
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                    db.execSQL(
-                                        "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
-                                    )
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                                            `source` TEXT NOT NULL,
-                                            `mutedUntilEpochMs` INTEGER,
-                                            PRIMARY KEY(`source`)
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
-                )
-
-            helper.writableDatabase.use { v5Db ->
-                v5Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, `updatedAtEpochMs`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 1, '', NULL, 'disk-neo2', 1, 1700000005000)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertTrue(alert.isRead)
-                assertFalse(alert.isResolved)
-                assertEquals("disk-neo2", alert.dedupeKey)
-                assertEquals(1, alert.updateCount)
-            } finally {
-                migratedDb.close()
-            }
+        migrateFrom(
+            version = 5,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, " +
+                        "`isRead` INTEGER NOT NULL DEFAULT 0, `imageUrl` TEXT NOT NULL DEFAULT '', " +
+                        "`snoozedUntilEpochMs` INTEGER, `dedupeKey` TEXT, " +
+                        "`updateCount` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMs` INTEGER)",
+                    CREATE_DEDUPE_INDEX,
+                    CREATE_MUTED_SOURCES,
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, " +
+                    "`isRead`, `imageUrl`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, `updatedAtEpochMs`) " +
+                    "VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', " +
+                    "1700000000000, 1, '', NULL, 'disk-neo2', 1, 1700000005000)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertTrue(alert.isRead)
+            assertFalse(alert.isResolved)
+            assertEquals("disk-neo2", alert.dedupeKey)
+            assertEquals(1, alert.updateCount)
         }
 
     @Test
     fun `migrates v6 alerts to v7 preserving existing rows with empty label`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
-
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(6) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0,
-                                            `imageUrl` TEXT NOT NULL DEFAULT '',
-                                            `snoozedUntilEpochMs` INTEGER,
-                                            `dedupeKey` TEXT,
-                                            `updateCount` INTEGER NOT NULL DEFAULT 0,
-                                            `updatedAtEpochMs` INTEGER,
-                                            `isResolved` INTEGER NOT NULL DEFAULT 0
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                    db.execSQL(
-                                        "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
-                                    )
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                                            `source` TEXT NOT NULL,
-                                            `mutedUntilEpochMs` INTEGER,
-                                            PRIMARY KEY(`source`)
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
-                )
-
-            helper.writableDatabase.use { v6Db ->
-                v6Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, `updatedAtEpochMs`, `isResolved`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', NULL, 'disk-neo2', 1, 1700000005000, 0)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertEquals("disk-neo2", alert.dedupeKey)
-                assertEquals("", alert.label)
-            } finally {
-                migratedDb.close()
-            }
+        migrateFrom(
+            version = 6,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, " +
+                        "`isRead` INTEGER NOT NULL DEFAULT 0, `imageUrl` TEXT NOT NULL DEFAULT '', " +
+                        "`snoozedUntilEpochMs` INTEGER, `dedupeKey` TEXT, " +
+                        "`updateCount` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMs` INTEGER, " +
+                        "`isResolved` INTEGER NOT NULL DEFAULT 0)",
+                    CREATE_DEDUPE_INDEX,
+                    CREATE_MUTED_SOURCES,
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, " +
+                    "`isRead`, `imageUrl`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, " +
+                    "`updatedAtEpochMs`, `isResolved`) VALUES (1, 'Disk Full', '95% used on neo2', 'high', " +
+                    "'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', NULL, 'disk-neo2', 1, " +
+                    "1700000005000, 0)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertEquals("disk-neo2", alert.dedupeKey)
+            assertEquals("", alert.label)
         }
 
     @Test
     fun `migrates v9 alerts to v10 preserving existing rows with null sentAtEpochMs`() =
-        runBlocking {
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            context.deleteDatabase(dbName)
+        migrateFrom(
+            version = 9,
+            setupSql =
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `alerts` ($BASE_ALERT_COLUMNS, " +
+                        "`isRead` INTEGER NOT NULL DEFAULT 0, `imageUrl` TEXT NOT NULL DEFAULT '', " +
+                        "`label` TEXT NOT NULL DEFAULT '', `topic` TEXT NOT NULL DEFAULT '', " +
+                        "`snoozedUntilEpochMs` INTEGER, `dedupeKey` TEXT, " +
+                        "`updateCount` INTEGER NOT NULL DEFAULT 0, `updatedAtEpochMs` INTEGER, " +
+                        "`isResolved` INTEGER NOT NULL DEFAULT 0, `archived` INTEGER NOT NULL DEFAULT 0, " +
+                        "`archivedAtEpochMs` INTEGER)",
+                    CREATE_DEDUPE_INDEX,
+                    "CREATE INDEX IF NOT EXISTS `index_alerts_archived` ON `alerts` (`archived`)",
+                    CREATE_MUTED_SOURCES,
+                ),
+            insertSql =
+                "INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, " +
+                    "`isRead`, `imageUrl`, `label`, `topic`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, " +
+                    "`updatedAtEpochMs`, `isResolved`, `archived`, `archivedAtEpochMs`) " +
+                    "VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', " +
+                    "1700000000000, 0, '', 'neo2', 'alerts', NULL, NULL, 0, NULL, 0, 0, NULL)",
+        ) { db ->
+            val alert = db.alertDao().getById(1L)
+            assertNotNull(alert)
+            assertEquals("Disk Full", alert!!.title)
+            assertEquals(1700000000000L, alert.receivedAtEpochMs)
+            assertNull(alert.sentAtEpochMs)
 
-            val helper =
-                FrameworkSQLiteOpenHelperFactory().create(
-                    SupportSQLiteOpenHelper.Configuration
-                        .builder(context)
-                        .name(dbName)
-                        .callback(
-                            object : SupportSQLiteOpenHelper.Callback(9) {
-                                override fun onCreate(db: SupportSQLiteDatabase) {
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `alerts` (
-                                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                                            `title` TEXT NOT NULL,
-                                            `body` TEXT NOT NULL,
-                                            `priority` TEXT NOT NULL,
-                                            `source` TEXT NOT NULL,
-                                            `url` TEXT NOT NULL,
-                                            `receivedAtEpochMs` INTEGER NOT NULL,
-                                            `isRead` INTEGER NOT NULL DEFAULT 0,
-                                            `imageUrl` TEXT NOT NULL DEFAULT '',
-                                            `label` TEXT NOT NULL DEFAULT '',
-                                            `topic` TEXT NOT NULL DEFAULT '',
-                                            `snoozedUntilEpochMs` INTEGER,
-                                            `dedupeKey` TEXT,
-                                            `updateCount` INTEGER NOT NULL DEFAULT 0,
-                                            `updatedAtEpochMs` INTEGER,
-                                            `isResolved` INTEGER NOT NULL DEFAULT 0,
-                                            `archived` INTEGER NOT NULL DEFAULT 0,
-                                            `archivedAtEpochMs` INTEGER
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                    db.execSQL(
-                                        "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
-                                    )
-                                    db.execSQL(
-                                        "CREATE INDEX IF NOT EXISTS `index_alerts_archived` ON `alerts` (`archived`)",
-                                    )
-                                    db.execSQL(
-                                        """
-                                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                                            `source` TEXT NOT NULL,
-                                            `mutedUntilEpochMs` INTEGER,
-                                            PRIMARY KEY(`source`)
-                                        )
-                                        """.trimIndent(),
-                                    )
-                                }
-
-                                override fun onUpgrade(
-                                    db: SupportSQLiteDatabase,
-                                    oldVersion: Int,
-                                    newVersion: Int,
-                                ) = Unit
-                            },
-                        ).build(),
+            val insertedId =
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Delayed Alert",
+                        body = "Arrived late",
+                        priority = "normal",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = 1700003600000L,
+                        sentAtEpochMs = 1700000000000L,
+                    ),
                 )
-
-            helper.writableDatabase.use { v9Db ->
-                v9Db.execSQL(
-                    """
-                    INSERT INTO `alerts` (`id`, `title`, `body`, `priority`, `source`, `url`, `receivedAtEpochMs`, `isRead`, `imageUrl`, `label`, `topic`, `snoozedUntilEpochMs`, `dedupeKey`, `updateCount`, `updatedAtEpochMs`, `isResolved`, `archived`, `archivedAtEpochMs`)
-                    VALUES (1, 'Disk Full', '95% used on neo2', 'high', 'gatus', 'https://gatus.miron.work', 1700000000000, 0, '', 'neo2', 'alerts', NULL, NULL, 0, NULL, 0, 0, NULL)
-                    """.trimIndent(),
-                )
-            }
-            helper.close()
-
-            val migratedDb =
-                Room
-                    .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(*ALL_MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-
-            try {
-                val alert = migratedDb.alertDao().getById(1L)
-                assertNotNull(alert)
-                assertEquals("Disk Full", alert!!.title)
-                assertEquals(1700000000000L, alert.receivedAtEpochMs)
-                assertNull(alert.sentAtEpochMs)
-
-                val insertedId =
-                    migratedDb.alertDao().insert(
-                        AlertEntity(
-                            title = "Delayed Alert",
-                            body = "Arrived late",
-                            priority = "normal",
-                            source = "gatus",
-                            url = "",
-                            receivedAtEpochMs = 1700003600000L,
-                            sentAtEpochMs = 1700000000000L,
-                        ),
-                    )
-                val inserted = migratedDb.alertDao().getById(insertedId)
-                assertEquals(1700000000000L, inserted?.sentAtEpochMs)
-            } finally {
-                migratedDb.close()
-            }
+            assertEquals(1700000000000L, db.alertDao().getById(insertedId)?.sentAtEpochMs)
         }
 }

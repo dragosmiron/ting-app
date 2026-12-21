@@ -62,6 +62,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +71,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +91,7 @@ import work.miron.ting.data.AlertPriority
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.ui.theme.priorityColors
+import kotlin.math.roundToInt
 
 private const val READ_ALERT_ALPHA = 0.6f
 
@@ -123,10 +131,8 @@ fun InboxScreen(
     onSearchQueryChange: (String) -> Unit = {},
     unreadOnly: Boolean = false,
     onToggleUnreadOnly: () -> Unit = {},
-    selectedPriority: AlertPriority? = null,
-    onSelectPriority: (AlertPriority?) -> Unit = {},
-    problemsOnly: Boolean = false,
-    onToggleProblemsOnly: () -> Unit = {},
+    selectedPriorities: Set<AlertPriority> = emptySet(),
+    onTogglePriority: (AlertPriority) -> Unit = {},
     onClearFilters: () -> Unit = { onSelectSource(null) },
     mutedSources: Set<String> = emptySet(),
     onMuteSource: (source: String, durationMs: Long?) -> Unit = { _, _ -> },
@@ -148,10 +154,32 @@ fun InboxScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var knownAlertIds by remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+    var filterHeaderHeightPx by remember { mutableFloatStateOf(0f) }
+    var filterHeaderOffsetPx by remember { mutableFloatStateOf(0f) }
+    val filterHeaderNestedScrollConnection =
+        remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (filterHeaderHeightPx <= 0f) {
+                        filterHeaderOffsetPx = 0f
+                        return Offset.Zero
+                    }
+                    val delta = available.y
+                    if (delta != 0f) {
+                        filterHeaderOffsetPx =
+                            (filterHeaderOffsetPx + delta).coerceIn(-filterHeaderHeightPx, 0f)
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+    var knownAlertIds by remember(searchQuery, unreadOnly, selectedPriorities, selectedSource) {
         mutableStateOf(alerts.map { it.id }.toSet())
     }
-    var showJumpToNewest by remember(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+    var showJumpToNewest by remember(searchQuery, unreadOnly, selectedPriorities, selectedSource) {
         mutableStateOf(false)
     }
 
@@ -160,6 +188,9 @@ fun InboxScreen(
     }
 
     LaunchedEffect(alerts) {
+        if (alerts.isEmpty()) {
+            filterHeaderOffsetPx = 0f
+        }
         val currentIds = alerts.map { it.id }.toSet()
         val newestId = alerts.firstOrNull()?.id
         val isAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
@@ -173,10 +204,12 @@ fun InboxScreen(
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             showJumpToNewest = false
+            filterHeaderOffsetPx = 0f
         }
     }
 
-    LaunchedEffect(searchQuery, unreadOnly, selectedPriority, selectedSource, problemsOnly) {
+    LaunchedEffect(searchQuery, unreadOnly, selectedPriorities, selectedSource) {
+        filterHeaderOffsetPx = 0f
         listState.scrollToItem(0)
     }
 
@@ -201,22 +234,53 @@ fun InboxScreen(
         )
     }
 
+    val hasActiveFilters =
+        searchQuery.isNotBlank() ||
+            unreadOnly ||
+            selectedPriorities.isNotEmpty() ||
+            selectedSource != null
+    val archiveWithUndo: (List<AlertEntity>) -> Unit = { deletedAlerts ->
+        if (deletedAlerts.isNotEmpty()) {
+            if (deletedAlerts.size == 1) {
+                onDeleteAlert(deletedAlerts.first().id)
+            } else {
+                onDeleteAlerts(deletedAlerts.map { it.id })
+            }
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val message =
+                    if (deletedAlerts.size == 1) {
+                        "Alert archived"
+                    } else {
+                        "${deletedAlerts.size} alerts archived"
+                    }
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = message,
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                if (result == SnackbarResult.ActionPerformed) {
+                    if (deletedAlerts.size == 1) {
+                        onRestoreAlert(deletedAlerts.first())
+                    } else {
+                        onRestoreAlerts(deletedAlerts)
+                    }
+                }
+            }
+        }
+    }
+
     if (showClearConfirm) {
-        val hasActiveFilters =
-            searchQuery.isNotBlank() ||
-                unreadOnly ||
-                selectedPriority != null ||
-                selectedSource != null ||
-                problemsOnly
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(if (hasActiveFilters) "Clear filtered alerts?" else "Clear all alerts?") },
             text = {
                 Text(
                     if (hasActiveFilters) {
-                        "Filtered alerts will be moved to Archive."
+                        "Filtered alerts will be moved to Archived."
                     } else {
-                        "All saved alerts will be moved to Archive."
+                        "All saved alerts will be moved to Archived."
                     },
                 )
             },
@@ -260,27 +324,7 @@ fun InboxScreen(
                     onDelete = {
                         val deletedAlerts = alerts.filter { it.id in validSelectedIds }
                         selectedIds = emptySet()
-                        if (deletedAlerts.isNotEmpty()) {
-                            onDeleteAlerts(deletedAlerts.map { it.id })
-                            scope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                val message =
-                                    if (deletedAlerts.size == 1) {
-                                        "Alert archived"
-                                    } else {
-                                        "${deletedAlerts.size} alerts archived"
-                                    }
-                                val result =
-                                    snackbarHostState.showSnackbar(
-                                        message = message,
-                                        actionLabel = "Undo",
-                                        duration = SnackbarDuration.Short,
-                                    )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    onRestoreAlerts(deletedAlerts)
-                                }
-                            }
-                        }
+                        archiveWithUndo(deletedAlerts)
                     },
                 )
             } else {
@@ -401,7 +445,7 @@ fun InboxScreen(
                 val topicSummary = failedTopics.joinToString(", ").ifEmpty { TingPreferences.DEFAULT_TOPIC }
                 InboxWarningBanner(
                     message = "Failed to subscribe to '$topicSummary'. Check network and retry.",
-                    actionLabel = "Retry subscribe",
+                    actionLabel = "Retry subscription",
                     onAction = onRetryTopicSubscription,
                     testTag = "subscription_warning_banner",
                 )
@@ -435,40 +479,28 @@ fun InboxScreen(
                 )
             }
 
-            Row(
+            Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = unreadOnly,
-                    onClick = onToggleUnreadOnly,
-                    label = { Text("Unread") },
-                    modifier = Modifier.testTag("filter_chip_unread"),
-                )
-                FilterChip(
-                    selected = problemsOnly,
-                    onClick = onToggleProblemsOnly,
-                    label = { Text("Problems only") },
-                    modifier = Modifier.testTag("filter_chip_problems_only"),
-                )
-                AlertPriority.entries.forEach { priority ->
-                    val label = priority.wireValue.replaceFirstChar { it.uppercase() }
-                    FilterChip(
-                        selected = selectedPriority == priority,
-                        onClick = {
-                            onSelectPriority(if (selectedPriority == priority) null else priority)
+                        .testTag("inbox_filter_header")
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val fullHeight = placeable.height.toFloat()
+                            if (filterHeaderHeightPx != fullHeight) {
+                                filterHeaderHeightPx = fullHeight
+                            }
+                            val offsetPx = filterHeaderOffsetPx.coerceIn(-fullHeight, 0f)
+                            if (filterHeaderOffsetPx != offsetPx) {
+                                filterHeaderOffsetPx = offsetPx
+                            }
+                            val visibleHeight = (fullHeight + offsetPx).roundToInt().coerceAtLeast(0)
+                            layout(placeable.width, visibleHeight) {
+                                placeable.placeRelative(0, offsetPx.roundToInt())
+                            }
                         },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("filter_chip_priority_${priority.wireValue}"),
-                    )
-                }
-            }
-
-            if (sources.isNotEmpty()) {
+            ) {
                 Row(
                     modifier =
                         Modifier
@@ -478,75 +510,95 @@ fun InboxScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
-                        selected = selectedSource == null,
-                        onClick = { onSelectSource(null) },
-                        label = { Text("All") },
-                        modifier = Modifier.testTag("source_chip_all"),
+                        selected = unreadOnly,
+                        onClick = onToggleUnreadOnly,
+                        label = { Text("Unread") },
+                        modifier = Modifier.testTag("filter_chip_unread"),
                     )
-                    sources.forEach { source ->
-                        val isMuted = source in mutedSources
+                    AlertPriority.entries.forEach { priority ->
+                        val label = priority.wireValue.replaceFirstChar { it.uppercase() }
                         FilterChip(
-                            selected = selectedSource == source,
-                            onClick = {
-                                onSelectSource(if (selectedSource == source) null else source)
-                            },
-                            label = {
-                                MonospaceText(
-                                    text = source,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            trailingIcon =
-                                if (isMuted) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.NotificationsOff,
-                                            contentDescription = "Muted",
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                            modifier = Modifier.testTag("source_chip_$source"),
+                            selected = priority in selectedPriorities,
+                            onClick = { onTogglePriority(priority) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("filter_chip_priority_${priority.wireValue}"),
                         )
                     }
                 }
-                val activeSource = selectedSource
-                if (activeSource != null) {
-                    val isSelectedMuted = activeSource in mutedSources
+
+                if (sources.isNotEmpty()) {
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.Start,
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (isSelectedMuted) {
-                            TextButton(
-                                onClick = { onUnmuteSource(activeSource) },
-                                modifier = Modifier.testTag("unmute_source_button"),
-                            ) {
-                                Text("Unmute $activeSource")
-                            }
-                        } else {
-                            TextButton(
-                                onClick = { muteDialogSource = activeSource },
-                                modifier = Modifier.testTag("mute_source_button"),
-                            ) {
-                                Text("Mute $activeSource")
+                        FilterChip(
+                            selected = selectedSource == null,
+                            onClick = { onSelectSource(null) },
+                            label = { Text("All") },
+                            modifier = Modifier.testTag("source_chip_all"),
+                        )
+                        sources.forEach { source ->
+                            val isMuted = source in mutedSources
+                            FilterChip(
+                                selected = selectedSource == source,
+                                onClick = {
+                                    onSelectSource(if (selectedSource == source) null else source)
+                                },
+                                label = {
+                                    MonospaceText(
+                                        text = source,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                                trailingIcon =
+                                    if (isMuted) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.NotificationsOff,
+                                                contentDescription = "Muted",
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                modifier = Modifier.testTag("source_chip_$source"),
+                            )
+                        }
+                    }
+                    val activeSource = selectedSource
+                    if (activeSource != null) {
+                        val isSelectedMuted = activeSource in mutedSources
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.Start,
+                        ) {
+                            if (isSelectedMuted) {
+                                TextButton(
+                                    onClick = { onUnmuteSource(activeSource) },
+                                    modifier = Modifier.testTag("unmute_source_button"),
+                                ) {
+                                    Text("Unmute $activeSource")
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { muteDialogSource = activeSource },
+                                    modifier = Modifier.testTag("mute_source_button"),
+                                ) {
+                                    Text("Mute $activeSource")
+                                }
                             }
                         }
                     }
                 }
             }
-
-            val hasActiveFilters =
-                searchQuery.isNotBlank() ||
-                    unreadOnly ||
-                    problemsOnly ||
-                    selectedPriority != null ||
-                    selectedSource != null
 
             if (alerts.isEmpty()) {
                 val activeSource = selectedSource
@@ -567,8 +619,7 @@ fun InboxScreen(
                                 !hasActiveFilters -> "No alerts yet"
                                 activeSource != null &&
                                     !unreadOnly &&
-                                    !problemsOnly &&
-                                    selectedPriority == null &&
+                                    selectedPriorities.isEmpty() &&
                                     searchQuery.isBlank() ->
                                     "No alerts for $activeSource"
                                 else -> "No matching alerts"
@@ -613,7 +664,12 @@ fun InboxScreen(
                     }
                 }
             } else {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .nestedScroll(filterHeaderNestedScrollConnection),
+                ) {
                     LazyColumn(
                         state = listState,
                         modifier =
@@ -646,21 +702,7 @@ fun InboxScreen(
                                 },
                                 onToggleRead = { onToggleRead(alert) },
                                 onSnoozeClick = { snoozeDialogAlert = alert },
-                                onDismiss = {
-                                    onDeleteAlert(alert.id)
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        val result =
-                                            snackbarHostState.showSnackbar(
-                                                message = "Alert archived",
-                                                actionLabel = "Undo",
-                                                duration = SnackbarDuration.Short,
-                                            )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            onRestoreAlert(alert)
-                                        }
-                                    }
-                                },
+                                onDismiss = { archiveWithUndo(listOf(alert)) },
                             )
                         }
                     }
@@ -760,7 +802,7 @@ private fun MultiSelectTopAppBar(
             ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete selected",
+                    contentDescription = "Archive selected",
                 )
             }
         },
@@ -833,7 +875,7 @@ private fun AlertRow(
                 } else {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete alert",
+                        contentDescription = "Archive alert",
                         tint = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
@@ -953,40 +995,28 @@ private fun AlertRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (alert.isResolved) {
-                            Badge(
+                            AlertStatusBadge(
+                                text = "Resolved",
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("alert_resolved_badge_${alert.id}"),
-                            ) {
-                                Text(
-                                    text = "Resolved",
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                )
-                            }
+                                testTag = "alert_resolved_badge_${alert.id}",
+                            )
                         }
                         if (alert.updateCount > 0) {
-                            Badge(
+                            AlertStatusBadge(
+                                text = "Updated ${alert.updateCount}x",
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.testTag("alert_updated_badge_${alert.id}"),
-                            ) {
-                                Text(
-                                    text = "Updated ${alert.updateCount}x",
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                )
-                            }
+                                testTag = "alert_updated_badge_${alert.id}",
+                            )
                         }
                         if (alert.snoozedUntilEpochMs != null) {
-                            Badge(
+                            AlertStatusBadge(
+                                text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.testTag("alert_snoozed_badge_${alert.id}"),
-                            ) {
-                                Text(
-                                    text = formatSnoozedUntil(alert.snoozedUntilEpochMs),
-                                    modifier = Modifier.padding(horizontal = 4.dp),
-                                )
-                            }
+                                testTag = "alert_snoozed_badge_${alert.id}",
+                            )
                         }
                         if (alert.url.isNotBlank()) {
                             Icon(
@@ -1038,6 +1068,27 @@ fun PriorityBadge(priority: AlertPriority) {
         Text(
             text = priority.wireValue.uppercase(),
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+internal fun AlertStatusBadge(
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color,
+    testTag: String,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 4.dp,
+    verticalPadding: androidx.compose.ui.unit.Dp = 0.dp,
+) {
+    Badge(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.testTag(testTag),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
         )
     }
 }

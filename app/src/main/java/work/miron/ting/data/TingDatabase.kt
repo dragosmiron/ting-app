@@ -18,82 +18,67 @@ abstract class TingDatabase : RoomDatabase() {
     abstract fun mutedSourceDao(): MutedSourceDao
 
     companion object {
-        val MIGRATION_1_2 =
-            object : Migration(1, 2) {
+        private fun migration(
+            from: Int,
+            to: Int,
+            vararg sql: String,
+        ): Migration =
+            object : Migration(from, to) {
                 override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN isRead INTEGER NOT NULL DEFAULT 0")
+                    sql.forEach(db::execSQL)
                 }
             }
+
+        val MIGRATION_1_2 =
+            migration(1, 2, "ALTER TABLE alerts ADD COLUMN isRead INTEGER NOT NULL DEFAULT 0")
 
         val MIGRATION_2_3 =
-            object : Migration(2, 3) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `muted_sources` (
-                            `source` TEXT NOT NULL,
-                            `mutedUntilEpochMs` INTEGER,
-                            PRIMARY KEY(`source`)
-                        )
-                        """.trimIndent(),
-                    )
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
-                }
-            }
+            migration(
+                2,
+                3,
+                """
+                CREATE TABLE IF NOT EXISTS `muted_sources` (
+                    `source` TEXT NOT NULL,
+                    `mutedUntilEpochMs` INTEGER,
+                    PRIMARY KEY(`source`)
+                )
+                """.trimIndent(),
+                "ALTER TABLE alerts ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''",
+            )
 
         val MIGRATION_3_4 =
-            object : Migration(3, 4) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN snoozedUntilEpochMs INTEGER")
-                }
-            }
+            migration(3, 4, "ALTER TABLE alerts ADD COLUMN snoozedUntilEpochMs INTEGER")
 
         val MIGRATION_4_5 =
-            object : Migration(4, 5) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN dedupeKey TEXT")
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN updateCount INTEGER NOT NULL DEFAULT 0")
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN updatedAtEpochMs INTEGER")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)")
-                }
-            }
+            migration(
+                4,
+                5,
+                "ALTER TABLE alerts ADD COLUMN dedupeKey TEXT",
+                "ALTER TABLE alerts ADD COLUMN updateCount INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE alerts ADD COLUMN updatedAtEpochMs INTEGER",
+                "CREATE INDEX IF NOT EXISTS `index_alerts_dedupeKey` ON `alerts` (`dedupeKey`)",
+            )
 
         val MIGRATION_5_6 =
-            object : Migration(5, 6) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN isResolved INTEGER NOT NULL DEFAULT 0")
-                }
-            }
+            migration(5, 6, "ALTER TABLE alerts ADD COLUMN isResolved INTEGER NOT NULL DEFAULT 0")
 
         val MIGRATION_6_7 =
-            object : Migration(6, 7) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN label TEXT NOT NULL DEFAULT ''")
-                }
-            }
+            migration(6, 7, "ALTER TABLE alerts ADD COLUMN label TEXT NOT NULL DEFAULT ''")
 
         val MIGRATION_7_8 =
-            object : Migration(7, 8) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN topic TEXT NOT NULL DEFAULT ''")
-                }
-            }
+            migration(7, 8, "ALTER TABLE alerts ADD COLUMN topic TEXT NOT NULL DEFAULT ''")
 
         val MIGRATION_8_9 =
-            object : Migration(8, 9) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN archivedAtEpochMs INTEGER")
-                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_alerts_archived` ON `alerts` (`archived`)")
-                }
-            }
+            migration(
+                8,
+                9,
+                "ALTER TABLE alerts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE alerts ADD COLUMN archivedAtEpochMs INTEGER",
+                "CREATE INDEX IF NOT EXISTS `index_alerts_archived` ON `alerts` (`archived`)",
+            )
 
         val MIGRATION_9_10 =
-            object : Migration(9, 10) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL("ALTER TABLE alerts ADD COLUMN sentAtEpochMs INTEGER")
-                }
-            }
+            migration(9, 10, "ALTER TABLE alerts ADD COLUMN sentAtEpochMs INTEGER")
 
         @Volatile
         private var instance: TingDatabase? = null

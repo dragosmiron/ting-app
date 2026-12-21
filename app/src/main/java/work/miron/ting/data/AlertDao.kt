@@ -30,18 +30,17 @@ interface AlertDao {
                OR INSTR(LOWER(body), LOWER(:query)) > 0
                OR INSTR(LOWER(source), LOWER(:query)) > 0)
           AND (:unreadOnly = 0 OR isRead = 0)
-          AND (:priority IS NULL OR priority = :priority)
+          AND (:filterByPriority = 0 OR priority IN (:priorities))
           AND (:source IS NULL OR source = :source)
-          AND (:problemsOnly = 0 OR priority != 'info') -- AlertPriority.INFO.wireValue
         ORDER BY receivedAtEpochMs DESC, id DESC
         """,
     )
     fun observeFilteredNewestFirst(
         query: String,
         unreadOnly: Boolean,
-        priority: String?,
-        source: String?,
-        problemsOnly: Boolean = false,
+        priorities: List<String> = emptyList(),
+        source: String? = null,
+        filterByPriority: Boolean = priorities.isNotEmpty(),
     ): Flow<List<AlertEntity>>
 
     @Query("SELECT DISTINCT source FROM alerts WHERE source != '' AND archived = 0 ORDER BY source ASC")

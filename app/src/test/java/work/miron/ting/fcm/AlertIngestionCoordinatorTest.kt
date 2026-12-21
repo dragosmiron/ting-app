@@ -1,8 +1,5 @@
 package work.miron.ting.fcm
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -31,12 +28,7 @@ class AlertIngestionCoordinatorTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         fakePresenter = FakeNotificationPresenter()
         fakeScheduler = FakeSnoozeScheduler()
     }
@@ -67,7 +59,7 @@ class AlertIngestionCoordinatorTest {
                     ),
                 )
 
-            val stored = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val stored = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(1, stored.size)
             assertEquals("Disk full on neo2", stored[0].title)
             assertEquals("/var/lib/docker is at 95%", stored[0].body)
@@ -99,7 +91,7 @@ class AlertIngestionCoordinatorTest {
                     ),
                 )
 
-            val stored = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val stored = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(1, stored.size)
             assertEquals(AlertPriority.INFO, stored[0].alertPriority)
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
@@ -153,7 +145,7 @@ class AlertIngestionCoordinatorTest {
                     ),
                 )
 
-            val stored = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val stored = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(listOf(saved), stored)
             assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
         }
@@ -178,7 +170,7 @@ class AlertIngestionCoordinatorTest {
                 1,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -191,7 +183,7 @@ class AlertIngestionCoordinatorTest {
                 2,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -228,7 +220,7 @@ class AlertIngestionCoordinatorTest {
                 2,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -272,7 +264,7 @@ class AlertIngestionCoordinatorTest {
                 1,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -284,7 +276,7 @@ class AlertIngestionCoordinatorTest {
                 2,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -320,7 +312,7 @@ class AlertIngestionCoordinatorTest {
                 1,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )
@@ -341,7 +333,7 @@ class AlertIngestionCoordinatorTest {
                     ) {
                         dbSnapshotBeforePresent.addAll(
                             kotlinx.coroutines.runBlocking {
-                                db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+                                db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
                             },
                         )
                     }
@@ -412,7 +404,7 @@ class AlertIngestionCoordinatorTest {
                     ),
                 )!!
 
-            val all = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val all = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(1, all.size)
             val stored = all[0]
             assertEquals(initial.id, stored.id)
@@ -464,7 +456,7 @@ class AlertIngestionCoordinatorTest {
                 ),
             )
 
-            val all = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val all = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(1, all.size)
             assertEquals("CPU 99%", all[0].title)
             assertEquals(1, all[0].updateCount)
@@ -505,7 +497,7 @@ class AlertIngestionCoordinatorTest {
                 )
 
             assertNotNull(cleared)
-            val all = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
+            val all = db.alertDao().observeFilteredNewestFirst("", false, emptyList(), null).first()
             assertEquals(1, all.size)
             val stored = all[0]
             assertEquals(initial.id, stored.id)
@@ -544,7 +536,7 @@ class AlertIngestionCoordinatorTest {
                 0,
                 db
                     .alertDao()
-                    .observeFilteredNewestFirst("", false, null, null)
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
                     .first()
                     .size,
             )

@@ -91,7 +91,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         }
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("subscription_warning_banner"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Retry subscribe").performClick()
+        composeRule.onNodeWithText("Retry subscription").performClick()
         assertEquals(1, initializer.retryCalls)
     }
 

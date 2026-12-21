@@ -57,7 +57,7 @@ fun ArchivedScreen(
             title = { Text("Delete all archived alerts?") },
             text = {
                 Text(
-                    "This permanently deletes all ${archivedAlerts.size} archived alert(s). " +
+                    "This permanently deletes all ${pluralizeAlerts(archivedAlerts.size)} in Archived. " +
                         "Live inbox alerts are unaffected.",
                 )
             },
@@ -91,7 +91,7 @@ fun ArchivedScreen(
                             onClick = { selectedIds = emptySet() },
                             modifier = Modifier.testTag("archived_clear_selection_button"),
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear selection")
+                            Icon(Icons.Default.Close, contentDescription = "Exit selection")
                         }
                     },
                     actions = {
@@ -198,7 +198,7 @@ fun ArchivedScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = alert.title.ifBlank { "Ting Alert" },
+                                    text = alert.title.ifBlank { "Ting alert" },
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 if (alert.body.isNotBlank()) {

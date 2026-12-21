@@ -77,7 +77,7 @@ object SettingsBackupManager {
 
     private fun parsePreferences(root: JSONObject): TingPreferences {
         val subscribedTopics =
-            if (root.has("subscribedTopics") && !root.isNull("subscribedTopics")) {
+            if (root.hasValue("subscribedTopics")) {
                 val array =
                     root.optJSONArray("subscribedTopics")
                         ?: throw IllegalArgumentException("Invalid subscribedTopics list in backup.")
@@ -99,7 +99,7 @@ object SettingsBackupManager {
     }
 
     private fun parseRetention(root: JSONObject): RetentionPreferences =
-        if (!root.has("retention") || root.isNull("retention")) {
+        if (!root.hasValue("retention")) {
             RetentionPreferences()
         } else {
             val obj =
@@ -122,7 +122,7 @@ object SettingsBackupManager {
         }
 
     private fun parseQuietHours(root: JSONObject): QuietHoursConfig {
-        if (!root.has("quietHours") || root.isNull("quietHours")) {
+        if (!root.hasValue("quietHours")) {
             return QuietHoursConfig()
         }
         val obj =
@@ -142,7 +142,7 @@ object SettingsBackupManager {
     }
 
     private fun parseMutedSources(root: JSONObject): List<MutedSourceEntity> {
-        if (!root.has("mutedSources") || root.isNull("mutedSources")) {
+        if (!root.hasValue("mutedSources")) {
             return emptyList()
         }
         val array =
@@ -157,7 +157,7 @@ object SettingsBackupManager {
             val source = (item.opt("source") as? String)?.trim().orEmpty()
             require(source.isNotEmpty()) { "Muted source at index $index cannot be blank." }
             val mutedUntil =
-                if (item.has("mutedUntilEpochMs") && !item.isNull("mutedUntilEpochMs")) {
+                if (item.hasValue("mutedUntilEpochMs")) {
                     requireNotNull((item.opt("mutedUntilEpochMs") as? Number)?.toLong()) {
                         "Invalid mutedUntilEpochMs for muted source '$source'."
                     }
@@ -169,7 +169,7 @@ object SettingsBackupManager {
     }
 
     private fun parseFirebaseConfig(root: JSONObject): FirebaseConfig? {
-        if (!root.has("firebaseConfig") || root.isNull("firebaseConfig")) {
+        if (!root.hasValue("firebaseConfig")) {
             return null
         }
         val obj =
@@ -227,13 +227,15 @@ private fun firebaseConfigJson(config: FirebaseConfig): JSONObject =
         put("gcmSenderId", config.gcmSenderId)
     }
 
+private fun JSONObject.hasValue(key: String): Boolean = has(key) && !isNull(key)
+
 private fun optionalBoolean(
     obj: JSONObject,
     key: String,
     label: String,
     default: Boolean,
 ): Boolean =
-    if (obj.has(key) && !obj.isNull(key)) {
+    if (obj.hasValue(key)) {
         obj.opt(key) as? Boolean ?: throw IllegalArgumentException("Invalid $label flag in backup.")
     } else {
         default
@@ -245,7 +247,7 @@ private fun optionalInt(
     label: String,
     default: Int,
 ): Int {
-    if (!obj.has(key) || obj.isNull(key)) return default
+    if (!obj.hasValue(key)) return default
     val raw = obj.opt(key)
     return parseStrictInt(raw)
         ?: throw IllegalArgumentException("Invalid $label in backup.")
@@ -258,7 +260,7 @@ private fun parseOptionalInt(
     minValue: Int = 1,
     defaultValue: Int? = null,
 ): Int? {
-    if (!obj.has(key) || obj.isNull(key)) return defaultValue
+    if (!obj.hasValue(key)) return defaultValue
     val raw = obj.opt(key)
     val value =
         parseStrictInt(raw)

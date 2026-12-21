@@ -9,6 +9,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import work.miron.ting.data.AlertEntity
 
+internal fun pluralizeAlerts(count: Int): String = if (count == 1) "1 alert" else "$count alerts"
+
 internal fun formatAlertShareText(alert: AlertEntity): String =
     buildString {
         append(alert.title)
