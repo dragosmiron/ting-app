@@ -122,10 +122,12 @@ class AlertIngestionCoordinator(
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
         val numeric = trimmed.toLongOrNull()
-        return if (numeric != null) {
-            if (numeric < EPOCH_MILLIS_THRESHOLD) numeric * MILLIS_PER_SECOND else numeric
-        } else {
-            runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrNull()
-        }
+        val epochMs =
+            if (numeric != null) {
+                if (numeric < EPOCH_MILLIS_THRESHOLD) numeric * MILLIS_PER_SECOND else numeric
+            } else {
+                runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrNull()
+            }
+        return epochMs?.takeIf { it > 0L }
     }
 }
