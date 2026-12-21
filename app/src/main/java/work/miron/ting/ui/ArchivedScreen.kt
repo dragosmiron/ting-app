@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertEntity
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -139,95 +140,112 @@ fun ArchivedScreen(
             }
         },
     ) { padding ->
-        if (archivedAlerts.isEmpty()) {
-            Column(
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+        ) {
+            Text(
+                text =
+                    "Archived alerts are permanently deleted " +
+                        "${RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS} days after archiving.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "No archived alerts",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(archivedAlerts, key = { it.id }) { alert ->
-                    val isSelected = alert.id in validSelectedIds
-                    val toggleSelection = {
-                        selectedIds =
-                            if (isSelected) {
-                                validSelectedIds - alert.id
-                            } else {
-                                validSelectedIds + alert.id
-                            }
-                    }
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { if (inSelectionMode) toggleSelection() },
-                                    onLongClick = toggleSelection,
-                                ).testTag("archived_alert_${alert.id}"),
-                    ) {
-                        Row(
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .testTag("archived_retention_notice"),
+            )
+            if (archivedAlerts.isEmpty()) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "No archived alerts",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(archivedAlerts, key = { it.id }) { alert ->
+                        val isSelected = alert.id in validSelectedIds
+                        val toggleSelection = {
+                            selectedIds =
+                                if (isSelected) {
+                                    validSelectedIds - alert.id
+                                } else {
+                                    validSelectedIds + alert.id
+                                }
+                        }
+                        Card(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                    .combinedClickable(
+                                        onClick = { if (inSelectionMode) toggleSelection() },
+                                        onLongClick = toggleSelection,
+                                    ).testTag("archived_alert_${alert.id}"),
                         ) {
-                            if (inSelectionMode) {
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { toggleSelection() },
-                                    modifier = Modifier.testTag("select_archived_${alert.id}"),
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = alert.title.ifBlank { "Ting alert" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                if (alert.body.isNotBlank()) {
-                                    Text(
-                                        text = alert.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (inSelectionMode) {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { toggleSelection() },
+                                        modifier = Modifier.testTag("select_archived_${alert.id}"),
                                     )
                                 }
-                                if (alert.source.isNotBlank()) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = alert.source,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = alert.title.ifBlank { "Ting alert" },
+                                        style = MaterialTheme.typography.titleSmall,
                                     )
+                                    if (alert.body.isNotBlank()) {
+                                        Text(
+                                            text = alert.body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (alert.source.isNotBlank()) {
+                                        Text(
+                                            text = alert.source,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                            }
-                            if (!inSelectionMode) {
-                                IconButton(
-                                    onClick = { onRestore(listOf(alert.id)) },
-                                    modifier = Modifier.testTag("restore_archived_${alert.id}"),
-                                ) {
-                                    Icon(Icons.Default.Restore, contentDescription = "Restore alert")
-                                }
-                                IconButton(
-                                    onClick = { onDeletePermanently(listOf(alert.id)) },
-                                    modifier = Modifier.testTag("delete_archived_${alert.id}"),
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete permanently")
+                                if (!inSelectionMode) {
+                                    IconButton(
+                                        onClick = { onRestore(listOf(alert.id)) },
+                                        modifier = Modifier.testTag("restore_archived_${alert.id}"),
+                                    ) {
+                                        Icon(Icons.Default.Restore, contentDescription = "Restore alert")
+                                    }
+                                    IconButton(
+                                        onClick = { onDeletePermanently(listOf(alert.id)) },
+                                        modifier = Modifier.testTag("delete_archived_${alert.id}"),
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete permanently")
+                                    }
                                 }
                             }
                         }

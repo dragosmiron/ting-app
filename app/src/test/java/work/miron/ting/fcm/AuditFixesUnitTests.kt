@@ -167,11 +167,11 @@ class AuditFixesUnitTests {
     @Test
     fun `settings backup rejects overflowing integers for quiet hours and retention`() {
         val overflowRetention =
-            """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":4294967297}}"""
+            """{"version":1,"retention":{"enabled":true,"maxAgeDays":4294967297}}"""
         assertTrue(SettingsBackupManager.parse(overflowRetention).isFailure)
 
         val negativeOverflowRetention =
-            """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":-4294967297}}"""
+            """{"version":1,"retention":{"enabled":true,"maxCount":-4294967297}}"""
         assertTrue(SettingsBackupManager.parse(negativeOverflowRetention).isFailure)
 
         val overflowQuietStart =
@@ -182,14 +182,13 @@ class AuditFixesUnitTests {
             """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":60,"endMinuteOfDay":-4294967296}}"""
         assertTrue(SettingsBackupManager.parse(overflowQuietEnd).isFailure)
 
-        val validZeroArchive =
+        val legacyArchiveIgnored =
             """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":0}}"""
-        assertEquals(
-            0,
+        assertTrue(
             SettingsBackupManager
-                .parse(validZeroArchive)
+                .parse(legacyArchiveIgnored)
                 .getOrThrow()
-                .retention.archiveMaxAgeDays,
+                .retention.enabled,
         )
     }
 

@@ -54,7 +54,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                 )
             }
@@ -87,7 +87,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                 )
             }
@@ -109,7 +109,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                     selectedPriorities = selectedPriorities,
                     onTogglePriority = { priority ->
@@ -162,7 +162,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                 )
             }
@@ -227,7 +227,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                 )
             }
@@ -279,7 +279,7 @@ class InboxScreenTest {
                     onSelectSource = {},
                     onOpenAlert = {},
                     onDeleteAlert = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                     subscribedTopics = listOf("alerts", "proxmox", "backups"),
                     failedTopics = listOf("proxmox"),
@@ -329,7 +329,7 @@ class InboxScreenTest {
                     onOpenAlert = {},
                     onDeleteAlert = {},
                     onMarkAlertsRead = { markedReadIds = it },
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onOpenSettings = {},
                 )
             }

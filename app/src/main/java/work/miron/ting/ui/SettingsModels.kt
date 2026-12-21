@@ -28,6 +28,9 @@ data class SettingsPrivacyState(
     val onToggleRedactLockScreen: (Boolean) -> Unit = {},
     val insistentUrgent: Boolean = false,
     val onToggleInsistentUrgent: (Boolean) -> Unit = {},
+    val urgentBypassesDnd: Boolean = true,
+    val onToggleUrgentBypassesDnd: (Boolean) -> Unit = {},
+    val hasNotificationPolicyAccess: Boolean = false,
 )
 
 data class SettingsHealthState(
@@ -68,6 +71,7 @@ internal fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     testTag: String,
+    enabled: Boolean = true,
     titleStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     endPadding: Dp = 12.dp,
 ) {
@@ -87,6 +91,7 @@ internal fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             modifier = Modifier.testTag(testTag),
         )
     }

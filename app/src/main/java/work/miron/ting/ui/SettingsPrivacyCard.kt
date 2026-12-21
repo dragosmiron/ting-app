@@ -48,6 +48,14 @@ internal fun SettingsPrivacyCard(
                 onCheckedChange = privacy.onToggleInsistentUrgent,
                 testTag = "settings_insistent_urgent_switch",
             )
+            SettingsSwitchRow(
+                title = "Urgent bypasses Do Not Disturb",
+                description = "Allows urgent alerts to bypass phone Do Not Disturb.",
+                checked = privacy.urgentBypassesDnd,
+                onCheckedChange = privacy.onToggleUrgentBypassesDnd,
+                enabled = privacy.hasNotificationPolicyAccess,
+                testTag = "settings_urgent_bypasses_dnd_switch",
+            )
             testNotificationStatus?.let { msg ->
                 Text(
                     text = msg,

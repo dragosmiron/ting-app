@@ -165,11 +165,11 @@ abstract class TingAppUiTestBase {
         composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_back_button").performClick()
 
-        // Clear all via overflow menu with confirmation
+        // Archive all via overflow menu with confirmation
         composeRule.waitUntilExactlyOneExists(hasTestTag("inbox_overflow_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("inbox_overflow_button").performClick()
-        composeRule.onNodeWithTag("clear_all_button").performClick()
-        composeRule.onNodeWithTag("confirm_clear_all_button").performClick()
+        composeRule.onNodeWithTag("archive_all_button").performClick()
+        composeRule.onNodeWithTag("confirm_archive_all_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("empty_inbox").assertIsDisplayed()
         assertEquals(0, initializer.reinitCalls)

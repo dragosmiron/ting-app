@@ -166,7 +166,7 @@ class AlertTransitionsCoordinatorArchiveTest {
                         receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(40),
                         isRead = true,
                         archived = true,
-                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(15),
+                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(31),
                     ),
                 )
             val recentArchivedId =
@@ -180,7 +180,7 @@ class AlertTransitionsCoordinatorArchiveTest {
                         receivedAtEpochMs = now - TimeUnit.DAYS.toMillis(40),
                         isRead = true,
                         archived = true,
-                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(2),
+                        archivedAtEpochMs = now - TimeUnit.DAYS.toMillis(29),
                     ),
                 )
             presenter.present(db.alertDao().getById(activeUnreadId)!!)
@@ -191,7 +191,6 @@ class AlertTransitionsCoordinatorArchiveTest {
                         enabled = true,
                         maxAgeDays = 10,
                         maxCount = null,
-                        archiveMaxAgeDays = 7,
                     ),
                 )
 
@@ -203,7 +202,7 @@ class AlertTransitionsCoordinatorArchiveTest {
             assertNull(db.alertDao().getById(expiredArchivedId))
             val recentArchivedAfter = db.alertDao().getById(recentArchivedId)!!
             assertTrue(recentArchivedAfter.archived)
-            assertEquals(now - TimeUnit.DAYS.toMillis(2), recentArchivedAfter.archivedAtEpochMs)
+            assertEquals(now - TimeUnit.DAYS.toMillis(29), recentArchivedAfter.archivedAtEpochMs)
             assertEquals(setOf(activeUnreadId), presenter.active)
             assertEquals(0, presenter.cancelAllCount)
             assertEquals(emptyList<Long>(), presenter.cancelled)

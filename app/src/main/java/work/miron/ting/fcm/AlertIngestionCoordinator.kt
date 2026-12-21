@@ -59,7 +59,7 @@ class AlertIngestionCoordinator(
             } else if (existing != null) {
                 notificationPresenter.cancel(persisted.id)
             }
-            autoPruner?.pruneIfEnabled()
+            autoPruner?.prune()
             persisted
         }
     }

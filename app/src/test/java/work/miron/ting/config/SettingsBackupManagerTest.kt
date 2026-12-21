@@ -17,6 +17,7 @@ class SettingsBackupManagerTest {
                     subscribedTopics = listOf("alerts", "homelab-prod"),
                     redactLockScreen = true,
                     insistentUrgent = true,
+                    urgentBypassesDnd = false,
                 ),
             retention =
                 RetentionPreferences(
@@ -127,23 +128,11 @@ class SettingsBackupManagerTest {
         assertTrue(badRetention.isFailure)
         assertTrue(badRetention.exceptionOrNull()?.message?.contains("retention", ignoreCase = true) == true)
 
-        val zeroArchiveRetention =
+        val legacyArchiveRetention =
             SettingsBackupManager
                 .parse("""{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":0}}""")
                 .getOrThrow()
-        assertEquals(0, zeroArchiveRetention.retention.archiveMaxAgeDays)
-
-        val negativeArchiveRetention =
-            SettingsBackupManager.parse(
-                """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":-1}}""",
-            )
-        assertTrue(negativeArchiveRetention.isFailure)
-
-        val decimalArchiveRetention =
-            SettingsBackupManager.parse(
-                """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":3.5}}""",
-            )
-        assertTrue(decimalArchiveRetention.isFailure)
+        assertEquals(true, legacyArchiveRetention.retention.enabled)
 
         val badMuted =
             SettingsBackupManager.parse(
@@ -185,6 +174,18 @@ class SettingsBackupManagerTest {
         val json = SettingsBackupManager.toJson(emptyTopicsBackup)
         val parsed = SettingsBackupManager.parse(json).getOrThrow()
         assertEquals(emptyList<String>(), parsed.preferences.subscribedTopics)
+    }
+
+    @Test
+    fun `parse defaults urgentBypassesDnd to true when absent in older backups`() {
+        val legacyBackup =
+            SettingsBackupManager
+                .parse(
+                    """{"version":1,"topicName":"alerts","redactLockScreen":true}""",
+                ).getOrThrow()
+        assertEquals("alerts", legacyBackup.preferences.topicName)
+        assertTrue(legacyBackup.preferences.redactLockScreen)
+        assertTrue(legacyBackup.preferences.urgentBypassesDnd)
     }
 
     @Test

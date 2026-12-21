@@ -58,24 +58,21 @@ class AlertTransitionsCoordinator(
     suspend fun deleteAllArchived() = alertDao.deleteAllArchived()
 
     suspend fun pruneByRetention(preferences: RetentionPreferences): Int {
-        if (!preferences.enabled) return 0
-
         var transitioned = 0
         val now = clockEpochMs()
-        val maxAgeDays = preferences.maxAgeDays?.takeIf { it > 0 }
-        if (maxAgeDays != null) {
-            val cutoffEpochMs = now - TimeUnit.DAYS.toMillis(maxAgeDays.toLong())
-            transitioned += alertDao.archiveReadOlderThan(cutoffEpochMs, now)
+        if (preferences.enabled) {
+            val maxAgeDays = preferences.maxAgeDays?.takeIf { it > 0 }
+            if (maxAgeDays != null) {
+                val cutoffEpochMs = now - TimeUnit.DAYS.toMillis(maxAgeDays.toLong())
+                transitioned += alertDao.archiveReadOlderThan(cutoffEpochMs, now)
+            }
+            val maxCount = preferences.maxCount?.takeIf { it > 0 }
+            if (maxCount != null) {
+                transitioned += alertDao.archiveReadExceedingTotalCount(maxCount, now)
+            }
         }
-        val maxCount = preferences.maxCount?.takeIf { it > 0 }
-        if (maxCount != null) {
-            transitioned += alertDao.archiveReadExceedingTotalCount(maxCount, now)
-        }
-        val archiveAgeDays = preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
-        if (archiveAgeDays > 0) {
-            val archiveCutoff = now - TimeUnit.DAYS.toMillis(archiveAgeDays.toLong())
-            transitioned += alertDao.pruneArchivedOlderThan(archiveCutoff)
-        }
+        val archiveCutoff = now - TimeUnit.DAYS.toMillis(RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS.toLong())
+        transitioned += alertDao.pruneArchivedOlderThan(archiveCutoff)
         return transitioned
     }
 

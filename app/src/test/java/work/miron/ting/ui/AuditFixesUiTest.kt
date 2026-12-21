@@ -169,11 +169,30 @@ class AuditFixesUiTest {
             }
         }
 
+        composeRule.onNodeWithTag("archived_retention_notice").assertIsDisplayed()
         composeRule.onNodeWithTag("archived_alert_10").performTouchInput { longClick() }
         composeRule.onNodeWithTag("archived_alert_20").performClick()
         composeRule.onNodeWithText("2 selected").assertIsDisplayed()
         composeRule.onNodeWithTag("restore_selected_archived_button").performClick()
         assertEquals(setOf(10L, 20L), restoredIds.toSet())
+    }
+
+    @Test
+    fun `empty archived screen shows retention notice`() {
+        composeRule.setContent {
+            TingTheme {
+                ArchivedScreen(
+                    archivedAlerts = emptyList(),
+                    onBack = {},
+                    onRestore = {},
+                    onDeletePermanently = {},
+                    onDeleteAllPermanently = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("archived_retention_notice").assertIsDisplayed()
+        composeRule.onNodeWithText("No archived alerts").assertIsDisplayed()
     }
 
     // Ticket 02: Onboarding completion invokes callback.
@@ -228,7 +247,7 @@ class AuditFixesUiTest {
                     onToggleRead = {},
                     onDeleteAlert = {},
                     onMarkAllRead = {},
-                    onClearAll = {},
+                    onArchiveAll = {},
                     onDeleteAlerts = {},
                     onRestoreAlerts = {},
                     onOpenSettings = {},

@@ -1,6 +1,8 @@
 package work.miron.ting.ui
 
+import android.app.NotificationManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,6 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -54,13 +60,31 @@ fun TingAppRoot(
     val autoPruner = deps.autoPruner
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasNotificationPolicyAccess by remember {
+        mutableStateOf(
+            context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted(),
+        )
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    hasNotificationPolicyAccess =
+                        context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var currentConfig by remember { mutableStateOf(configRepository.load()) }
     var retentionPrefs by remember(retentionPreferencesRepository) {
         mutableStateOf(retentionPreferencesRepository?.load() ?: RetentionPreferences())
     }
     var retentionStatusMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(autoPruner) {
-        autoPruner?.pruneIfEnabled()
+        autoPruner?.prune()
     }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
@@ -270,7 +294,7 @@ fun TingAppRoot(
                         alertTransitions.restoreAlerts(restored)
                     }
                 },
-                onClearAll = archiveFilteredAlerts,
+                onArchiveAll = archiveFilteredAlerts,
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                 archivedCount = archivedCount,
                 onOpenArchived = { navController.navigate(ROUTE_ARCHIVED) },
@@ -401,6 +425,11 @@ fun TingAppRoot(
                         onToggleInsistentUrgent = { enabled ->
                             preferencesRepository.setInsistentUrgent(enabled)
                         },
+                        urgentBypassesDnd = preferences.urgentBypassesDnd,
+                        onToggleUrgentBypassesDnd = { enabled ->
+                            preferencesRepository.setUrgentBypassesDnd(enabled)
+                        },
+                        hasNotificationPolicyAccess = hasNotificationPolicyAccess,
                     ),
                 health =
                     SettingsHealthState(
@@ -422,12 +451,13 @@ fun TingAppRoot(
                             retentionPreferencesRepository?.save(updated)
                             retentionPrefs = updated
                             scope.launch {
-                                val pruned = autoPruner?.pruneIfEnabled() ?: 0
+                                val pruned = autoPruner?.prune() ?: 0
                                 retentionStatusMessage =
-                                    if (updated.enabled) {
-                                        "Retention saved. Updated ${pluralizeAlerts(pruned)}."
-                                    } else {
-                                        "Auto-prune disabled."
+                                    when {
+                                        updated.enabled -> "Retention saved. Updated ${pluralizeAlerts(pruned)}."
+                                        pruned > 0 ->
+                                            "Auto-prune disabled. Deleted ${pluralizeAlerts(pruned)} from Archived."
+                                        else -> "Auto-prune disabled."
                                     }
                             }
                         },
@@ -453,6 +483,7 @@ fun TingAppRoot(
                             topicsManager.replaceAll(backup.preferences.subscribedTopics)
                             preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
                             preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
+                            preferencesRepository.setUrgentBypassesDnd(backup.preferences.urgentBypassesDnd)
                             retentionPreferencesRepository?.save(backup.retention)
                             retentionPrefs = backup.retention
                             quietHoursRepository?.save(backup.quietHours)

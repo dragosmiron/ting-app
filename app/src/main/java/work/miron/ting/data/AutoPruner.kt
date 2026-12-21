@@ -22,5 +22,5 @@ class AutoPruner(
             notificationPolicy = NotificationPolicy(clockEpochMs = clockEpochMs),
         ),
 ) {
-    suspend fun pruneIfEnabled(): Int = alertTransitions.pruneByRetention(preferencesRepository.load())
+    suspend fun prune(): Int = alertTransitions.pruneByRetention(preferencesRepository.load())
 }
