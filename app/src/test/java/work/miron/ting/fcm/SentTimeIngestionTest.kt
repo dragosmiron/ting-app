@@ -49,17 +49,17 @@ class SentTimeIngestionTest {
                 coordinator.ingest(
                     data = mapOf("title" to "From FCM"),
                     from = "/topics/alerts",
-                    sentAtEpochMs = 1_700_000_000_000L,
+                    fcmSentAtEpochMs = 1_700_000_000_000L,
                 )!!
             val withZero =
                 coordinator.ingest(
                     data = mapOf("title" to "Zero sent"),
-                    sentAtEpochMs = 0L,
+                    fcmSentAtEpochMs = 0L,
                 )!!
             val withNegative =
                 coordinator.ingest(
                     data = mapOf("title" to "Negative sent"),
-                    sentAtEpochMs = -42L,
+                    fcmSentAtEpochMs = -42L,
                 )!!
             val withAbsent =
                 coordinator.ingest(
@@ -88,17 +88,17 @@ class SentTimeIngestionTest {
             val fromSeconds =
                 coordinator.ingest(
                     data = mapOf("title" to "Seconds", "timestamp" to "1767225600"),
-                    sentAtEpochMs = fcmSent,
+                    fcmSentAtEpochMs = fcmSent,
                 )!!
             val fromMillis =
                 coordinator.ingest(
                     data = mapOf("title" to "Millis", "timestamp" to "1767225600123"),
-                    sentAtEpochMs = fcmSent,
+                    fcmSentAtEpochMs = fcmSent,
                 )!!
             val fromIso =
                 coordinator.ingest(
                     data = mapOf("title" to "ISO", "timestamp" to "2026-01-01T00:00:00Z"),
-                    sentAtEpochMs = fcmSent,
+                    fcmSentAtEpochMs = fcmSent,
                 )!!
 
             assertEquals(1_767_225_600_000L, fromSeconds.sentAtEpochMs)
@@ -124,12 +124,12 @@ class SentTimeIngestionTest {
             val withMetadata =
                 coordinator.ingest(
                     data = mapOf("title" to "Bad ts with fcm", "timestamp" to "not-a-timestamp"),
-                    sentAtEpochMs = fcmSent,
+                    fcmSentAtEpochMs = fcmSent,
                 )!!
             val withoutMetadata =
                 coordinator.ingest(
                     data = mapOf("title" to "Bad ts no fcm", "timestamp" to "not-a-timestamp"),
-                    sentAtEpochMs = null,
+                    fcmSentAtEpochMs = null,
                 )!!
 
             assertEquals(fcmSent, withMetadata.sentAtEpochMs)
@@ -140,12 +140,12 @@ class SentTimeIngestionTest {
             val zeroTs =
                 coordinator.ingest(
                     data = mapOf("title" to "Zero ts", "timestamp" to "0"),
-                    sentAtEpochMs = fcmSent,
+                    fcmSentAtEpochMs = fcmSent,
                 )!!
             val negativeTs =
                 coordinator.ingest(
                     data = mapOf("title" to "Negative ts", "timestamp" to "-5"),
-                    sentAtEpochMs = null,
+                    fcmSentAtEpochMs = null,
                 )!!
             assertEquals(fcmSent, zeroTs.sentAtEpochMs)
             assertNull(negativeTs.sentAtEpochMs)
@@ -172,7 +172,7 @@ class SentTimeIngestionTest {
                             "receivedAtEpochMs" to "1600000000000",
                             "sent_at" to "1500000000000",
                         ),
-                    sentAtEpochMs = 1_700_000_005_000L,
+                    fcmSentAtEpochMs = 1_700_000_005_000L,
                 )!!
 
             assertEquals(clock, saved.receivedAtEpochMs)

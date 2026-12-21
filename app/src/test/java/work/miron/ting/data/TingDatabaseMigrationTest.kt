@@ -18,6 +18,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+private val ALL_MIGRATIONS =
+    arrayOf(
+        TingDatabase.MIGRATION_1_2,
+        TingDatabase.MIGRATION_2_3,
+        TingDatabase.MIGRATION_3_4,
+        TingDatabase.MIGRATION_4_5,
+        TingDatabase.MIGRATION_5_6,
+        TingDatabase.MIGRATION_6_7,
+        TingDatabase.MIGRATION_7_8,
+        TingDatabase.MIGRATION_8_9,
+        TingDatabase.MIGRATION_9_10,
+    )
+
 @RunWith(RobolectricTestRunner::class)
 class TingDatabaseMigrationTest {
     private val dbName = "ting_migration_test.db"
@@ -79,17 +92,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -162,17 +166,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -246,17 +241,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -348,17 +334,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -443,17 +420,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -557,17 +525,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -653,17 +612,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
@@ -754,17 +704,8 @@ class TingDatabaseMigrationTest {
             val migratedDb =
                 Room
                     .databaseBuilder(context, TingDatabase::class.java, dbName)
-                    .addMigrations(
-                        TingDatabase.MIGRATION_1_2,
-                        TingDatabase.MIGRATION_2_3,
-                        TingDatabase.MIGRATION_3_4,
-                        TingDatabase.MIGRATION_4_5,
-                        TingDatabase.MIGRATION_5_6,
-                        TingDatabase.MIGRATION_6_7,
-                        TingDatabase.MIGRATION_7_8,
-                        TingDatabase.MIGRATION_8_9,
-                        TingDatabase.MIGRATION_9_10,
-                    ).allowMainThreadQueries()
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
                     .build()
 
             try {
