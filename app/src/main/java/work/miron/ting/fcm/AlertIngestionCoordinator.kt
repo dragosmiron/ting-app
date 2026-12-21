@@ -27,6 +27,7 @@ class AlertIngestionCoordinator(
     suspend fun ingest(
         data: Map<String, String>,
         from: String? = null,
+        sentAtEpochMs: Long? = null,
     ): AlertEntity? {
         val nowEpochMs = clockEpochMs()
         if (data["heartbeat"]?.trim()?.equals("true", ignoreCase = true) == true) {
@@ -39,7 +40,7 @@ class AlertIngestionCoordinator(
         return if (isClear) {
             clearMatching(dedupeKey)
         } else {
-            val payload = parsePayload(data, from, nowEpochMs)
+            val payload = parsePayload(data, from, sentAtEpochMs, nowEpochMs)
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
             val persisted = updateOrInsert(existing, dedupeKey, payload)
             val decision = notificationPolicy.evaluate(persisted)
@@ -71,6 +72,7 @@ class AlertIngestionCoordinator(
                 source = payload.source,
                 url = payload.url,
                 receivedAtEpochMs = payload.receivedAtEpochMs,
+                sentAtEpochMs = payload.sentAtEpochMs,
                 imageUrl = payload.imageUrl,
                 label = payload.label,
                 topic = payload.topic,
@@ -82,6 +84,7 @@ class AlertIngestionCoordinator(
     private fun parsePayload(
         data: Map<String, String>,
         from: String?,
+        sentAtEpochMs: Long?,
         nowEpochMs: Long,
     ): ParsedAlertPayload =
         ParsedAlertPayload(
@@ -93,7 +96,8 @@ class AlertIngestionCoordinator(
             imageUrl = data["image"]?.trim().orEmpty(),
             label = data["label"]?.trim().orEmpty(),
             topic = parseTopic(from),
-            receivedAtEpochMs = parseTimestamp(data["timestamp"]) ?: nowEpochMs,
+            receivedAtEpochMs = nowEpochMs,
+            sentAtEpochMs = parseTimestamp(data["timestamp"]) ?: sentAtEpochMs?.takeIf { it > 0L },
         )
 
     private fun parseTopic(from: String?): String {
@@ -111,6 +115,7 @@ class AlertIngestionCoordinator(
         val label: String,
         val topic: String,
         val receivedAtEpochMs: Long,
+        val sentAtEpochMs: Long?,
     )
 
     private fun parseTimestamp(raw: String?): Long? {

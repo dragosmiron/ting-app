@@ -127,7 +127,8 @@ class AlertIngestionCoordinatorTest {
                 )
 
             assertEquals(AlertPriority.NORMAL, saved!!.alertPriority)
-            assertEquals(1_767_225_600_000L, saved.receivedAtEpochMs)
+            assertEquals(999L, saved.receivedAtEpochMs)
+            assertEquals(1_767_225_600_000L, saved.sentAtEpochMs)
         }
 
     @Test
