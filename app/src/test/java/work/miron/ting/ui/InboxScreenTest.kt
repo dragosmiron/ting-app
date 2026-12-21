@@ -1,10 +1,16 @@
 package work.miron.ting.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,5 +140,58 @@ class InboxScreenTest {
             .onNodeWithText("Failed to subscribe to 'proxmox'. Check network and retry.")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Failed (proxmox)").assertExists()
+    }
+
+    @Test
+    fun `multi-select drops stale alert ids removed from displayed list`() {
+        val alert1 =
+            AlertEntity(
+                id = 1L,
+                title = "Alert One",
+                body = "Body 1",
+                priority = "high",
+                source = "gatus",
+                url = "",
+                receivedAtEpochMs = 2_000L,
+            )
+        val alert2 =
+            AlertEntity(
+                id = 2L,
+                title = "Alert Two",
+                body = "Body 2",
+                priority = "low",
+                source = "cron",
+                url = "",
+                receivedAtEpochMs = 1_000L,
+            )
+        var displayed by mutableStateOf(listOf(alert1, alert2))
+        var markedReadIds: List<Long> = emptyList()
+
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = displayed,
+                    sources = listOf("gatus", "cron"),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onMarkAlertsRead = { markedReadIds = it },
+                    onClearAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("alert_item_1").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("alert_item_2").performClick()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+
+        // Remove alert 2 from the live list while both are selected.
+        composeRule.runOnIdle { displayed = listOf(alert1) }
+
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("multi_select_mark_read_button").performClick()
+        assertEquals(listOf(1L), markedReadIds)
     }
 }

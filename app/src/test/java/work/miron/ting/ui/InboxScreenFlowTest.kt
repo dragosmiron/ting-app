@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -743,5 +744,71 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_resolved_badge"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("detail_resolved_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("detail_updated_badge", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `timed mute clears automatically after expiration while inbox is open`() {
+        runBlocking {
+            db.mutedSourceDao().upsert(
+                work.miron.ting.data.MutedSourceEntity(
+                    source = "gatus",
+                    mutedUntilEpochMs = System.currentTimeMillis() + 600L,
+                ),
+            )
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    alertDao = db.alertDao(),
+                    mutedSourceDao = db.mutedSourceDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("source_chip_gatus"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("source_chip_gatus").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("unmute_source_button"), timeoutMillis = 5_000)
+        Thread.sleep(700L)
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("mute_source_button"), timeoutMillis = 5_000)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `search query and filters survive state restoration`() {
+        val restorationTester =
+            androidx.compose.ui.test.junit4
+                .StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            TingTheme {
+                TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    notificationPresenter = presenter,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_search_button").performClick()
+        composeRule.onNodeWithTag("inbox_search_input").performTextInput("Gatus")
+        composeRule.onNodeWithTag("filter_chip_unread").performClick()
+        composeRule.onNodeWithTag("filter_chip_priority_high").performClick()
+        composeRule.waitUntilDoesNotExist(hasText("Cron Complete"), timeoutMillis = 5_000)
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Cron Complete").assertDoesNotExist()
+        composeRule.onNodeWithTag("filter_chip_unread").assertIsSelected()
+        composeRule.onNodeWithTag("filter_chip_priority_high").assertIsSelected()
     }
 }
