@@ -33,6 +33,7 @@ internal fun SettingsTopicsCard(
     topicSubscriptionStates: Map<String, TopicSubscriptionState>,
     onAddTopic: (String) -> Unit,
     onRemoveTopic: (String) -> Unit,
+    onRetryTopicSubscription: () -> Unit = {},
     showFeedback: (String) -> Unit,
 ) {
     var topicInput by remember { mutableStateOf("") }
@@ -53,6 +54,31 @@ internal fun SettingsTopicsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+                text = "Topic status: ${subscriptionState.statusLabel()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color =
+                    if (subscriptionState == TopicSubscriptionState.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                modifier = Modifier.testTag("settings_topic_status"),
+            )
+            if (subscriptionState == TopicSubscriptionState.FAILED) {
+                OutlinedButton(
+                    onClick = {
+                        onRetryTopicSubscription()
+                        showFeedback("Retrying topic subscription…")
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_retry_subscribe_button"),
+                ) {
+                    Text("Retry subscription")
+                }
+            }
             if (subscribedTopics.isEmpty()) {
                 Text(
                     text = "No topics subscribed. Add a topic below to receive alerts.",

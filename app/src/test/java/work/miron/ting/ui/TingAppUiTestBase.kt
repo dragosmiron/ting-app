@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -161,8 +162,8 @@ abstract class TingAppUiTestBase {
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_button"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag("settings_project_id"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("settings_project_id").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_topic").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_project_id").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_topic_item_alerts").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_back_button").performClick()
 
         // Archive all via overflow menu with confirmation
