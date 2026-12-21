@@ -13,39 +13,22 @@ class InMemoryTingPreferencesRepository(
     override fun load(): TingPreferences = _preferences.value
 
     override fun setSubscribedTopics(topics: List<String>) {
-        val normalized =
-            buildList {
-                topics.forEach { raw ->
-                    val trimmed = raw.trim()
-                    require(isValidFcmTopic(trimmed)) {
-                        "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-                    }
-                    if (trimmed !in this) {
-                        add(trimmed)
-                    }
-                }
-            }
-        _preferences.value = _preferences.value.copy(subscribedTopics = normalized)
+        _preferences.value = _preferences.value.copy(subscribedTopics = topics)
     }
 
     override fun addTopic(topicName: String) {
-        val trimmed = topicName.trim()
-        require(isValidFcmTopic(trimmed)) {
-            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-        }
         val current = _preferences.value.subscribedTopics
-        if (trimmed !in current) {
-            _preferences.value = _preferences.value.copy(subscribedTopics = current + trimmed)
+        if (topicName !in current) {
+            _preferences.value = _preferences.value.copy(subscribedTopics = current + topicName)
         }
     }
 
     override fun removeTopic(topicName: String) {
-        val trimmed = topicName.trim()
         val current = _preferences.value.subscribedTopics
-        if (trimmed in current) {
+        if (topicName in current) {
             _preferences.value =
                 _preferences.value.copy(
-                    subscribedTopics = current.filterNot { it == trimmed },
+                    subscribedTopics = current.filterNot { it == topicName },
                 )
         }
     }
