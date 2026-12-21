@@ -8,6 +8,18 @@ private val FCM_TOPIC_REGEX = Regex("""^[a-zA-Z0-9\-_.~%]{1,900}$""")
 
 fun isValidFcmTopic(topic: String): Boolean = FCM_TOPIC_REGEX.matches(topic.trim())
 
+fun validateNewTopic(
+    raw: String,
+    existingTopics: Collection<String>,
+): String? {
+    val trimmed = raw.trim()
+    return when {
+        !isValidFcmTopic(trimmed) -> "Topic must be 1-900 characters (letters, digits, - _ . ~ %)."
+        trimmed in existingTopics -> "Topic '$trimmed' is already subscribed."
+        else -> null
+    }
+}
+
 data class TopicsState(
     val subscribedTopics: List<String> = emptyList(),
     val overallState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,

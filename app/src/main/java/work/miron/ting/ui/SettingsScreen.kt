@@ -182,17 +182,17 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_topic"),
                     )
                     Text(
-                        text = "Topic status: ${health.subscriptionState.statusLabel()}",
+                        text = "Topic status: ${health.topicsState.overallState.statusLabel()}",
                         style = MaterialTheme.typography.bodyMedium,
                         color =
-                            if (health.subscriptionState == TopicSubscriptionState.FAILED) {
+                            if (health.topicsState.overallState == TopicSubscriptionState.FAILED) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
                         modifier = Modifier.testTag("settings_topic_status"),
                     )
-                    if (health.subscriptionState == TopicSubscriptionState.FAILED) {
+                    if (health.topicsState.overallState == TopicSubscriptionState.FAILED) {
                         OutlinedButton(
                             onClick = {
                                 health.onRetryTopicSubscription()
@@ -233,8 +233,8 @@ fun SettingsScreen(
 
             SettingsTopicsCard(
                 subscribedTopics = subscribedTopics,
-                subscriptionState = health.subscriptionState,
-                topicSubscriptionStates = health.topicSubscriptionStates,
+                subscriptionState = health.topicsState.overallState,
+                topicSubscriptionStates = health.topicsState.topicStates,
                 onAddTopic = onAddTopic,
                 onRemoveTopic = onRemoveTopic,
                 showFeedback = showFeedback,
@@ -287,9 +287,9 @@ fun SettingsScreen(
             SetupHealthChecklist(
                 hasFirebaseConfig = currentConfig != null,
                 hasNotificationPermission = health.hasNotificationPermission,
-                subscriptionState = health.subscriptionState,
+                subscriptionState = health.topicsState.overallState,
                 subscribedTopics = subscribedTopics,
-                failedTopics = health.failedTopics,
+                failedTopics = health.topicsState.failedTopics,
                 hasExactAlarmPermission = health.hasExactAlarmPermission,
                 serverHeartbeats = health.serverHeartbeats,
                 heartbeatBaselineStale = health.heartbeatBaselineStale,

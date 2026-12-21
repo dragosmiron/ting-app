@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.TopicSubscriptionState
-import work.miron.ting.config.isValidFcmTopic
+import work.miron.ting.config.validateNewTopic
 
 @Composable
 internal fun SettingsTopicsCard(
@@ -148,12 +148,10 @@ internal fun SettingsTopicsCard(
                 OutlinedButton(
                     onClick = {
                         val trimmed = topicInput.trim()
-                        if (!isValidFcmTopic(trimmed)) {
+                        val error = validateNewTopic(trimmed, subscribedTopics)
+                        if (error != null) {
                             topicStatusMessage = null
-                            topicError = "Topic must be 1-900 characters (letters, digits, - _ . ~ %)."
-                        } else if (trimmed in subscribedTopics) {
-                            topicStatusMessage = null
-                            topicError = "Topic '$trimmed' is already subscribed."
+                            topicError = error
                         } else {
                             topicError = null
                             topicInput = ""
