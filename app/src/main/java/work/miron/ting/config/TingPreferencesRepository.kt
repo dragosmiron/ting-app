@@ -32,8 +32,6 @@ interface TingPreferencesRepository {
 
     fun removeTopic(topicName: String)
 
-    fun setTopicName(topicName: String)
-
     fun setRedactLockScreen(redact: Boolean)
 
     fun setInsistentUrgent(enabled: Boolean)
@@ -82,14 +80,6 @@ class SharedPreferencesTingPreferencesRepository(
         if (trimmed in current) {
             setSubscribedTopics(current.filterNot { it == trimmed })
         }
-    }
-
-    override fun setTopicName(topicName: String) {
-        val trimmed = topicName.trim()
-        require(isValidFcmTopic(trimmed)) {
-            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-        }
-        setSubscribedTopics(listOf(trimmed))
     }
 
     override fun setRedactLockScreen(redact: Boolean) {

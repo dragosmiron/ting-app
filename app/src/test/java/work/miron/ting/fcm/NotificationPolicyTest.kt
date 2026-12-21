@@ -257,13 +257,13 @@ class NotificationPolicyTest {
             val high = policy().evaluate(alert(priority = "high"))
             val urgent = policy().evaluate(alert(priority = "urgent"))
 
-            assertEquals(AndroidNotificationPresenter.CHANNEL_LOW, low.channelId)
+            assertEquals(NotificationChannels.CHANNEL_LOW, low.channelId)
             assertEquals(NotificationCompat.PRIORITY_LOW, low.compatPriority)
-            assertEquals(AndroidNotificationPresenter.CHANNEL_NORMAL, normal.channelId)
+            assertEquals(NotificationChannels.CHANNEL_NORMAL, normal.channelId)
             assertEquals(NotificationCompat.PRIORITY_DEFAULT, normal.compatPriority)
-            assertEquals(AndroidNotificationPresenter.CHANNEL_HIGH, high.channelId)
+            assertEquals(NotificationChannels.CHANNEL_HIGH, high.channelId)
             assertEquals(NotificationCompat.PRIORITY_HIGH, high.compatPriority)
-            assertEquals(AndroidNotificationPresenter.CHANNEL_URGENT, urgent.channelId)
+            assertEquals(NotificationChannels.CHANNEL_URGENT, urgent.channelId)
             assertEquals(NotificationCompat.PRIORITY_MAX, urgent.compatPriority)
         }
 }

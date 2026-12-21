@@ -10,6 +10,13 @@ import java.time.ZoneId
 
 private const val MINUTES_PER_HOUR = 60
 
+object NotificationChannels {
+    const val CHANNEL_LOW = "ting_alerts_low"
+    const val CHANNEL_NORMAL = "ting_alerts_normal"
+    const val CHANNEL_HIGH = "ting_alerts_high"
+    const val CHANNEL_URGENT = "ting_alerts_urgent"
+}
+
 data class NotificationDecision(
     val postsToShade: Boolean,
     val suppressReason: String? = null,
@@ -77,10 +84,10 @@ class NotificationPolicy(
         fun channelIdFor(priority: AlertPriority): String =
             when (priority) {
                 AlertPriority.INFO -> error("INFO has no notification channel")
-                AlertPriority.LOW -> AndroidNotificationPresenter.CHANNEL_LOW
-                AlertPriority.NORMAL -> AndroidNotificationPresenter.CHANNEL_NORMAL
-                AlertPriority.HIGH -> AndroidNotificationPresenter.CHANNEL_HIGH
-                AlertPriority.URGENT -> AndroidNotificationPresenter.CHANNEL_URGENT
+                AlertPriority.LOW -> NotificationChannels.CHANNEL_LOW
+                AlertPriority.NORMAL -> NotificationChannels.CHANNEL_NORMAL
+                AlertPriority.HIGH -> NotificationChannels.CHANNEL_HIGH
+                AlertPriority.URGENT -> NotificationChannels.CHANNEL_URGENT
             }
 
         fun compatPriorityFor(priority: AlertPriority): Int =

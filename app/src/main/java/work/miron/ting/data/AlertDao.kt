@@ -56,6 +56,12 @@ interface AlertDao {
     @Query("SELECT COUNT(*) FROM alerts WHERE isRead = 0 AND archived = 0")
     fun observeUnreadCount(): Flow<Int>
 
+    @Query("SELECT * FROM alerts WHERE archived = 1 ORDER BY receivedAtEpochMs DESC, id DESC")
+    fun observeArchivedNewestFirst(): Flow<List<AlertEntity>>
+
+    @Query("SELECT COUNT(*) FROM alerts WHERE archived = 1")
+    fun observeArchivedCount(): Flow<Int>
+
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
 

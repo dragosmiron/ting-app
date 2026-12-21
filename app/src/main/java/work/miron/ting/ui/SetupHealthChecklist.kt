@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
+import work.miron.ting.fcm.ServerHeartbeatStatus
 
 private enum class HealthItemStatus {
     OK,
@@ -38,6 +39,9 @@ fun SetupHealthChecklist(
     subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
     topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
     hasExactAlarmPermission: Boolean,
+    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    heartbeatBaselineStale: Boolean = false,
+    onForgetHeartbeatServer: ((String) -> Unit)? = null,
     onRequestNotificationPermission: (() -> Unit)? = null,
     onRetryTopicSubscription: (() -> Unit)? = null,
     onRequestExactAlarmPermission: (() -> Unit)? = null,
@@ -106,9 +110,62 @@ fun SetupHealthChecklist(
                 onAction = onRequestExactAlarmPermission,
                 testTag = "health_item_exact_alarm",
             )
+            if (hasFirebaseConfig) {
+                if (serverHeartbeats.isEmpty()) {
+                    val (heartbeatText, heartbeatStatus) =
+                        if (heartbeatBaselineStale) {
+                            "Stale (none received)" to HealthItemStatus.WARN
+                        } else {
+                            "Waiting (12h cadence)" to HealthItemStatus.PENDING
+                        }
+                    HealthChecklistRow(
+                        label = "Server heartbeat",
+                        statusText = heartbeatText,
+                        status = heartbeatStatus,
+                        testTag = "health_item_heartbeat",
+                    )
+                } else {
+                    serverHeartbeats.forEach { server ->
+                        val (statusText, status) =
+                            if (server.isStale) {
+                                heartbeatStaleLabel(server.lastHeartbeatEpochMs) to HealthItemStatus.WARN
+                            } else {
+                                formatRelativeAge(server.lastHeartbeatEpochMs) to HealthItemStatus.OK
+                            }
+                        HealthChecklistRow(
+                            label = "Heartbeat (${server.serverId})",
+                            statusText = statusText,
+                            status = status,
+                            actionLabel = if (onForgetHeartbeatServer != null) "Forget" else null,
+                            onAction = onForgetHeartbeatServer?.let { forget -> { forget(server.serverId) } },
+                            testTag = "health_item_heartbeat_${server.serverId}",
+                        )
+                    }
+                }
+            }
+            Text(
+                text =
+                    "Note: Force-stopping Ting in Android Settings stops both push delivery " +
+                        "and local heartbeat checks until reopened.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
+
+private fun formatRelativeAge(epochMs: Long): String =
+    formatRelativeTimestamp(epochMs).replaceFirstChar {
+        it.uppercase()
+    }
+
+private fun heartbeatStaleLabel(lastHeartbeatEpochMs: Long): String =
+    if (lastHeartbeatEpochMs > 0L) {
+        "Stale (${formatRelativeAge(lastHeartbeatEpochMs)})"
+    } else {
+        "Stale (none received)"
+    }
 
 @Composable
 private fun HealthChecklistRow(

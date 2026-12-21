@@ -25,6 +25,10 @@ internal class InMemoryQuietHoursRepository(
     }
 }
 
+internal fun NotificationPresenter.present(alert: AlertEntity) {
+    present(alert, NotificationPolicy.decisionForPost(alert))
+}
+
 internal class FakeNotificationPresenter : NotificationPresenter {
     val presented = mutableListOf<AlertEntity>()
     val cancelled = mutableListOf<Long>()

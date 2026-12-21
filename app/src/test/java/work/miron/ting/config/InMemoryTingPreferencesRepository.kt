@@ -50,14 +50,6 @@ class InMemoryTingPreferencesRepository(
         }
     }
 
-    override fun setTopicName(topicName: String) {
-        val trimmed = topicName.trim()
-        require(isValidFcmTopic(trimmed)) {
-            "Topic name must be 1-900 characters matching [a-zA-Z0-9-_.~%]"
-        }
-        setSubscribedTopics(listOf(trimmed))
-    }
-
     override fun setRedactLockScreen(redact: Boolean) {
         _preferences.value = _preferences.value.copy(redactLockScreen = redact)
     }

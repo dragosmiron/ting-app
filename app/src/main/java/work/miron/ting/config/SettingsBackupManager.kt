@@ -247,7 +247,7 @@ private fun optionalInt(
 ): Int {
     if (!obj.has(key) || obj.isNull(key)) return default
     val raw = obj.opt(key)
-    return (raw as? Number)?.toInt()?.takeIf { raw is Int || raw is Long }
+    return parseStrictInt(raw)
         ?: throw IllegalArgumentException("Invalid $label in backup.")
 }
 
@@ -261,7 +261,7 @@ private fun parseOptionalInt(
     if (!obj.has(key) || obj.isNull(key)) return defaultValue
     val raw = obj.opt(key)
     val value =
-        (raw as? Number)?.toInt()?.takeIf { raw is Int || raw is Long }
+        parseStrictInt(raw)
             ?: throw IllegalArgumentException("Invalid $label value in backup.")
     require(value >= minValue) {
         if (minValue == 0) {
@@ -272,3 +272,10 @@ private fun parseOptionalInt(
     }
     return value
 }
+
+private fun parseStrictInt(raw: Any?): Int? =
+    when (raw) {
+        is Int -> raw
+        is Long -> if (raw in Int.MIN_VALUE..Int.MAX_VALUE) raw.toInt() else null
+        else -> null
+    }

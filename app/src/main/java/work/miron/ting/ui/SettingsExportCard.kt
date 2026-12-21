@@ -72,7 +72,9 @@ internal fun SettingsExportCard(
             },
         ) { uri ->
             val alerts = onLoadAllAlerts()
-            writeTextToUri(context, uri, AlertExporter.toJson(alerts))
+            withContext(Dispatchers.IO) {
+                writeTextToUri(context, uri, AlertExporter.toJson(alerts))
+            }
             "Exported ${alerts.size} alert(s) as JSON."
         }
 
@@ -90,7 +92,9 @@ internal fun SettingsExportCard(
             },
         ) { uri ->
             val alerts = onLoadAllAlerts()
-            writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
+            withContext(Dispatchers.IO) {
+                writeTextToUri(context, uri, AlertExporter.toCsv(alerts))
+            }
             "Exported ${alerts.size} alert(s) as CSV."
         }
 
@@ -120,12 +124,14 @@ internal fun SettingsExportCard(
                     mutedSources = mutedSources,
                     firebaseConfig = currentConfig,
                 )
-            val content =
-                SettingsBackupManager.toJson(
-                    backup = backup,
-                    includeFirebaseConfig = includeFirebaseInBackup,
-                )
-            writeTextToUri(context, uri, content)
+            withContext(Dispatchers.IO) {
+                val content =
+                    SettingsBackupManager.toJson(
+                        backup = backup,
+                        includeFirebaseConfig = includeFirebaseInBackup,
+                    )
+                writeTextToUri(context, uri, content)
+            }
             if (includeFirebaseInBackup && currentConfig != null) {
                 "Settings backup exported (including Firebase Config)."
             } else {
@@ -150,8 +156,8 @@ internal fun SettingsExportCard(
                         return@launch
                     }
 
-                SettingsBackupManager
-                    .parse(rawJson)
+                val parsedResult = withContext(Dispatchers.IO) { SettingsBackupManager.parse(rawJson) }
+                parsedResult
                     .onSuccess { backup ->
                         runCatching { onRestoreSettingsBackup(backup) }
                             .onSuccess {
@@ -322,7 +328,7 @@ private fun rememberCreateDocumentLauncher(
 private const val READ_BUFFER_BYTES = 8192
 private const val BYTES_PER_KB = 1024
 private const val BYTES_PER_MB = BYTES_PER_KB * BYTES_PER_KB
-private const val MAX_BACKUP_BYTES = BYTES_PER_MB
+internal const val MAX_BACKUP_BYTES = BYTES_PER_MB
 
 internal fun readTextWithLimit(
     context: android.content.Context,

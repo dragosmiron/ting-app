@@ -201,7 +201,7 @@ fun DetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete alert",
+                                contentDescription = "Archive alert",
                             )
                         }
                     }

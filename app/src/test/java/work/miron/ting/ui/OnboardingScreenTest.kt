@@ -145,6 +145,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         }
 
         composeRule.onNodeWithTag("import_google_services_button").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("onboarding_error"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("onboarding_error").assertIsDisplayed()
         composeRule
             .onNodeWithText("No client entry found for package 'work.miron.ting'", substring = true)

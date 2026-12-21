@@ -144,7 +144,7 @@ class AlertTransitionsCoordinator(
                     source = draft.source,
                     url = draft.url,
                     receivedAtEpochMs = draft.receivedAtEpochMs,
-                    isRead = if (existing.archived) true else false,
+                    isRead = existing.archived,
                     imageUrl = draft.imageUrl,
                     label = draft.label,
                     topic = draft.topic,

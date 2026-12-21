@@ -81,6 +81,7 @@ import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
+import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.ui.theme.priorityColors
 
@@ -103,12 +104,16 @@ fun InboxScreen(
     onRestoreAlerts: (List<AlertEntity>) -> Unit = {},
     onClearAll: () -> Unit,
     onOpenSettings: () -> Unit,
+    archivedCount: Int = 0,
+    onOpenArchived: () -> Unit = {},
     unreadCount: Int = 0,
     onMarkAllRead: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
     hasExactAlarmPermission: Boolean = true,
     onRequestExactAlarmPermission: () -> Unit = {},
+    serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
+    heartbeatBaselineStale: Boolean = false,
     hasFirebaseConfig: Boolean = true,
     subscribedTopics: List<String> = listOf(TingPreferences.DEFAULT_TOPIC),
     topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
@@ -252,9 +257,9 @@ fun InboxScreen(
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 val message =
                                     if (deletedAlerts.size == 1) {
-                                        "Alert deleted"
+                                        "Alert archived"
                                     } else {
-                                        "${deletedAlerts.size} alerts deleted"
+                                        "${deletedAlerts.size} alerts archived"
                                     }
                                 val result =
                                     snackbarHostState.showSnackbar(
@@ -341,6 +346,18 @@ fun InboxScreen(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false },
                                 ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (archivedCount > 0) "Archived ($archivedCount)" else "Archived",
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            onOpenArchived()
+                                        },
+                                        modifier = Modifier.testTag("archived_menu_item"),
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Clear all") },
                                         onClick = {
@@ -546,6 +563,7 @@ fun InboxScreen(
                                 !hasActiveFilters -> "No alerts yet"
                                 activeSource != null &&
                                     !unreadOnly &&
+                                    !problemsOnly &&
                                     selectedPriority == null &&
                                     searchQuery.isBlank() ->
                                     "No alerts for $activeSource"
@@ -580,6 +598,8 @@ fun InboxScreen(
                                 subscribedTopics = subscribedTopics,
                                 topicSubscriptionStates = topicSubscriptionStates,
                                 hasExactAlarmPermission = hasExactAlarmPermission,
+                                serverHeartbeats = serverHeartbeats,
+                                heartbeatBaselineStale = heartbeatBaselineStale,
                                 onRequestNotificationPermission = onRequestNotificationPermission,
                                 onRetryTopicSubscription = onRetryTopicSubscription,
                                 onRequestExactAlarmPermission = onRequestExactAlarmPermission,
@@ -628,7 +648,7 @@ fun InboxScreen(
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         val result =
                                             snackbarHostState.showSnackbar(
-                                                message = "Alert deleted",
+                                                message = "Alert archived",
                                                 actionLabel = "Undo",
                                                 duration = SnackbarDuration.Short,
                                             )
