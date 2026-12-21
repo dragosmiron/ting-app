@@ -77,7 +77,7 @@ fun SetupHealthChecklist(
                 testTag = "health_item_post_notifications",
             )
             val topicsLabel = subscribedTopics.joinToString(", ").ifEmpty { "none" }
-            val failedLabel = failedTopics.ifEmpty { subscribedTopics }.joinToString(", ")
+            val failedLabel = failedTopics.joinToString(", ").ifEmpty { "none" }
             val (topicLabel, topicStatus) =
                 when (subscriptionState) {
                     TopicSubscriptionState.SUBSCRIBED -> topicsLabel to HealthItemStatus.OK

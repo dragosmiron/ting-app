@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.fcm.HeartbeatWatchdog
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.ui.TingAppRoot
@@ -77,9 +76,7 @@ class MainActivity : ComponentActivity() {
         hasExactAlarmPermission = checkExactAlarmPermission()
         val app = application as TingApplication
         refreshHeartbeatStatus(app)
-        if (app.topicsManager.state.value.overallState == TopicSubscriptionState.FAILED) {
-            app.firebaseInitializer.retryTopicSubscription()
-        }
+        app.firebaseInitializer.retryFailedTopicSubscription()
     }
 
     private fun refreshHeartbeatStatus(app: TingApplication) {

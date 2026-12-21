@@ -15,6 +15,7 @@ import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesTingPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionClient
+import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.AlarmManagerSnoozeScheduler
@@ -64,6 +65,7 @@ class TingApplication : Application() {
             topicsProvider = { preferencesRepository.load().subscribedTopics },
             client = topicSubscriptionClient,
             onResubscribeTopics = { reset -> topicsManager.resubscribeAll(reset) },
+            hasFailedTopics = { topicsManager.state.value.overallState == TopicSubscriptionState.FAILED },
         )
     }
 
