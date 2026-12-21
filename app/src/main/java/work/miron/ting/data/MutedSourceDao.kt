@@ -12,9 +12,6 @@ interface MutedSourceDao {
     @Query("SELECT * FROM muted_sources ORDER BY source ASC")
     fun observeAll(): Flow<List<MutedSourceEntity>>
 
-    @Query("SELECT * FROM muted_sources ORDER BY source ASC")
-    suspend fun getAll(): List<MutedSourceEntity>
-
     @Query("SELECT * FROM muted_sources WHERE source = :source")
     suspend fun getBySource(source: String): MutedSourceEntity?
 
@@ -26,9 +23,6 @@ interface MutedSourceDao {
 
     @Query("DELETE FROM muted_sources")
     suspend fun deleteAll()
-
-    @Query("DELETE FROM muted_sources WHERE mutedUntilEpochMs IS NOT NULL AND mutedUntilEpochMs <= :nowEpochMs")
-    suspend fun deleteExpired(nowEpochMs: Long)
 
     @Transaction
     suspend fun replaceAll(mutedSources: List<MutedSourceEntity>) {

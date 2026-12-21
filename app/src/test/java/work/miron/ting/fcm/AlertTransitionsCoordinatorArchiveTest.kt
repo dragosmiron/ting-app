@@ -88,7 +88,7 @@ class AlertTransitionsCoordinatorArchiveTest {
     fun `restoreArchived brings archived alerts back as unread without re-posting notifications`() =
         runTest {
             val id = insertAlert(title = "Archived Alert", priority = "info")
-            db.alertDao().archiveById(id, now)
+            db.alertDao().archiveByIds(listOf(id), now)
 
             val transitions = coordinator()
             transitions.restoreArchived(listOf(id))
@@ -121,7 +121,7 @@ class AlertTransitionsCoordinatorArchiveTest {
         runTest {
             val mainId = insertAlert(title = "Main")
             val archivedId = insertAlert(title = "Archived")
-            db.alertDao().archiveById(archivedId, now)
+            db.alertDao().archiveByIds(listOf(archivedId), now)
             presenter.present(db.alertDao().getById(mainId)!!)
             presenter.present(db.alertDao().getById(archivedId)!!)
 

@@ -3,6 +3,7 @@ package work.miron.ting.fcm
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,7 +67,12 @@ class AlertTransitionsCoordinatorTest {
             val first = insertSnoozedUnreadAlert(title = "One")
             val second = insertSnoozedUnreadAlert(title = "Two")
             val untouched = insertSnoozedUnreadAlert(title = "Three", snoozeOffsetMs = 240_000L)
-            val alerts = db.alertDao().getAllNewestFirst().associateBy { it.id }
+            val alerts =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .associateBy { it.id }
             presenter.present(alerts.getValue(first))
             presenter.present(alerts.getValue(second))
             presenter.present(alerts.getValue(untouched))
@@ -168,11 +174,16 @@ class AlertTransitionsCoordinatorTest {
                     )
                 },
             )
-            val ids = db.alertDao().getAllNewestFirst().map { it.id }
+            val ids =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .map { it.id }
 
             coordinator().markRead(ids)
 
-            val stored = db.alertDao().getAllNewestFirst()
+            val stored = db.alertDao().observeFilteredNewestFirst("", false, null, null).first()
             assertEquals(count, stored.size)
             assertTrue(stored.all { it.isRead && it.snoozedUntilEpochMs == null })
             assertEquals(ids.toSet(), presenter.cancelled.toSet())
@@ -182,7 +193,13 @@ class AlertTransitionsCoordinatorTest {
 
             coordinator().markUnread(ids)
 
-            assertTrue(db.alertDao().getAllNewestFirst().all { !it.isRead })
+            assertTrue(
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .all { !it.isRead },
+            )
             assertEquals(count, presenter.cancelled.size)
             assertEquals(count, scheduler.cancelled.size)
         }
@@ -193,7 +210,12 @@ class AlertTransitionsCoordinatorTest {
             val snoozed = insertSnoozedUnreadAlert(title = "Snoozed")
             val plain = insertUnreadAlert(title = "Plain")
             val alreadyRead = insertUnreadAlert(title = "Already Read", isRead = true)
-            val alerts = db.alertDao().getAllNewestFirst().associateBy { it.id }
+            val alerts =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .associateBy { it.id }
             presenter.present(alerts.getValue(snoozed))
             presenter.present(alerts.getValue(plain))
             scheduler.schedule(snoozed, now + 60_000L)
@@ -216,7 +238,12 @@ class AlertTransitionsCoordinatorTest {
             val first = insertSnoozedUnreadAlert(title = "One")
             val second = insertSnoozedUnreadAlert(title = "Two", snoozeOffsetMs = 240_000L)
             val untouched = insertUnreadAlert(title = "Keep")
-            val alerts = db.alertDao().getAllNewestFirst().associateBy { it.id }
+            val alerts =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .associateBy { it.id }
             presenter.present(alerts.getValue(first))
             presenter.present(alerts.getValue(second))
             presenter.present(alerts.getValue(untouched))
@@ -224,11 +251,11 @@ class AlertTransitionsCoordinatorTest {
             scheduler.schedule(second, now + 240_000L)
             scheduler.schedule(untouched, now + 300_000L)
 
-            coordinator().delete(listOf(first, second))
+            coordinator().archive(listOf(first, second))
 
-            assertNull(db.alertDao().getById(first))
-            assertNull(db.alertDao().getById(second))
-            assertTrue(db.alertDao().getById(untouched) != null)
+            assertTrue(db.alertDao().getById(first)!!.archived)
+            assertTrue(db.alertDao().getById(second)!!.archived)
+            assertFalse(db.alertDao().getById(untouched)!!.archived)
             assertEquals(listOf(first, second), presenter.cancelled)
             assertEquals(setOf(untouched), presenter.active)
             assertEquals(listOf(first, second), scheduler.cancelled)
@@ -242,7 +269,7 @@ class AlertTransitionsCoordinatorTest {
             presenter.present(db.alertDao().getById(id)!!)
             scheduler.schedule(id, now + 60_000L)
 
-            coordinator().delete(emptyList())
+            coordinator().archive(emptyList())
 
             assertTrue(db.alertDao().getById(id) != null)
             assertEquals(emptyList<Long>(), presenter.cancelled)
@@ -268,12 +295,23 @@ class AlertTransitionsCoordinatorTest {
                     )
                 },
             )
-            val ids = db.alertDao().getAllNewestFirst().map { it.id }
+            val ids =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .map { it.id }
             ids.forEach { scheduler.schedule(it, now + 60_000L) }
 
-            coordinator().delete(ids)
+            coordinator().archive(ids)
 
-            assertTrue(db.alertDao().getAllNewestFirst().isEmpty())
+            assertTrue(
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .isEmpty(),
+            )
             assertEquals(ids.toSet(), presenter.cancelled.toSet())
             assertEquals(count, presenter.cancelled.size)
             assertEquals(ids.toSet(), scheduler.cancelled.toSet())
@@ -285,14 +323,25 @@ class AlertTransitionsCoordinatorTest {
         runTest {
             val snoozed = insertSnoozedUnreadAlert(title = "Snoozed")
             val plain = insertUnreadAlert(title = "Plain")
-            val alerts = db.alertDao().getAllNewestFirst().associateBy { it.id }
+            val alerts =
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .associateBy { it.id }
             presenter.present(alerts.getValue(snoozed))
             presenter.present(alerts.getValue(plain))
             scheduler.schedule(snoozed, now + 60_000L)
 
-            coordinator().clearAll()
+            coordinator().archiveAll()
 
-            assertTrue(db.alertDao().getAllNewestFirst().isEmpty())
+            assertTrue(
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, null, null)
+                    .first()
+                    .isEmpty(),
+            )
             assertEquals(1, presenter.cancelAllCount)
             assertTrue(presenter.active.isEmpty())
             assertEquals(listOf(snoozed), scheduler.cancelled)
@@ -322,7 +371,7 @@ class AlertTransitionsCoordinatorTest {
             transitions.markAllRead()
             assertReadAlertsHaveNoLiveSideEffects()
 
-            transitions.delete(listOf(deleted))
+            transitions.archive(listOf(deleted))
             assertReadAlertsHaveNoLiveSideEffects()
         }
 
@@ -330,7 +379,8 @@ class AlertTransitionsCoordinatorTest {
         val readIds =
             db
                 .alertDao()
-                .getAllNewestFirst()
+                .observeFilteredNewestFirst("", false, null, null)
+                .first()
                 .filter { it.isRead }
                 .map { it.id }
         assertTrue(readIds.isNotEmpty())
