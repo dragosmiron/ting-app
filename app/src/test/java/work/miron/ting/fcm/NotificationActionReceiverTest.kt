@@ -4,7 +4,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -33,11 +32,7 @@ class NotificationActionReceiverTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        db =
-            Room
-                .inMemoryDatabaseBuilder(app, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         scheduler = RecordingSnoozeScheduler()
         presenter = AndroidNotificationPresenter(app)
         transitions =

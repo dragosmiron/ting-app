@@ -15,44 +15,37 @@ import androidx.compose.ui.unit.dp
 private const val ONE_HOUR_MS = 3_600_000L
 private const val EIGHT_HOURS_MS = 8 * ONE_HOUR_MS
 
+internal data class DurationOption<T>(
+    val label: String,
+    val testTag: String,
+    val value: T,
+)
+
 @Composable
-fun MuteDurationDialog(
-    source: String,
+internal fun <T> DurationOptionDialog(
+    title: String,
+    description: String,
+    options: List<DurationOption<T>>,
+    cancelTestTag: String,
     onDismiss: () -> Unit,
-    onSelectDuration: (durationMs: Long?) -> Unit,
+    onSelect: (T) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mute $source") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Notifications from this source will be suppressed, while alerts still save to your inbox.")
-                OutlinedButton(
-                    onClick = { onSelectDuration(ONE_HOUR_MS) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("mute_duration_1h"),
-                ) {
-                    Text("1 hour")
-                }
-                OutlinedButton(
-                    onClick = { onSelectDuration(EIGHT_HOURS_MS) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("mute_duration_8h"),
-                ) {
-                    Text("8 hours")
-                }
-                OutlinedButton(
-                    onClick = { onSelectDuration(null) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("mute_duration_indefinite"),
-                ) {
-                    Text("Until unmuted")
+                Text(description)
+                options.forEach { option ->
+                    OutlinedButton(
+                        onClick = { onSelect(option.value) },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag(option.testTag),
+                    ) {
+                        Text(option.label)
+                    }
                 }
             }
         },
@@ -60,10 +53,31 @@ fun MuteDurationDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("mute_duration_cancel"),
+                modifier = Modifier.testTag(cancelTestTag),
             ) {
                 Text("Cancel")
             }
         },
+    )
+}
+
+@Composable
+fun MuteDurationDialog(
+    source: String,
+    onDismiss: () -> Unit,
+    onSelectDuration: (durationMs: Long?) -> Unit,
+) {
+    DurationOptionDialog(
+        title = "Mute $source",
+        description = "Notifications from this source will be suppressed, while alerts still save to your inbox.",
+        options =
+            listOf(
+                DurationOption("1 hour", "mute_duration_1h", ONE_HOUR_MS),
+                DurationOption("8 hours", "mute_duration_8h", EIGHT_HOURS_MS),
+                DurationOption("Until unmuted", "mute_duration_indefinite", null),
+            ),
+        cancelTestTag = "mute_duration_cancel",
+        onDismiss = onDismiss,
+        onSelect = onSelectDuration,
     )
 }

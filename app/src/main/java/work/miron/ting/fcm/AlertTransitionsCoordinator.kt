@@ -111,13 +111,7 @@ class AlertTransitionsCoordinator(
     }
 
     suspend fun rescheduleAllPendingSnoozes() {
-        val nowEpochMs = clockEpochMs()
-        for (alert in alertDao.getPendingSnoozedAlerts()) {
-            val snoozedUntil = alert.snoozedUntilEpochMs
-            if (snoozedUntil != null) {
-                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
-            }
-        }
+        scheduleOrFireAll(alertDao.getPendingSnoozedAlerts())
     }
 
     suspend fun restoreAlerts(alerts: List<AlertEntity>) {
@@ -125,11 +119,18 @@ class AlertTransitionsCoordinator(
         // Every Snooze state implies an unread Alert, so a restored read Alert drops it.
         val restored = alerts.map { if (it.isRead) it.copy(snoozedUntilEpochMs = null) else it }
         alertDao.insertAll(restored)
+        scheduleOrFireAll(restored)
+    }
+
+    private suspend fun scheduleOrFireAll(alerts: List<AlertEntity>) {
         val nowEpochMs = clockEpochMs()
-        for (alert in restored) {
-            val snoozedUntil = alert.snoozedUntilEpochMs
-            if (snoozedUntil != null) {
-                scheduleOrFire(alert.id, snoozedUntil, nowEpochMs)
+        for (alert in alerts) {
+            alert.snoozedUntilEpochMs?.let { snoozedUntil ->
+                if (snoozedUntil <= nowEpochMs) {
+                    fireReminder(alert.id)
+                } else {
+                    snoozeScheduler.schedule(alert.id, snoozedUntil)
+                }
             }
         }
     }
@@ -179,8 +180,7 @@ class AlertTransitionsCoordinator(
                 updatedAtEpochMs = clockEpochMs(),
             )
         alertDao.update(cleared)
-        notificationPresenter.cancel(alert.id)
-        snoozeScheduler.cancel(alert.id)
+        cancelSideEffects(listOf(alert.id))
         return cleared
     }
 
@@ -204,17 +204,5 @@ class AlertTransitionsCoordinator(
         deleteOp()
         notificationPresenter.cancelAll()
         snoozedIds.forEach { snoozeScheduler.cancel(it) }
-    }
-
-    private suspend fun scheduleOrFire(
-        alertId: Long,
-        snoozedUntil: Long,
-        nowEpochMs: Long,
-    ) {
-        if (snoozedUntil <= nowEpochMs) {
-            fireReminder(alertId)
-        } else {
-            snoozeScheduler.schedule(alertId, snoozedUntil)
-        }
     }
 }

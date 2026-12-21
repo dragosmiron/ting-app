@@ -80,7 +80,7 @@ fun SettingsScreen(
             onDismissRequest = { showKeepOrClearDialog = false },
             title = { Text("Keep existing alerts?") },
             text = {
-                Text("Firebase Config updated. Do you want to keep your existing Inbox alerts or clear them?")
+                Text("Firebase Config updated. Do you want to keep your existing inbox alerts or archive them?")
             },
             confirmButton = {
                 TextButton(
@@ -90,7 +90,7 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.testTag("swap_clear_alerts_button"),
                 ) {
-                    Text("Clear alerts")
+                    Text("Archive alerts")
                 }
             },
             dismissButton = {
@@ -109,14 +109,14 @@ fun SettingsScreen(
             onDismissRequest = { showClearInboxConfirm = false },
             title = { Text("Clear inbox?") },
             text = {
-                Text("All saved alerts will be moved to Archive and tray notifications will be cleared.")
+                Text("All saved alerts will be moved to Archived and tray notifications will be cleared.")
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showClearInboxConfirm = false
                         onClearInbox()
-                        showFeedback("Inbox cleared.")
+                        showFeedback("Inbox cleared")
                     },
                     modifier = Modifier.testTag("settings_confirm_clear_inbox_button"),
                 ) {
@@ -196,14 +196,14 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 health.onRetryTopicSubscription()
-                                showFeedback("Retrying topic subscription...")
+                                showFeedback("Retrying topic subscription…")
                             },
                             modifier =
                                 Modifier
                                     .padding(top = 4.dp)
                                     .testTag("settings_retry_subscribe_button"),
                         ) {
-                            Text("Retry subscribe")
+                            Text("Retry subscription")
                         }
                     }
                 }
@@ -219,7 +219,7 @@ fun SettingsScreen(
                 importButtonLabel = "Replace via google-services.json",
                 importButtonTag = "settings_import_button",
                 manualToggleTag = "settings_toggle_manual_entry_button",
-                manualSaveLabel = "Save & Reconnect",
+                manualSaveLabel = "Save & reconnect",
                 manualSaveTag = "settings_save_manual_button",
                 errorTag = "settings_error",
                 statusMessage = statusMessage,
@@ -316,7 +316,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("settings_notification_channels_button"),
             ) {
-                Text("Notification Channels")
+                Text("Notification settings")
             }
 
             OutlinedButton(
@@ -330,7 +330,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .testTag("settings_clear_inbox_button"),
             ) {
-                Text("Clear Inbox")
+                Text("Clear inbox")
             }
         }
     }

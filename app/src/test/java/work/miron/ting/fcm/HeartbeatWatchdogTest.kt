@@ -180,7 +180,7 @@ class HeartbeatWatchdogTest {
                 assertTrue(
                     db
                         .alertDao()
-                        .observeFilteredNewestFirst("", false, null, null)
+                        .observeFilteredNewestFirst("", false, emptyList(), null)
                         .first()
                         .isEmpty(),
                 )

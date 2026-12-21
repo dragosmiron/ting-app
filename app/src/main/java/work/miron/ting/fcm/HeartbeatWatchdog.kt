@@ -56,22 +56,22 @@ class SharedPreferencesHeartbeatStore(
     override fun recordHeartbeat(
         serverId: String,
         nowEpochMs: Long,
-    ) {
-        synchronized(lock) {
-            val updated = readTimestampMap(KEY_SERVER_HEARTBEATS_JSON).toMutableMap()
-            updated[serverId] = nowEpochMs
-            writeTimestampMap(KEY_SERVER_HEARTBEATS_JSON, updated)
-        }
-    }
+    ) = recordTimestamp(KEY_SERVER_HEARTBEATS_JSON, serverId, nowEpochMs)
 
     override fun recordWarning(
         serverId: String,
         nowEpochMs: Long,
+    ) = recordTimestamp(KEY_SERVER_WARNINGS_JSON, serverId, nowEpochMs)
+
+    private fun recordTimestamp(
+        key: String,
+        serverId: String,
+        nowEpochMs: Long,
     ) {
         synchronized(lock) {
-            val updated = readTimestampMap(KEY_SERVER_WARNINGS_JSON).toMutableMap()
+            val updated = readTimestampMap(key).toMutableMap()
             updated[serverId] = nowEpochMs
-            writeTimestampMap(KEY_SERVER_WARNINGS_JSON, updated)
+            prefs.edit().putString(key, encodeTimestampMap(updated)).commit()
         }
     }
 
@@ -124,25 +124,18 @@ class SharedPreferencesHeartbeatStore(
         }
     }
 
-    private fun writeTimestampMap(
-        key: String,
-        values: Map<String, Long>,
-    ) {
-        prefs.edit().putString(key, encodeTimestampMap(values)).commit()
-    }
-
-    private fun encodeTimestampMap(values: Map<String, Long>): String {
-        val obj = JSONObject()
-        values.forEach { (id, ts) -> obj.put(id, ts) }
-        return obj.toString()
-    }
-
     companion object {
         private const val PREFS_NAME = "ting_heartbeat"
         private const val KEY_BASELINE_MS = "baseline_epoch_ms"
         private const val KEY_SERVER_HEARTBEATS_JSON = "server_heartbeats_json"
         private const val KEY_SERVER_WARNINGS_JSON = "server_warnings_json"
     }
+}
+
+private fun encodeTimestampMap(values: Map<String, Long>): String {
+    val obj = JSONObject()
+    values.forEach { (id, ts) -> obj.put(id, ts) }
+    return obj.toString()
 }
 
 data class ServerHeartbeatStatus(

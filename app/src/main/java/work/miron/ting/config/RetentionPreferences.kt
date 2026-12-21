@@ -27,55 +27,40 @@ class SharedPreferencesRetentionPreferencesRepository(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
-    override fun load(): RetentionPreferences {
-        val enabled = prefs.getBoolean(KEY_ENABLED, false)
-        val maxAgeDays =
-            if (prefs.contains(KEY_MAX_AGE_DAYS)) {
-                prefs.getInt(KEY_MAX_AGE_DAYS, 0).takeIf { it > 0 }
-            } else {
-                null
-            }
-        val maxCount =
-            if (prefs.contains(KEY_MAX_COUNT)) {
-                prefs.getInt(KEY_MAX_COUNT, 0).takeIf { it > 0 }
-            } else {
-                null
-            }
-        val archiveMaxAgeDays =
-            if (prefs.contains(KEY_ARCHIVE_MAX_AGE_DAYS)) {
-                prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS)
-            } else {
-                RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
-            }
-        return RetentionPreferences(
-            enabled = enabled,
-            maxAgeDays = maxAgeDays,
-            maxCount = maxCount,
-            archiveMaxAgeDays = archiveMaxAgeDays,
+    override fun load(): RetentionPreferences =
+        RetentionPreferences(
+            enabled = prefs.getBoolean(KEY_ENABLED, false),
+            maxAgeDays = positiveInt(KEY_MAX_AGE_DAYS),
+            maxCount = positiveInt(KEY_MAX_COUNT),
+            archiveMaxAgeDays =
+                if (prefs.contains(KEY_ARCHIVE_MAX_AGE_DAYS)) {
+                    prefs.getInt(KEY_ARCHIVE_MAX_AGE_DAYS, RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS)
+                } else {
+                    RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
+                },
         )
-    }
 
     override fun save(preferences: RetentionPreferences) {
         prefs.edit().apply {
             putBoolean(KEY_ENABLED, preferences.enabled)
-            val age = preferences.maxAgeDays?.takeIf { it > 0 }
-            if (age != null) {
-                putInt(KEY_MAX_AGE_DAYS, age)
-            } else {
-                remove(KEY_MAX_AGE_DAYS)
-            }
-            val count = preferences.maxCount?.takeIf { it > 0 }
-            if (count != null) {
-                putInt(KEY_MAX_COUNT, count)
-            } else {
-                remove(KEY_MAX_COUNT)
-            }
+            putPositiveIntOrRemove(KEY_MAX_AGE_DAYS, preferences.maxAgeDays)
+            putPositiveIntOrRemove(KEY_MAX_COUNT, preferences.maxCount)
             putInt(
                 KEY_ARCHIVE_MAX_AGE_DAYS,
                 preferences.archiveMaxAgeDays ?: RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
             )
             commit()
         }
+    }
+
+    private fun positiveInt(k: String): Int? = if (prefs.contains(k)) prefs.getInt(k, 0).takeIf { it > 0 } else null
+
+    private fun SharedPreferences.Editor.putPositiveIntOrRemove(
+        key: String,
+        value: Int?,
+    ) {
+        val positive = value?.takeIf { it > 0 }
+        if (positive != null) putInt(key, positive) else remove(key)
     }
 
     companion object {

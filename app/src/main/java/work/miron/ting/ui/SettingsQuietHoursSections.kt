@@ -10,7 +10,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import work.miron.ting.config.MAX_MINUTE_OF_DAY
+import work.miron.ting.config.MINUTES_PER_HOUR
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.data.MutedSourceEntity
 import java.time.LocalTime
@@ -46,7 +47,7 @@ internal fun SettingsQuietHoursCard(
                 QuietTimeField.END -> config.endMinuteOfDay
             }
         QuietHoursTimeDialog(
-            title = if (field == QuietTimeField.START) "Quiet Hours Start (HH:MM)" else "Quiet Hours End (HH:MM)",
+            title = if (field == QuietTimeField.START) "Quiet Hours start (HH:MM)" else "Quiet Hours end (HH:MM)",
             initialMinuteOfDay = initialMinutes,
             onDismiss = { editingField = null },
             onConfirm = { newMinuteOfDay ->
@@ -71,28 +72,15 @@ internal fun SettingsQuietHoursCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Quiet Hours",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "Suppress notifications daily while saving alerts",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = config.enabled,
-                    onCheckedChange = { enabled -> onUpdate(config.copy(enabled = enabled)) },
-                    modifier = Modifier.testTag("settings_quiet_hours_switch"),
-                )
-            }
+            SettingsSwitchRow(
+                title = "Quiet Hours",
+                description = "Suppress notifications daily while saving alerts.",
+                checked = config.enabled,
+                onCheckedChange = { enabled -> onUpdate(config.copy(enabled = enabled)) },
+                testTag = "settings_quiet_hours_switch",
+                titleStyle = MaterialTheme.typography.titleMedium,
+                endPadding = 0.dp,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,30 +106,14 @@ internal fun SettingsQuietHoursCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Allow urgent bypass",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = "Urgent priority alerts still notify during Quiet Hours",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = config.allowUrgentBypass,
-                    onCheckedChange = { bypass ->
-                        onUpdate(config.copy(allowUrgentBypass = bypass))
-                    },
-                    modifier = Modifier.testTag("settings_quiet_hours_bypass_switch"),
-                )
-            }
+            SettingsSwitchRow(
+                title = "Allow urgent bypass",
+                description = "Urgent alerts still notify during Quiet Hours.",
+                checked = config.allowUrgentBypass,
+                onCheckedChange = { bypass -> onUpdate(config.copy(allowUrgentBypass = bypass)) },
+                testTag = "settings_quiet_hours_bypass_switch",
+                endPadding = 0.dp,
+            )
         }
     }
 }
@@ -163,7 +135,7 @@ internal fun SettingsMutedSourcesCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Muted Sources",
+                text = "Muted sources",
                 style = MaterialTheme.typography.titleMedium,
             )
             if (mutedSources.isEmpty()) {
@@ -200,7 +172,7 @@ internal fun SettingsMutedSourcesCard(
                         TextButton(
                             onClick = {
                                 onUnmuteSource(muted.source)
-                                showFeedback("Unmuted ${muted.source}.")
+                                showFeedback("Unmuted ${muted.source}")
                             },
                             modifier = Modifier.testTag("settings_unmute_${muted.source}"),
                         ) {
@@ -256,7 +228,7 @@ private fun QuietHoursTimeDialog(
                 onClick = {
                     val parsed = parseMinuteOfDay(text)
                     if (parsed == null) {
-                        error = "Enter a valid time between 00:00 and 23:59"
+                        error = "Enter a valid time between 00:00 and 23:59."
                     } else {
                         onConfirm(parsed)
                     }
@@ -274,11 +246,8 @@ private fun QuietHoursTimeDialog(
     )
 }
 
-private const val MINUTES_PER_HOUR = 60
-private const val MAX_HOUR = 23
-
 private fun formatMinuteOfDay(minuteOfDay: Int): String {
-    val clamped = minuteOfDay.coerceIn(0, (MAX_HOUR + 1) * MINUTES_PER_HOUR - 1)
+    val clamped = minuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY)
     return String.format(Locale.US, "%02d:%02d", clamped / MINUTES_PER_HOUR, clamped % MINUTES_PER_HOUR)
 }
 

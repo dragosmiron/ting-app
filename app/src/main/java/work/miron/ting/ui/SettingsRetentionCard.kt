@@ -2,7 +2,6 @@ package work.miron.ting.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,14 +9,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,78 +40,48 @@ internal fun SettingsRetentionCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Auto-Prune Read Alerts",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "Read alerts past the retention age are archived. Unread alerts are never pruned.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = retentionEnabled,
-                    onCheckedChange = {
-                        retentionEnabled = it
-                        retentionError = null
-                    },
-                    modifier = Modifier.testTag("settings_autoprune_switch"),
-                )
-            }
+            SettingsSwitchRow(
+                title = "Auto-prune read alerts",
+                description = "Read alerts past the retention age are archived. Unread alerts are never pruned.",
+                checked = retentionEnabled,
+                onCheckedChange = {
+                    retentionEnabled = it
+                    retentionError = null
+                },
+                testTag = "settings_autoprune_switch",
+                titleStyle = MaterialTheme.typography.titleMedium,
+                endPadding = 0.dp,
+            )
 
-            OutlinedTextField(
+            RetentionNumberField(
                 value = maxAgeInput,
                 onValueChange = {
                     maxAgeInput = it
                     retentionError = null
                 },
                 enabled = retentionEnabled,
-                label = { Text("Max age (days, optional)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_autoprune_max_age_input"),
+                label = "Max age (days, optional)",
+                testTag = "settings_autoprune_max_age_input",
             )
-
-            OutlinedTextField(
+            RetentionNumberField(
                 value = maxCountInput,
                 onValueChange = {
                     maxCountInput = it
                     retentionError = null
                 },
                 enabled = retentionEnabled,
-                label = { Text("Max alert count (optional)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_autoprune_max_count_input"),
+                label = "Max alert count (optional)",
+                testTag = "settings_autoprune_max_count_input",
             )
-
-            OutlinedTextField(
+            RetentionNumberField(
                 value = archiveMaxAgeInput,
                 onValueChange = {
                     archiveMaxAgeInput = it
                     retentionError = null
                 },
                 enabled = retentionEnabled,
-                label = { Text("Archive retention (days, 0 = never)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_autoprune_archive_max_age_input"),
+                label = "Archive retention (days, 0 = never)",
+                testTag = "settings_autoprune_archive_max_age_input",
             )
             retentionError?.let { error ->
                 Text(
@@ -138,26 +105,15 @@ internal fun SettingsRetentionCard(
                 onClick = {
                     val ageTrimmed = maxAgeInput.trim()
                     val countTrimmed = maxCountInput.trim()
-                    val parsedAge =
-                        if (ageTrimmed.isEmpty()) {
-                            null
-                        } else {
-                            ageTrimmed.toIntOrNull()?.takeIf { it > 0 }
-                        }
-                    val parsedCount =
-                        if (countTrimmed.isEmpty()) {
-                            null
-                        } else {
-                            countTrimmed.toIntOrNull()?.takeIf { it > 0 }
-                        }
-
                     val archiveAgeTrimmed = archiveMaxAgeInput.trim()
+                    val parsedAge = parseRetentionInt(ageTrimmed, minValue = 1, defaultValue = null)
+                    val parsedCount = parseRetentionInt(countTrimmed, minValue = 1, defaultValue = null)
                     val parsedArchiveAge =
-                        if (archiveAgeTrimmed.isEmpty()) {
-                            RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS
-                        } else {
-                            archiveAgeTrimmed.toIntOrNull()?.takeIf { it >= 0 }
-                        }
+                        parseRetentionInt(
+                            archiveAgeTrimmed,
+                            minValue = 0,
+                            defaultValue = RetentionPreferences.DEFAULT_ARCHIVE_MAX_AGE_DAYS,
+                        )
 
                     when {
                         ageTrimmed.isNotEmpty() && parsedAge == null -> {
@@ -191,8 +147,36 @@ internal fun SettingsRetentionCard(
                         .fillMaxWidth()
                         .testTag("settings_autoprune_save_button"),
             ) {
-                Text("Save & Prune Now")
+                Text("Save & prune now")
             }
         }
     }
 }
+
+@Composable
+private fun RetentionNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    label: String,
+    testTag: String,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(testTag),
+    )
+}
+
+private fun parseRetentionInt(
+    trimmed: String,
+    minValue: Int,
+    defaultValue: Int?,
+): Int? = if (trimmed.isEmpty()) defaultValue else trimmed.toIntOrNull()?.takeIf { it >= minValue }

@@ -1,5 +1,8 @@
 package work.miron.ting.fcm
 
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import work.miron.ting.config.QuietHoursConfig
@@ -95,6 +98,14 @@ internal class TrackingSnoozeScheduler : SnoozeScheduler {
         cancelled.add(alertId)
     }
 }
+
+internal fun inMemoryTingDatabase(): TingDatabase =
+    Room
+        .inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TingDatabase::class.java,
+        ).allowMainThreadQueries()
+        .build()
 
 internal fun transitionsCoordinator(
     db: TingDatabase,

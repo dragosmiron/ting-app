@@ -3,13 +3,18 @@ package work.miron.ting.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -18,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertPriority
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -92,8 +98,8 @@ class InboxScreenTest {
     }
 
     @Test
-    fun `inbox renders problems only filter chip`() {
-        var toggled = false
+    fun `inbox omits problems only chip and supports multi-select priority chips`() {
+        var selectedPriorities by mutableStateOf(emptySet<AlertPriority>())
         composeRule.setContent {
             TingTheme {
                 InboxScreen(
@@ -105,15 +111,161 @@ class InboxScreenTest {
                     onDeleteAlert = {},
                     onClearAll = {},
                     onOpenSettings = {},
-                    problemsOnly = false,
-                    onToggleProblemsOnly = { toggled = true },
+                    selectedPriorities = selectedPriorities,
+                    onTogglePriority = { priority ->
+                        selectedPriorities =
+                            if (priority in selectedPriorities) {
+                                selectedPriorities - priority
+                            } else {
+                                selectedPriorities + priority
+                            }
+                    },
                 )
             }
         }
 
-        composeRule.onNodeWithTag("filter_chip_problems_only").assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_chip_problems_only").performClick()
-        assertTrue(toggled)
+        composeRule.onNodeWithTag("filter_chip_problems_only").assertDoesNotExist()
+        composeRule.onNodeWithTag("filter_chip_priority_high").performClick()
+        composeRule.onNodeWithTag("filter_chip_priority_urgent").performClick()
+
+        assertEquals(setOf(AlertPriority.HIGH, AlertPriority.URGENT), selectedPriorities)
+        composeRule.onNodeWithTag("filter_chip_priority_high").assertIsSelected()
+        composeRule.onNodeWithTag("filter_chip_priority_urgent").assertIsSelected()
+        composeRule.onNodeWithTag("filter_chip_priority_low").assertIsNotSelected()
+
+        composeRule.onNodeWithTag("filter_chip_priority_high").performClick()
+        assertEquals(setOf(AlertPriority.URGENT), selectedPriorities)
+        composeRule.onNodeWithTag("filter_chip_priority_high").assertIsNotSelected()
+        composeRule.onNodeWithTag("filter_chip_priority_urgent").assertIsSelected()
+    }
+
+    @Test
+    fun `filter header hides on scroll down and returns on scroll up`() {
+        val manyAlerts =
+            (1..30).map { i ->
+                AlertEntity(
+                    id = i.toLong(),
+                    title = "Alert $i",
+                    body = "Body line for alert $i",
+                    priority = "normal",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = (100 - i).toLong(),
+                )
+            }
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = manyAlerts,
+                    sources = listOf("gatus", "cron"),
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val initialHeight =
+            composeRule
+                .onNodeWithTag("inbox_filter_header")
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .height
+        assertTrue("Expected filter header to start visible", initialHeight > 0f)
+
+        composeRule.onNodeWithTag("alerts_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val hiddenHeight =
+            composeRule
+                .onNodeWithTag("inbox_filter_header")
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .height
+        assertTrue(
+            "Expected filter header to shrink/hide on scroll down ($hiddenHeight vs $initialHeight)",
+            hiddenHeight < initialHeight,
+        )
+
+        composeRule.onNodeWithTag("alerts_list").performTouchInput { swipeDown(endY = centerY + 200f) }
+        composeRule.waitForIdle()
+        val restoredHeight =
+            composeRule
+                .onNodeWithTag("inbox_filter_header")
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .height
+        assertTrue(
+            "Expected filter header to return on scroll up ($restoredHeight vs $hiddenHeight)",
+            restoredHeight > hiddenHeight,
+        )
+    }
+
+    @Test
+    fun `filter header recovers immediately after shrinking while hidden`() {
+        val manyAlerts =
+            (1..30).map { i ->
+                AlertEntity(
+                    id = i.toLong(),
+                    title = "Alert $i",
+                    body = "Body line for alert $i",
+                    priority = "normal",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = (100 - i).toLong(),
+                )
+            }
+        var sources by mutableStateOf(listOf("gatus", "cron"))
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = manyAlerts,
+                    sources = sources,
+                    selectedSource = null,
+                    onSelectSource = {},
+                    onOpenAlert = {},
+                    onDeleteAlert = {},
+                    onClearAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        // Scroll down to hide the 2-row header (Priority + Source chips).
+        composeRule.onNodeWithTag("alerts_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        // Drop the Source row while hidden so the header shrinks to 1 row.
+        composeRule.runOnIdle { sources = emptyList() }
+        composeRule.waitForIdle()
+
+        val hiddenAfterShrink =
+            composeRule
+                .onNodeWithTag("inbox_filter_header")
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .height
+
+        // A small upward drag should immediately begin revealing the shorter header.
+        composeRule.onNodeWithTag("alerts_list").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 30f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        val revealedHeight =
+            composeRule
+                .onNodeWithTag("inbox_filter_header")
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .height
+        assertTrue(
+            "Expected header to start revealing immediately after shrink ($revealedHeight vs $hiddenAfterShrink)",
+            revealedHeight > hiddenAfterShrink,
+        )
     }
 
     @Test

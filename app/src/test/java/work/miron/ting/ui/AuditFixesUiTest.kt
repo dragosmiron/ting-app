@@ -31,6 +31,7 @@ import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.ui.theme.TingTheme
 
@@ -199,16 +200,16 @@ class AuditFixesUiTest {
             .onNodeWithText("Application ID (mobilesdk_app_id)")
             .performScrollTo()
             .performTextInput("1:1:android:1")
-        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("key")
+        composeRule.onNodeWithText("API key (current_key)").performScrollTo().performTextInput("key")
         composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("1")
         composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasText("No alerts yet"), timeoutMillis = 5_000)
         assertTrue(completed)
     }
 
-    // Ticket 13: Source filter + Problems only shows "No matching alerts".
+    // Source filter + selected Priorities shows "No matching alerts".
     @Test
-    fun `empty state with source and problems only shows no matching alerts`() {
+    fun `empty state with source and selected priorities shows no matching alerts`() {
         composeRule.setContent {
             TingTheme {
                 InboxScreen(
@@ -220,10 +221,8 @@ class AuditFixesUiTest {
                     onSearchQueryChange = {},
                     unreadOnly = false,
                     onToggleUnreadOnly = {},
-                    selectedPriority = null,
-                    onSelectPriority = {},
-                    problemsOnly = true,
-                    onToggleProblemsOnly = {},
+                    selectedPriorities = setOf(AlertPriority.HIGH, AlertPriority.URGENT),
+                    onTogglePriority = {},
                     onClearFilters = {},
                     onOpenAlert = {},
                     onToggleRead = {},
@@ -238,6 +237,55 @@ class AuditFixesUiTest {
         }
 
         composeRule.onNodeWithText("No matching alerts").assertIsDisplayed()
+    }
+
+    @Test
+    fun `mark all read then open detail and mark unread sticks on first tap`() {
+        val alertId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Router Down",
+                        body = "Lost ping",
+                        priority = "high",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        isRead = false,
+                    ),
+                )
+            }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Router Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("mark_all_read_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { db.alertDao().getById(alertId)?.isRead == true }
+        }
+
+        composeRule.onNodeWithTag("alert_item_$alertId").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Lost ping"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("detail_mark_unread_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { db.alertDao().getById(alertId)?.isRead == false }
+        }
+        composeRule.waitForIdle()
+        runBlocking {
+            assertFalse(db.alertDao().getById(alertId)!!.isRead)
+        }
+        // Still on DetailScreen
+        composeRule.onNodeWithText("Lost ping").assertIsDisplayed()
     }
 
     // Ticket 17: Tapping Mark unread and recreating Detail preserves unread state.

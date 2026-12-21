@@ -51,7 +51,7 @@ fun OnboardingScreen(onConfigSaved: (FirebaseConfig) -> Unit) {
                 importButtonLabel = "Import google-services.json",
                 importButtonTag = "import_google_services_button",
                 manualToggleTag = "toggle_manual_entry_button",
-                manualSaveLabel = "Save & Connect",
+                manualSaveLabel = "Save & connect",
                 manualSaveTag = "save_manual_config_button",
                 errorTag = "onboarding_error",
                 onConfigSubmitted = onConfigSaved,

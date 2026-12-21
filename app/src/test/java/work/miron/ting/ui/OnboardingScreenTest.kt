@@ -82,7 +82,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
             .onNodeWithText("Application ID (mobilesdk_app_id)")
             .performScrollTo()
             .performTextInput("1:999:android:abc")
-        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
+        composeRule.onNodeWithText("API key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
         composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("999")
         composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
 
@@ -200,7 +200,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
             .onNodeWithText("Application ID (mobilesdk_app_id)")
             .performScrollTo()
             .performTextInput("1:999:android:abc")
-        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
+        composeRule.onNodeWithText("API key (current_key)").performScrollTo().performTextInput("AIzaSyValidKey")
         composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("999")
         composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
 
@@ -211,7 +211,7 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithText("Grant permission").performClick()
         assertEquals(2, permissionRequestCount)
 
-        composeRule.onNodeWithText("Retry subscribe").performClick()
+        composeRule.onNodeWithText("Retry subscription").performClick()
         assertEquals(1, initializer.retryCalls)
     }
 }

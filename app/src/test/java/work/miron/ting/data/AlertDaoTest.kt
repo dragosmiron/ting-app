@@ -106,7 +106,7 @@ class AlertDaoTest {
             assertEquals(3_000L, archived.archivedAtEpochMs)
             assertTrue(archived.isRead)
             assertNull(archived.snoozedUntilEpochMs)
-            assertEquals(0, dao.observeFilteredNewestFirst("", false, null, null).first().size)
+            assertEquals(0, dao.observeFilteredNewestFirst("", false, emptyList(), null).first().size)
             assertEquals(0, dao.observeUnreadCount().first())
             assertEquals(0, dao.archiveByIds(listOf(id), 4_000L))
         }
@@ -123,7 +123,7 @@ class AlertDaoTest {
             assertFalse(restored.archived)
             assertNull(restored.archivedAtEpochMs)
             assertFalse(restored.isRead)
-            assertEquals(1, dao.observeFilteredNewestFirst("", false, null, null).first().size)
+            assertEquals(1, dao.observeFilteredNewestFirst("", false, emptyList(), null).first().size)
         }
 
     @Test

@@ -58,7 +58,7 @@ fun SetupHealthChecklist(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Setup & Health Checklist",
+                text = "Setup & health checklist",
                 style = MaterialTheme.typography.titleSmall,
             )
             HealthChecklistRow(
