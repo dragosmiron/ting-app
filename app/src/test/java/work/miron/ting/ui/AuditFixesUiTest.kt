@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -195,8 +197,16 @@ class AuditFixesUiTest {
         }
 
         composeRule.onNodeWithTag("toggle_manual_entry_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo()
-        assertFalse(completed)
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextInput("proj")
+        composeRule
+            .onNodeWithText("Application ID (mobilesdk_app_id)")
+            .performScrollTo()
+            .performTextInput("1:1:android:1")
+        composeRule.onNodeWithText("API Key (current_key)").performScrollTo().performTextInput("key")
+        composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("1")
+        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("No alerts yet"), timeoutMillis = 5_000)
+        assertTrue(completed)
     }
 
     // Ticket 13: Source filter + Problems only shows "No matching alerts".

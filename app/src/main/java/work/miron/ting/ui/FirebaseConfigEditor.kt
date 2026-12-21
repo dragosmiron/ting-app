@@ -73,7 +73,7 @@ fun FirebaseConfigEditor(
                         return@launch
                     }
 
-                val parsedResult = GoogleServicesParser.parse(rawJson)
+                val parsedResult = withContext(Dispatchers.IO) { GoogleServicesParser.parse(rawJson) }
                 withContext(Dispatchers.Main) {
                     parsedResult
                         .onSuccess { parsed ->

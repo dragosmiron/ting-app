@@ -81,11 +81,15 @@ class SharedPreferencesHeartbeatStore(
             val warnings = readTimestampMap(KEY_SERVER_WARNINGS_JSON).toMutableMap()
             heartbeats.remove(serverId)
             warnings.remove(serverId)
-            prefs
-                .edit()
-                .putString(KEY_SERVER_HEARTBEATS_JSON, encodeTimestampMap(heartbeats))
-                .putString(KEY_SERVER_WARNINGS_JSON, encodeTimestampMap(warnings))
-                .commit()
+            val editor =
+                prefs
+                    .edit()
+                    .putString(KEY_SERVER_HEARTBEATS_JSON, encodeTimestampMap(heartbeats))
+                    .putString(KEY_SERVER_WARNINGS_JSON, encodeTimestampMap(warnings))
+            if (heartbeats.isEmpty()) {
+                editor.remove(KEY_BASELINE_MS)
+            }
+            editor.commit()
         }
     }
 

@@ -56,6 +56,11 @@ class SharedPreferencesHeartbeatStoreTest {
         store.forgetServer("alpha")
         assertEquals(mapOf("beta" to 20_000L), store.serverHeartbeats())
         assertTrue(store.serverWarnings().isEmpty())
+        assertEquals(1_000L, store.baselineEpochMs())
+
+        store.forgetServer("beta")
+        assertTrue(store.serverHeartbeats().isEmpty())
+        assertEquals(0L, store.baselineEpochMs())
     }
 
     @Test
