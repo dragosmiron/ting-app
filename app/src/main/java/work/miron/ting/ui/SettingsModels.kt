@@ -3,7 +3,7 @@ package work.miron.ting.ui
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.SettingsBackup
-import work.miron.ting.config.TopicSubscriptionState
+import work.miron.ting.config.TopicsState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.fcm.ServerHeartbeatStatus
@@ -23,9 +23,7 @@ data class SettingsHealthState(
     val serverHeartbeats: List<ServerHeartbeatStatus> = emptyList(),
     val heartbeatBaselineStale: Boolean = false,
     val onForgetHeartbeatServer: ((String) -> Unit)? = null,
-    val subscriptionState: TopicSubscriptionState = TopicSubscriptionState.SUBSCRIBED,
-    val topicSubscriptionStates: Map<String, TopicSubscriptionState> = emptyMap(),
-    val failedTopics: List<String> = emptyList(),
+    val topicsState: TopicsState = TopicsState(),
     val onRetryTopicSubscription: () -> Unit = {},
     val onSendTestNotification: () -> Unit = {},
 )
