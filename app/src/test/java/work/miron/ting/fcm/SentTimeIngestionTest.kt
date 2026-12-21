@@ -136,6 +136,19 @@ class SentTimeIngestionTest {
             assertEquals(clock, withMetadata.receivedAtEpochMs)
             assertNull(withoutMetadata.sentAtEpochMs)
             assertEquals(clock, withoutMetadata.receivedAtEpochMs)
+
+            val zeroTs =
+                coordinator.ingest(
+                    data = mapOf("title" to "Zero ts", "timestamp" to "0"),
+                    sentAtEpochMs = fcmSent,
+                )!!
+            val negativeTs =
+                coordinator.ingest(
+                    data = mapOf("title" to "Negative ts", "timestamp" to "-5"),
+                    sentAtEpochMs = null,
+                )!!
+            assertEquals(fcmSent, zeroTs.sentAtEpochMs)
+            assertNull(negativeTs.sentAtEpochMs)
         }
 
     @Test
