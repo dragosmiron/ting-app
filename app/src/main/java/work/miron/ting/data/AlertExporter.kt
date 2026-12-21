@@ -10,7 +10,7 @@ object AlertExporter {
     private const val EXPORT_VERSION = 1
     private const val CSV_QUOTE_PADDING = 4
     private const val CSV_HEADER =
-        "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label,archived"
+        "id,title,body,priority,source,url,image_url,received_at_epoch_ms,is_read,label,archived,sent_at_epoch_ms"
 
     fun toJson(alerts: List<AlertEntity>): String {
         val alertArray = JSONArray()
@@ -28,6 +28,7 @@ object AlertExporter {
                     put("receivedAtEpochMs", alert.receivedAtEpochMs)
                     put("isRead", alert.isRead)
                     put("archived", alert.archived)
+                    put("sentAtEpochMs", alert.sentAtEpochMs ?: JSONObject.NULL)
                 },
             )
         }
@@ -55,6 +56,7 @@ object AlertExporter {
                         alert.isRead.toString(),
                         alert.label,
                         alert.archived.toString(),
+                        alert.sentAtEpochMs?.toString().orEmpty(),
                     )
                 append(fields.joinToString(",") { escapeCsvField(it) })
                 append('\n')
