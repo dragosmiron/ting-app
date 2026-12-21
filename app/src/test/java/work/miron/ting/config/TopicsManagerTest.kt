@@ -174,8 +174,18 @@ class TopicsManagerTest {
 
         assertEquals(listOf("backups", "media"), prefs.load().subscribedTopics)
         assertEquals(listOf("backups", "media"), manager.state.value.subscribedTopics)
+        assertEquals(TopicSubscriptionState.PENDING, manager.state.value.overallState)
         assertTrue(client.subscribeCalls.isEmpty())
         assertTrue(client.unsubscribeCalls.isEmpty())
+    }
+
+    @Test
+    fun `overallState is PENDING when topics exist with empty topicStates`() {
+        val prefs = InMemoryTingPreferencesRepository(TingPreferences(subscribedTopics = listOf("alerts")))
+        val client = FakeTopicSubscriptionClient(initialized = false)
+        val manager = DefaultTopicsManager(preferencesRepository = prefs, client = client)
+
+        assertEquals(TopicSubscriptionState.PENDING, manager.state.value.overallState)
     }
 
     @Test

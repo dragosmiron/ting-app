@@ -21,6 +21,13 @@ class AlertExporterTest {
                     isRead = false,
                     imageUrl = "https://example.com/graph.png",
                     label = "neo2",
+                    topic = "alerts",
+                    dedupeKey = "gatus-api",
+                    updateCount = 3,
+                    updatedAtEpochMs = 1_700_000_010_000L,
+                    isResolved = true,
+                    archived = true,
+                    archivedAtEpochMs = 1_700_000_020_000L,
                     sentAtEpochMs = 1_699_999_900_000L,
                 ),
                 AlertEntity(
@@ -54,7 +61,14 @@ class AlertExporterTest {
         assertEquals("https://example.com/graph.png", first.getString("imageUrl"))
         assertEquals(1_700_000_000_000L, first.getLong("receivedAtEpochMs"))
         assertEquals(false, first.getBoolean("isRead"))
+        assertEquals(true, first.getBoolean("archived"))
         assertEquals(1_699_999_900_000L, first.getLong("sentAtEpochMs"))
+        assertEquals("alerts", first.getString("topic"))
+        assertEquals("gatus-api", first.getString("dedupeKey"))
+        assertEquals(3, first.getInt("updateCount"))
+        assertEquals(1_700_000_010_000L, first.getLong("updatedAtEpochMs"))
+        assertEquals(true, first.getBoolean("isResolved"))
+        assertEquals(1_700_000_020_000L, first.getLong("archivedAtEpochMs"))
 
         val second = array.getJSONObject(1)
         assertEquals(2L, second.getLong("id"))
@@ -63,6 +77,12 @@ class AlertExporterTest {
         assertTrue(second.has("label"))
         assertTrue(second.has("sentAtEpochMs"))
         assertTrue(second.isNull("sentAtEpochMs"))
+        assertEquals("", second.getString("topic"))
+        assertTrue(second.isNull("dedupeKey"))
+        assertEquals(0, second.getInt("updateCount"))
+        assertTrue(second.isNull("updatedAtEpochMs"))
+        assertEquals(false, second.getBoolean("isResolved"))
+        assertTrue(second.isNull("archivedAtEpochMs"))
     }
 
     @Test
@@ -87,6 +107,13 @@ class AlertExporterTest {
                     isRead = false,
                     imageUrl = "",
                     label = "backup",
+                    topic = "storage",
+                    dedupeKey = "disk-sda",
+                    updateCount = 2,
+                    updatedAtEpochMs = 123456999L,
+                    isResolved = true,
+                    archived = true,
+                    archivedAtEpochMs = 123457000L,
                     sentAtEpochMs = 123450000L,
                 ),
                 AlertEntity(
@@ -107,13 +134,15 @@ class AlertExporterTest {
             buildString {
                 append(
                     "id,title,body,priority,source,url,image_url," +
-                        "received_at_epoch_ms,is_read,label,archived,sent_at_epoch_ms\n",
+                        "received_at_epoch_ms,is_read,label,archived,sent_at_epoch_ms," +
+                        "topic,dedupe_key,update_count,updated_at_epoch_ms,is_resolved,archived_at_epoch_ms\n",
                 )
                 append(
                     "42,\"Disk, Full\",\"Line 1\nLine \"\"2\"\"\",high,smartd," +
-                        "https://nas.local,,123456789,false,backup,false,123450000\n",
+                        "https://nas.local,,123456789,false,backup,true,123450000," +
+                        "storage,disk-sda,2,123456999,true,123457000\n",
                 )
-                append("43,Plain,No label,low,cron,,,2,true,,false,\n")
+                append("43,Plain,No label,low,cron,,,2,true,,false,,,,0,,false,\n")
             }
         assertEquals(expected, csv)
     }
@@ -124,7 +153,8 @@ class AlertExporterTest {
         assertTrue(
             csv.startsWith(
                 "id,title,body,priority,source,url,image_url," +
-                    "received_at_epoch_ms,is_read,label,archived,sent_at_epoch_ms\n",
+                    "received_at_epoch_ms,is_read,label,archived,sent_at_epoch_ms," +
+                    "topic,dedupe_key,update_count,updated_at_epoch_ms,is_resolved,archived_at_epoch_ms\n",
             ),
         )
         assertEquals(1, csv.trimEnd('\n').lines().size)

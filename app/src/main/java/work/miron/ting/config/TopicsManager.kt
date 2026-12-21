@@ -187,6 +187,9 @@ class DefaultTopicsManager(
             when {
                 values.any { it == TopicSubscriptionState.FAILED } -> TopicSubscriptionState.FAILED
                 values.any { it == TopicSubscriptionState.PENDING } -> TopicSubscriptionState.PENDING
+                subscribedTopics.isNotEmpty() &&
+                    subscribedTopics.any { topicStates[it] != TopicSubscriptionState.SUBSCRIBED } ->
+                    TopicSubscriptionState.PENDING
                 else -> TopicSubscriptionState.SUBSCRIBED
             }
         return TopicsState(

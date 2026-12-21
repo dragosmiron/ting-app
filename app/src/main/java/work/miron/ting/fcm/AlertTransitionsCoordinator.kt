@@ -1,5 +1,8 @@
 package work.miron.ting.fcm
 
+import android.graphics.Bitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
@@ -9,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 private const val SQLITE_MAX_BIND_PARAMS = 500
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 class AlertTransitionsCoordinator(
     private val alertDao: AlertDao,
     private val notificationPresenter: NotificationPresenter,
@@ -17,6 +20,9 @@ class AlertTransitionsCoordinator(
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val notificationPolicy: NotificationPolicy,
+    private val imageLoader: suspend (String) -> Bitmap? = { url ->
+        withContext(Dispatchers.IO) { loadAlertBitmap(url) }
+    },
 ) {
     suspend fun markRead(alertId: Long) = markRead(listOf(alertId))
 
@@ -95,7 +101,11 @@ class AlertTransitionsCoordinator(
         if (!alert.isRead && alert.alertPriority != AlertPriority.INFO) {
             val decision = notificationPolicy.evaluate(alert)
             if (decision.postsToShade) {
-                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null), decision)
+                val image =
+                    alert.imageUrl
+                        .takeIf { it.isNotBlank() }
+                        ?.let { url -> runCatching { imageLoader(url) }.getOrNull() }
+                notificationPresenter.present(alert.copy(snoozedUntilEpochMs = null), decision, image)
             }
         }
     }
@@ -138,7 +148,7 @@ class AlertTransitionsCoordinator(
                     url = draft.url,
                     receivedAtEpochMs = draft.receivedAtEpochMs,
                     sentAtEpochMs = draft.sentAtEpochMs,
-                    isRead = existing.archived,
+                    isRead = false,
                     imageUrl = draft.imageUrl,
                     label = draft.label,
                     topic = draft.topic,
@@ -167,8 +177,6 @@ class AlertTransitionsCoordinator(
                 isResolved = true,
                 snoozedUntilEpochMs = null,
                 updatedAtEpochMs = clockEpochMs(),
-                archived = alert.archived,
-                archivedAtEpochMs = alert.archivedAtEpochMs,
             )
         alertDao.update(cleared)
         notificationPresenter.cancel(alert.id)
