@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -22,6 +23,7 @@ class InboxArchiveFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,

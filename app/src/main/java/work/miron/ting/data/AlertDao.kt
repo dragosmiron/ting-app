@@ -25,6 +25,9 @@ interface AlertDao {
     @Query("SELECT * FROM alerts WHERE archived = 0 ORDER BY receivedAtEpochMs DESC, id DESC")
     suspend fun getAllNewestFirst(): List<AlertEntity>
 
+    @Query("SELECT * FROM alerts ORDER BY receivedAtEpochMs DESC, id DESC")
+    suspend fun getAllIncludingArchivedNewestFirst(): List<AlertEntity>
+
     @Query(
         """
         SELECT * FROM alerts
@@ -55,6 +58,9 @@ interface AlertDao {
 
     @Query("SELECT * FROM alerts WHERE id = :id")
     suspend fun getById(id: Long): AlertEntity?
+
+    @Query("SELECT * FROM alerts WHERE id = :id")
+    fun observeById(id: Long): Flow<AlertEntity?>
 
     @Query("SELECT * FROM alerts WHERE dedupeKey = :dedupeKey AND archived = 0 ORDER BY id DESC LIMIT 1")
     suspend fun getLatestByDedupeKey(dedupeKey: String): AlertEntity?
@@ -175,9 +181,6 @@ interface AlertDao {
     @Query("DELETE FROM alerts WHERE id IN (:ids) AND archived = 1")
     suspend fun deleteArchivedByIds(ids: List<Long>): Int
 
-    @Query("DELETE FROM alerts WHERE id = :id AND archived = 1")
-    suspend fun deleteArchivedById(id: Long): Int
-
     @Query(
         """
         DELETE FROM alerts WHERE archived = 1 AND archivedAtEpochMs IS NOT NULL
@@ -188,9 +191,6 @@ interface AlertDao {
 
     @Query("DELETE FROM alerts WHERE archived = 1")
     suspend fun deleteAllArchived(): Int
-
-    @Query("SELECT COUNT(*) FROM alerts WHERE archived = 1")
-    suspend fun countArchived(): Int
 
     @Query("DELETE FROM alerts")
     suspend fun deleteAll()

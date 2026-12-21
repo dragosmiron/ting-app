@@ -32,10 +32,6 @@ interface FirebaseInitializer {
 
     fun syncTopics(topics: List<String>) {}
 
-    fun updateTopic(newTopic: String) {
-        syncTopics(listOf(newTopic))
-    }
-
     fun retryFailedTopicSubscription() {
         if (subscriptionState.value == TopicSubscriptionState.FAILED) {
             retryTopicSubscription()
@@ -259,7 +255,6 @@ class AndroidFirebaseInitializer(
             .distinct()
 
     companion object {
-        const val ALERTS_TOPIC = TingPreferences.DEFAULT_TOPIC
         private const val TAG = "TingFirebaseInit"
     }
 }

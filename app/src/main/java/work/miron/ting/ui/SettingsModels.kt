@@ -40,5 +40,5 @@ data class SettingsQuietHoursState(
 
 data class SettingsBackupState(
     val onLoadAllAlerts: suspend () -> List<AlertEntity> = { emptyList() },
-    val onRestoreBackup: (SettingsBackup) -> Unit = {},
+    val onRestoreBackup: suspend (SettingsBackup) -> Unit = {},
 )

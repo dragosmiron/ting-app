@@ -23,12 +23,6 @@ data class SettingsBackup(
  * Sensitive Firebase Config is excluded unless explicitly requested.
  */
 object SettingsBackupManager {
-    private const val MINUTES_PER_HOUR = 60
-    private const val HOURS_PER_DAY = 24
-    private const val DEFAULT_QUIET_START_MINUTE = 22 * MINUTES_PER_HOUR
-    private const val DEFAULT_QUIET_END_MINUTE = 7 * MINUTES_PER_HOUR
-    private const val MAX_MINUTE_OF_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR - 1
-
     fun toJson(
         backup: SettingsBackup,
         includeFirebaseConfig: Boolean = false,
@@ -94,7 +88,7 @@ object SettingsBackupManager {
             } else {
                 listOf(root.optString("topicName", TingPreferences.DEFAULT_TOPIC))
             }
-        require(subscribedTopics.isNotEmpty() && subscribedTopics.all { isValidFcmTopic(it) }) {
+        require(subscribedTopics.all { isValidFcmTopic(it) }) {
             "Invalid topic name in backup."
         }
         return TingPreferences(
@@ -250,13 +244,12 @@ private fun optionalInt(
     key: String,
     label: String,
     default: Int,
-): Int =
-    if (obj.has(key) && !obj.isNull(key)) {
-        (obj.opt(key) as? Number)?.toInt()
-            ?: throw IllegalArgumentException("Invalid $label in backup.")
-    } else {
-        default
-    }
+): Int {
+    if (!obj.has(key) || obj.isNull(key)) return default
+    val raw = obj.opt(key)
+    return (raw as? Number)?.toInt()?.takeIf { raw is Int || raw is Long }
+        ?: throw IllegalArgumentException("Invalid $label in backup.")
+}
 
 private fun parseOptionalInt(
     obj: JSONObject,

@@ -97,6 +97,7 @@ internal fun transitionsCoordinator(
     notificationPresenter: NotificationPresenter,
     snoozeScheduler: SnoozeScheduler,
     nowEpochMs: Long,
+    notificationPolicy: NotificationPolicy = NotificationPolicy(clockEpochMs = { nowEpochMs }, zoneId = ZoneOffset.UTC),
 ): AlertTransitionsCoordinator =
     AlertTransitionsCoordinator(
         alertDao = db.alertDao(),
@@ -104,6 +105,7 @@ internal fun transitionsCoordinator(
         snoozeScheduler = snoozeScheduler,
         clockEpochMs = { nowEpochMs },
         zoneId = ZoneOffset.UTC,
+        notificationPolicy = notificationPolicy,
     )
 
 @Suppress("LongParameterList")
@@ -116,8 +118,15 @@ internal fun ingestionCoordinator(
     clockEpochMs: () -> Long = { System.currentTimeMillis() },
     autoPruner: AutoPruner? = null,
     snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
-): AlertIngestionCoordinator =
-    AlertIngestionCoordinator(
+): AlertIngestionCoordinator {
+    val policy =
+        NotificationPolicy(
+            mutedSourceDao = mutedSourceDao,
+            quietHoursRepository = quietHoursRepository,
+            zoneId = zoneId,
+            clockEpochMs = clockEpochMs,
+        )
+    return AlertIngestionCoordinator(
         alertDao = alertDao,
         alertTransitions =
             AlertTransitionsCoordinator(
@@ -126,11 +135,11 @@ internal fun ingestionCoordinator(
                 snoozeScheduler = snoozeScheduler,
                 clockEpochMs = clockEpochMs,
                 zoneId = zoneId,
+                notificationPolicy = policy,
             ),
         notificationPresenter = notificationPresenter,
-        mutedSourceDao = mutedSourceDao,
-        quietHoursRepository = quietHoursRepository,
-        zoneId = zoneId,
+        notificationPolicy = policy,
         clockEpochMs = clockEpochMs,
         autoPruner = autoPruner,
     )
+}

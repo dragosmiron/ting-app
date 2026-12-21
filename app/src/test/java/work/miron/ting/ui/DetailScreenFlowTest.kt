@@ -32,8 +32,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.fcm.AlertTransitionsCoordinator
+import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +61,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -90,6 +93,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -139,6 +143,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -166,6 +171,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -199,6 +205,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -221,6 +228,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -267,6 +275,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
             TingTheme {
                 CompositionLocalProvider(LocalAlertImageLoader provides { sampleBitmap }) {
                     TingAppRoot(
+                        preferencesRepository = InMemoryTingPreferencesRepository(),
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
                         firebaseInitializer = initializer,
@@ -303,6 +312,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
@@ -349,6 +359,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
             TingTheme {
                 CompositionLocalProvider(LocalAlertImageLoader provides { error("network failure") }) {
                     TingAppRoot(
+                        preferencesRepository = InMemoryTingPreferencesRepository(),
                         alertDao = db.alertDao(),
                         configRepository = configRepo,
                         firebaseInitializer = initializer,
@@ -372,11 +383,18 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
                     alertDao = db.alertDao(),
                     configRepository = configRepo,
                     firebaseInitializer = initializer,
                     notificationPresenter = presenter,
-                    alertTransitions = AlertTransitionsCoordinator(db.alertDao(), presenter, scheduler),
+                    alertTransitions =
+                        AlertTransitionsCoordinator(
+                            db.alertDao(),
+                            presenter,
+                            scheduler,
+                            notificationPolicy = NotificationPolicy(),
+                        ),
                 )
             }
         }

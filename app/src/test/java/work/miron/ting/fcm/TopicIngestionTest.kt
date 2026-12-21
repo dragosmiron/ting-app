@@ -43,6 +43,7 @@ class TopicIngestionTest {
                     alertDao = db.alertDao(),
                     alertTransitions = transitionsCoordinator(db, fakePresenter, NoOpSnoozeScheduler, now),
                     notificationPresenter = fakePresenter,
+                    notificationPolicy = NotificationPolicy(clockEpochMs = { now }),
                     clockEpochMs = { now },
                 )
 
@@ -80,6 +81,7 @@ class TopicIngestionTest {
                     alertTransitions =
                         transitionsCoordinator(db, fakePresenter, NoOpSnoozeScheduler, 1_700_000_000_000L),
                     notificationPresenter = fakePresenter,
+                    notificationPolicy = NotificationPolicy(clockEpochMs = { 1_700_000_000_000L }),
                     clockEpochMs = { 1_700_000_000_000L },
                 )
 

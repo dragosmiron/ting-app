@@ -344,11 +344,8 @@ class AlertTransitionsCoordinatorSnoozeTest {
                     alertDao = db.alertDao(),
                     alertTransitions = transitions,
                     notificationPresenter = presenter,
-                    mutedSourceDao = db.mutedSourceDao(),
-                    quietHoursRepository = null,
-                    zoneId = ZoneOffset.UTC,
-                    clockEpochMs = { now },
                     notificationPolicy = sharedPolicy,
+                    clockEpochMs = { now },
                 )
 
             db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))

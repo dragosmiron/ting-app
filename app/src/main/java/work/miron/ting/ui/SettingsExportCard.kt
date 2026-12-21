@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.RetentionPreferences
@@ -37,6 +39,7 @@ import work.miron.ting.config.TingPreferences
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertExporter
 import work.miron.ting.data.MutedSourceEntity
+import java.io.ByteArrayOutputStream
 
 @Composable
 internal fun SettingsExportCard(
@@ -47,9 +50,10 @@ internal fun SettingsExportCard(
     quietHoursConfig: QuietHoursConfig,
     mutedSources: List<MutedSourceEntity>,
     onLoadAllAlerts: suspend () -> List<AlertEntity>,
-    onRestoreSettingsBackup: (SettingsBackup) -> Unit,
+    onRestoreSettingsBackup: suspend (SettingsBackup) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var includeFirebaseInBackup by remember { mutableStateOf(false) }
     var exportBackupStatus by remember { mutableStateOf<String?>(null) }
     var exportBackupError by remember { mutableStateOf<String?>(null) }
@@ -134,35 +138,39 @@ internal fun SettingsExportCard(
             contract = ActivityResultContracts.OpenDocument(),
         ) { uri: Uri? ->
             if (uri == null) return@rememberLauncherForActivityResult
-            val rawJson =
-                runCatching {
-                    context.contentResolver
-                        .openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                }.getOrNull()
+            scope.launch {
+                val rawResult =
+                    withContext(Dispatchers.IO) {
+                        readTextWithLimit(context, uri, MAX_BACKUP_BYTES)
+                    }
+                val rawJson =
+                    rawResult.getOrElse { err ->
+                        exportBackupStatus = null
+                        exportBackupError = err.message ?: "Unable to read the selected backup file."
+                        return@launch
+                    }
 
-            if (rawJson == null) {
-                exportBackupStatus = null
-                exportBackupError = "Unable to read the selected backup file."
-                return@rememberLauncherForActivityResult
+                SettingsBackupManager
+                    .parse(rawJson)
+                    .onSuccess { backup ->
+                        runCatching { onRestoreSettingsBackup(backup) }
+                            .onSuccess {
+                                exportBackupError = null
+                                exportBackupStatus =
+                                    if (backup.firebaseConfig != null) {
+                                        "Settings and Firebase Config restored from backup."
+                                    } else {
+                                        "Settings restored from backup."
+                                    }
+                            }.onFailure { err ->
+                                exportBackupStatus = null
+                                exportBackupError = err.message ?: "Failed to restore settings backup."
+                            }
+                    }.onFailure { err ->
+                        exportBackupStatus = null
+                        exportBackupError = err.message ?: "Invalid settings backup file."
+                    }
             }
-
-            SettingsBackupManager
-                .parse(rawJson)
-                .onSuccess { backup ->
-                    onRestoreSettingsBackup(backup)
-                    exportBackupError = null
-                    exportBackupStatus =
-                        if (backup.firebaseConfig != null) {
-                            "Settings and Firebase Config restored from backup."
-                        } else {
-                            "Settings restored from backup."
-                        }
-                }.onFailure { err ->
-                    exportBackupStatus = null
-                    exportBackupError = err.message ?: "Invalid settings backup file."
-                }
         }
 
     Card(
@@ -311,11 +319,42 @@ private fun rememberCreateDocumentLauncher(
     }
 }
 
-private fun writeTextToUri(
+private const val READ_BUFFER_BYTES = 8192
+private const val BYTES_PER_KB = 1024
+private const val BYTES_PER_MB = BYTES_PER_KB * BYTES_PER_KB
+private const val MAX_BACKUP_BYTES = BYTES_PER_MB
+
+internal fun readTextWithLimit(
+    context: android.content.Context,
+    uri: Uri,
+    maxBytes: Int,
+): Result<String> =
+    runCatching {
+        val stream =
+            context.contentResolver.openInputStream(uri)
+                ?: error("Unable to read the selected backup file.")
+        stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(READ_BUFFER_BYTES)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                require(total <= maxBytes) {
+                    "Backup file exceeds the ${maxBytes / BYTES_PER_MB} MB limit."
+                }
+                out.write(buf, 0, read)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+    }
+
+private suspend fun writeTextToUri(
     context: android.content.Context,
     uri: Uri,
     content: String,
-) {
+) = withContext(Dispatchers.IO) {
     val stream =
         context.contentResolver.openOutputStream(uri)
             ?: error("Unable to open destination file for writing.")

@@ -20,14 +20,12 @@ import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
-import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferencesRepository
 import work.miron.ting.data.AlertDao
-import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
@@ -35,6 +33,7 @@ import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NoOpNotificationPresenter
 import work.miron.ting.fcm.NoOpSnoozeScheduler
+import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
 
 @Composable
@@ -43,7 +42,7 @@ fun TingAppRoot(
     configRepository: FirebaseConfigRepository,
     firebaseInitializer: FirebaseInitializer,
     notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
-    preferencesRepository: TingPreferencesRepository = remember { InMemoryTingPreferencesRepository() },
+    preferencesRepository: TingPreferencesRepository,
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
@@ -59,6 +58,7 @@ fun TingAppRoot(
                 alertDao = alertDao,
                 notificationPresenter = notificationPresenter,
                 snoozeScheduler = NoOpSnoozeScheduler,
+                notificationPolicy = NotificationPolicy(),
             )
         },
 ) {
@@ -215,13 +215,7 @@ fun TingAppRoot(
                 onSelectPriority = { selectedPriority = it },
                 problemsOnly = problemsOnly,
                 onToggleProblemsOnly = { problemsOnly = !problemsOnly },
-                onClearFilters = {
-                    searchQuery = ""
-                    unreadOnly = false
-                    selectedPriority = null
-                    selectedSource = null
-                    problemsOnly = false
-                },
+                onClearFilters = resetFilters,
                 onOpenAlert = { id -> navController.navigate("detail/$id") },
                 onToggleRead = { alert ->
                     scope.launch {
@@ -295,17 +289,19 @@ fun TingAppRoot(
             arguments = listOf(navArgument("alertId") { type = NavType.LongType }),
         ) { backStackEntry ->
             val alertId = backStackEntry.arguments?.getLong("alertId") ?: -1L
-            var alert by remember(alertId) { mutableStateOf<AlertEntity?>(null) }
+            val alert by remember(alertId) {
+                alertDao.observeById(alertId)
+            }.collectAsStateWithLifecycle(initialValue = null)
             var isDeleting by remember(alertId) { mutableStateOf(false) }
-            LaunchedEffect(alertId) {
-                val loaded = alertDao.getById(alertId)
+            var hasMarkedRead by remember(alertId) { mutableStateOf(false) }
+            LaunchedEffect(alertId, alert) {
+                val loaded = alert
                 if (loaded != null) {
-                    if (!loaded.isRead) {
+                    if (!loaded.isRead && !hasMarkedRead) {
+                        hasMarkedRead = true
                         alertTransitions.markRead(alertId)
                     }
-                    alert = alertDao.getById(alertId)
-                } else if (!isDeleting) {
-                    alert = null
+                } else if (!isDeleting && alertDao.getById(alertId) == null) {
                     withContext(Dispatchers.Main) {
                         if (navController.currentBackStackEntry?.destination?.route == ROUTE_DETAIL) {
                             navController.popBackStack(ROUTE_INBOX, inclusive = false)
@@ -319,7 +315,6 @@ fun TingAppRoot(
                 onMarkUnread = { id ->
                     scope.launch {
                         alertTransitions.markUnread(id)
-                        alert = alert?.copy(isRead = false)
                     }
                 },
                 onDelete = { id ->
@@ -345,15 +340,13 @@ fun TingAppRoot(
                 onSnooze = { preset ->
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
-                        val until = alertTransitions.snooze(targetId, preset)
-                        alert = alert?.copy(isRead = false, snoozedUntilEpochMs = until)
+                        alertTransitions.snooze(targetId, preset)
                     }
                 },
                 onCancelSnooze = {
                     val targetId = alert?.id ?: return@DetailScreen
                     scope.launch {
                         alertTransitions.cancelSnooze(targetId)
-                        alert = alert?.copy(snoozedUntilEpochMs = null)
                     }
                 },
             )
@@ -426,7 +419,7 @@ fun TingAppRoot(
                     ),
                 backup =
                     SettingsBackupState(
-                        onLoadAllAlerts = { alertDao.getAllNewestFirst() },
+                        onLoadAllAlerts = { alertDao.getAllIncludingArchivedNewestFirst() },
                         onRestoreBackup = { backup ->
                             preferencesRepository.setSubscribedTopics(backup.preferences.subscribedTopics)
                             preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
@@ -434,12 +427,7 @@ fun TingAppRoot(
                             retentionPreferencesRepository?.save(backup.retention)
                             retentionPrefs = backup.retention
                             quietHoursRepository?.save(backup.quietHours)
-                            scope.launch {
-                                mutedSourceDao?.let { dao ->
-                                    dao.deleteAll()
-                                    backup.mutedSources.forEach { dao.upsert(it) }
-                                }
-                            }
+                            mutedSourceDao?.replaceAll(backup.mutedSources)
                             val restoredConfig = backup.firebaseConfig
                             if (restoredConfig != null) {
                                 configRepository.save(restoredConfig)

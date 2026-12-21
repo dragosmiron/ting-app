@@ -175,4 +175,30 @@ class SettingsBackupManagerTest {
         assertTrue(legacyBackup.preferences.redactLockScreen)
         assertFalse(legacyBackup.preferences.insistentUrgent)
     }
+
+    @Test
+    fun `toJson and parse round-trip empty subscribedTopics list`() {
+        val emptyTopicsBackup =
+            sampleBackup.copy(
+                preferences = sampleBackup.preferences.copy(subscribedTopics = emptyList()),
+            )
+        val json = SettingsBackupManager.toJson(emptyTopicsBackup)
+        val parsed = SettingsBackupManager.parse(json).getOrThrow()
+        assertEquals(emptyList<String>(), parsed.preferences.subscribedTopics)
+    }
+
+    @Test
+    fun `parse rejects float values for quiet hours start and end`() {
+        val floatStart =
+            SettingsBackupManager.parse(
+                """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":22.9,"endMinuteOfDay":420}}""",
+            )
+        assertTrue(floatStart.isFailure)
+
+        val floatEnd =
+            SettingsBackupManager.parse(
+                """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":1320,"endMinuteOfDay":7.5}}""",
+            )
+        assertTrue(floatEnd.isFailure)
+    }
 }
