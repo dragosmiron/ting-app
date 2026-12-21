@@ -27,7 +27,7 @@ class AlertIngestionCoordinator(
     suspend fun ingest(
         data: Map<String, String>,
         from: String? = null,
-        sentAtEpochMs: Long? = null,
+        fcmSentAtEpochMs: Long? = null,
     ): AlertEntity? {
         val nowEpochMs = clockEpochMs()
         if (data["heartbeat"]?.trim()?.equals("true", ignoreCase = true) == true) {
@@ -40,7 +40,7 @@ class AlertIngestionCoordinator(
         return if (isClear) {
             clearMatching(dedupeKey)
         } else {
-            val payload = parsePayload(data, from, sentAtEpochMs, nowEpochMs)
+            val payload = parsePayload(data, from, fcmSentAtEpochMs, nowEpochMs)
             val existing = dedupeKey?.let { alertDao.getLatestByDedupeKey(it) }
             val persisted = updateOrInsert(existing, dedupeKey, payload)
             val decision = notificationPolicy.evaluate(persisted)
@@ -84,7 +84,7 @@ class AlertIngestionCoordinator(
     private fun parsePayload(
         data: Map<String, String>,
         from: String?,
-        sentAtEpochMs: Long?,
+        fcmSentAtEpochMs: Long?,
         nowEpochMs: Long,
     ): ParsedAlertPayload =
         ParsedAlertPayload(
@@ -97,7 +97,7 @@ class AlertIngestionCoordinator(
             label = data["label"]?.trim().orEmpty(),
             topic = parseTopic(from),
             receivedAtEpochMs = nowEpochMs,
-            sentAtEpochMs = parseTimestamp(data["timestamp"]) ?: sentAtEpochMs?.takeIf { it > 0L },
+            sentAtEpochMs = parseTimestamp(data["timestamp"]) ?: fcmSentAtEpochMs?.takeIf { it > 0L },
         )
 
     private fun parseTopic(from: String?): String {

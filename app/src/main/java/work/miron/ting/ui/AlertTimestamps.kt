@@ -38,25 +38,22 @@ fun formatRelativeTimestamp(
     nowEpochMs: Long = System.currentTimeMillis(),
 ): String {
     val diffMs = (nowEpochMs - epochMs).coerceAtLeast(0L)
-    return when {
-        diffMs < MS_PER_MINUTE -> "just now"
-        diffMs < MS_PER_HOUR -> "${diffMs / MS_PER_MINUTE}m ago"
-        diffMs < MS_PER_DAY -> "${diffMs / MS_PER_HOUR}h ago"
-        else -> "${diffMs / MS_PER_DAY}d ago"
-    }
+    if (diffMs < MS_PER_MINUTE) return "just now"
+    return "${formatCompactDuration(diffMs)} ago"
 }
 
 fun formatSentLag(
     sentAtEpochMs: Long,
     receivedAtEpochMs: Long,
 ): String? {
-    val diffMs = (receivedAtEpochMs - sentAtEpochMs).coerceAtLeast(0L)
+    val diffMs = receivedAtEpochMs - sentAtEpochMs
     if (diffMs < MS_PER_MINUTE) return null
-    val lag =
-        when {
-            diffMs < MS_PER_HOUR -> "${diffMs / MS_PER_MINUTE}m"
-            diffMs < MS_PER_DAY -> "${diffMs / MS_PER_HOUR}h"
-            else -> "${diffMs / MS_PER_DAY}d"
-        }
-    return "sent ${formatTimestamp(sentAtEpochMs)} · $lag earlier"
+    return "sent ${formatTimestamp(sentAtEpochMs)} · ${formatCompactDuration(diffMs)} earlier"
 }
+
+private fun formatCompactDuration(diffMs: Long): String =
+    when {
+        diffMs < MS_PER_HOUR -> "${diffMs / MS_PER_MINUTE}m"
+        diffMs < MS_PER_DAY -> "${diffMs / MS_PER_HOUR}h"
+        else -> "${diffMs / MS_PER_DAY}d"
+    }
