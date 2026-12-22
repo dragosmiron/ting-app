@@ -23,14 +23,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
-          gradle-version: '8.11.1'
           cache-disabled: true
 
       - name: Run tests and lint
-        run: gradle ktlintCheck detekt testDebugUnitTest lintDebug --no-daemon
+        run: ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug --no-daemon
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Build signed release APK (when signing secrets are set)
         id: sign
@@ -42,7 +41,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 -d > release.keystore
-            gradle assembleRelease --no-daemon \
+            ./gradlew assembleRelease --no-daemon \
               -Pandroid.injected.signing.store.file="$PWD/release.keystore" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
