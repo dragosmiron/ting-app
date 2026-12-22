@@ -2,9 +2,12 @@ package work.miron.ting.fcm
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+
+private const val TAG = "AlertImageLoader"
 
 private const val MAX_RESPONSE_CODE = 299
 private const val MIN_RESPONSE_CODE = 200
@@ -56,6 +59,8 @@ fun loadAlertBitmap(rawUrl: String): Bitmap? =
         } finally {
             conn.disconnect()
         }
+    }.onFailure { e ->
+        Log.d(TAG, "Failed to load alert image", e)
     }.getOrNull()
 
 internal fun decodeSampledBitmap(
