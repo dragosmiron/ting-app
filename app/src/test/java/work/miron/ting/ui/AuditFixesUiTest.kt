@@ -287,6 +287,7 @@ class AuditFixesUiTest {
         }
 
         composeRule.waitUntilExactlyOneExists(hasText("Router Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
         composeRule.onNodeWithTag("mark_all_read_button").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { db.alertDao().getById(alertId)?.isRead == true }

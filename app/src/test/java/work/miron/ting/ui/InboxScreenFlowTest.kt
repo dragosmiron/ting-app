@@ -353,12 +353,38 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithText("1").assertIsDisplayed()
 
         // Mark all read clears remaining unread state and cancels all OS tray notifications
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
         composeRule.onNodeWithTag("mark_all_read_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_dot_2"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Cron Complete", useUnmergedTree = true).assertFontWeight(FontWeight.Normal)
         composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelAllCalls == 1 }
         assertEquals(1, presenter.cancelAllCalls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `overflow menu offers mark all read only while unread alerts exist`() {
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
+        composeRule.onNodeWithTag("mark_all_read_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("mark_all_read_button").performClick()
+
+        composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mark_all_read_button").assertDoesNotExist()
     }
 
     @OptIn(ExperimentalTestApi::class)

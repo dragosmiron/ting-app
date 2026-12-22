@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
@@ -369,17 +369,6 @@ fun InboxScreen(
                                 contentDescription = "Search alerts",
                             )
                         }
-                        if (unreadCount > 0) {
-                            IconButton(
-                                onClick = onMarkAllRead,
-                                modifier = Modifier.testTag("mark_all_read_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DoneAll,
-                                    contentDescription = "Mark all read",
-                                )
-                            }
-                        }
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier.testTag("settings_button"),
@@ -404,6 +393,16 @@ fun InboxScreen(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false },
                                 ) {
+                                    if (unreadCount > 0) {
+                                        DropdownMenuItem(
+                                            text = { Text("Mark all read") },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onMarkAllRead()
+                                            },
+                                            modifier = Modifier.testTag("mark_all_read_button"),
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = {
                                             Text(
@@ -511,7 +510,7 @@ fun InboxScreen(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
@@ -537,7 +536,7 @@ fun InboxScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilterChip(
@@ -585,17 +584,26 @@ fun InboxScreen(
                                     .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.Start,
                         ) {
+                            val compactPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             if (isSelectedMuted) {
                                 TextButton(
                                     onClick = { onUnmuteSource(activeSource) },
-                                    modifier = Modifier.testTag("unmute_source_button"),
+                                    contentPadding = compactPadding,
+                                    modifier =
+                                        Modifier
+                                            .height(32.dp)
+                                            .testTag("unmute_source_button"),
                                 ) {
                                     Text("Unmute $activeSource")
                                 }
                             } else {
                                 TextButton(
                                     onClick = { muteDialogSource = activeSource },
-                                    modifier = Modifier.testTag("mute_source_button"),
+                                    contentPadding = compactPadding,
+                                    modifier =
+                                        Modifier
+                                            .height(32.dp)
+                                            .testTag("mute_source_button"),
                                 ) {
                                     Text("Mute $activeSource")
                                 }
