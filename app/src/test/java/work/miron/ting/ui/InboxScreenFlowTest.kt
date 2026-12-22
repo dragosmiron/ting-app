@@ -32,8 +32,8 @@ import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.fcm.AlertTransitionsCoordinator
-import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.TrackingSnoozeScheduler
+import work.miron.ting.fcm.fakeNotificationPolicy
 import work.miron.ting.ui.theme.TingTheme
 
 @Suppress("LargeClass")
@@ -657,7 +657,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
                             db.alertDao(),
                             presenter,
                             scheduler,
-                            notificationPolicy = NotificationPolicy(),
+                            notificationPolicy = fakeNotificationPolicy(),
                         ),
                 )
             }

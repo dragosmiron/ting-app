@@ -11,8 +11,6 @@ import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NoOpNotificationPresenter
-import work.miron.ting.fcm.NoOpSnoozeScheduler
-import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
 
 data class TingAppDependencies(
@@ -22,19 +20,9 @@ data class TingAppDependencies(
     val notificationPresenter: NotificationPresenter = NoOpNotificationPresenter,
     val preferencesRepository: TingPreferencesRepository,
     val topicsManager: TopicsManager,
+    val alertTransitions: AlertTransitionsCoordinator,
     val retentionPreferencesRepository: RetentionPreferencesRepository? = null,
     val mutedSourceDao: MutedSourceDao? = null,
     val quietHoursRepository: QuietHoursRepository? = null,
-    val alertTransitions: AlertTransitionsCoordinator =
-        AlertTransitionsCoordinator(
-            alertDao = alertDao,
-            notificationPresenter = notificationPresenter,
-            snoozeScheduler = NoOpSnoozeScheduler,
-            notificationPolicy =
-                NotificationPolicy(
-                    mutedSourceDao = mutedSourceDao,
-                    quietHoursRepository = quietHoursRepository,
-                ),
-        ),
     val autoPruner: AutoPruner? = null,
 )

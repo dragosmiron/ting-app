@@ -338,6 +338,13 @@ class AlertIngestionCoordinatorTest {
                         )
                     }
 
+                    override fun presentTestNotification() = Unit
+
+                    override fun presentHeartbeatWarning(
+                        serverId: String,
+                        hoursSinceLast: Long,
+                    ) = Unit
+
                     override fun cancel(alertId: Long) = Unit
 
                     override fun cancelAll() = Unit
@@ -948,25 +955,39 @@ class AlertIngestionCoordinatorTest {
                         decision: NotificationDecision,
                     ) = Unit
 
+                    override fun presentTestNotification() = Unit
+
+                    override fun presentHeartbeatWarning(
+                        serverId: String,
+                        hoursSinceLast: Long,
+                    ) = Unit
+
                     override fun cancel(alertId: Long) {
                         cancelled.add(alertId)
                     }
 
                     override fun cancelAll() = Unit
                 }
+            val policy = fakeNotificationPolicy(mutedSourceDao = db.mutedSourceDao())
             val transitions =
                 AlertTransitionsCoordinator(
                     alertDao = db.alertDao(),
                     notificationPresenter = presenter,
                     snoozeScheduler = NoOpSnoozeScheduler,
-                    notificationPolicy = NotificationPolicy(),
+                    notificationPolicy = policy,
                 )
             val coordinator =
                 AlertIngestionCoordinator(
                     alertDao = db.alertDao(),
                     alertTransitions = transitions,
                     notificationPresenter = presenter,
-                    notificationPolicy = NotificationPolicy(mutedSourceDao = db.mutedSourceDao()),
+                    notificationPolicy = policy,
+                    autoPruner =
+                        work.miron.ting.data.AutoPruner(
+                            preferencesRepository = InMemoryRetentionPreferencesRepository(),
+                            alertTransitions = transitions,
+                        ),
+                    heartbeatStore = InMemoryHeartbeatStore(),
                 )
 
             val first =

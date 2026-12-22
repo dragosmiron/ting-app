@@ -47,6 +47,8 @@ import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
 import work.miron.ting.data.TingDatabase
 import work.miron.ting.fcm.AlertTransitionsCoordinator
+import work.miron.ting.fcm.FakeMutedSourceDao
+import work.miron.ting.fcm.InMemoryQuietHoursRepository
 import work.miron.ting.fcm.NoOpNotificationPresenter
 import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.NotificationPolicy
@@ -287,6 +289,11 @@ class FakeNotificationPresenter : NotificationPresenter {
         testNotificationCalls++
     }
 
+    override fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) = Unit
+
     override fun cancel(alertId: Long) {
         cancelledIds.add(alertId)
     }
@@ -329,14 +336,17 @@ internal fun TingAppRoot(
                 alertDao = alertDao,
                 notificationPresenter = notificationPresenter,
                 snoozeScheduler = NoOpSnoozeScheduler,
-                notificationPolicy = NotificationPolicy(),
+                notificationPolicy =
+                    NotificationPolicy(
+                        mutedSourceDao = mutedSourceDao ?: FakeMutedSourceDao(),
+                        quietHoursRepository = quietHoursRepository ?: InMemoryQuietHoursRepository(),
+                    ),
             )
         },
     autoPruner: AutoPruner? =
         remember(alertDao, retentionPreferencesRepository, alertTransitions) {
             retentionPreferencesRepository?.let {
                 AutoPruner(
-                    alertDao = alertDao,
                     preferencesRepository = it,
                     alertTransitions = alertTransitions,
                 )

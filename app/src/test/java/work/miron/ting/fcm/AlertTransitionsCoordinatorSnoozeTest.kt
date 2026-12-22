@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.data.TingDatabase
 import java.time.Instant
@@ -318,7 +319,7 @@ class AlertTransitionsCoordinatorSnoozeTest {
             val sharedPolicy =
                 NotificationPolicy(
                     mutedSourceDao = db.mutedSourceDao(),
-                    quietHoursRepository = null,
+                    quietHoursRepository = InMemoryQuietHoursRepository(),
                     zoneId = ZoneOffset.UTC,
                     clockEpochMs = { now },
                 )
@@ -337,6 +338,12 @@ class AlertTransitionsCoordinatorSnoozeTest {
                     alertTransitions = transitions,
                     notificationPresenter = presenter,
                     notificationPolicy = sharedPolicy,
+                    autoPruner =
+                        AutoPruner(
+                            preferencesRepository = InMemoryRetentionPreferencesRepository(),
+                            alertTransitions = transitions,
+                        ),
+                    heartbeatStore = InMemoryHeartbeatStore(),
                     clockEpochMs = { now },
                 )
 
@@ -350,7 +357,7 @@ class AlertTransitionsCoordinatorSnoozeTest {
         }
 
     private fun policy(
-        quietHours: InMemoryQuietHoursRepository? = null,
+        quietHours: InMemoryQuietHoursRepository = InMemoryQuietHoursRepository(),
         at: Long = now,
         insistentUrgent: Boolean = false,
     ): NotificationPolicy =

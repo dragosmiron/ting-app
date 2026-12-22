@@ -42,7 +42,7 @@ class NotificationActionReceiverTest {
                 snoozeScheduler = scheduler,
                 clockEpochMs = { 1_000_000L },
                 zoneId = ZoneOffset.UTC,
-                notificationPolicy = NotificationPolicy(clockEpochMs = { 1_000_000L }, zoneId = ZoneOffset.UTC),
+                notificationPolicy = fakeNotificationPolicy(clockEpochMs = { 1_000_000L }, zoneId = ZoneOffset.UTC),
             )
     }
 

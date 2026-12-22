@@ -18,9 +18,11 @@ import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.SharedPreferencesRetentionPreferencesRepository
 import work.miron.ting.fcm.AlertTransitionsCoordinator
-import work.miron.ting.fcm.NotificationPolicy
+import work.miron.ting.fcm.NoOpNotificationPresenter
+import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.TrackingNotificationPresenter
 import work.miron.ting.fcm.TrackingSnoozeScheduler
+import work.miron.ting.fcm.fakeNotificationPolicy
 import work.miron.ting.fcm.inMemoryTingDatabase
 import work.miron.ting.fcm.present
 import java.time.ZoneOffset
@@ -46,6 +48,20 @@ class AutoPrunerTest {
     fun tearDown() {
         db.close()
     }
+
+    private fun prunerAt(nowMs: Long): AutoPruner =
+        AutoPruner(
+            preferencesRepository = repo,
+            alertTransitions =
+                AlertTransitionsCoordinator(
+                    alertDao = dao,
+                    notificationPresenter = NoOpNotificationPresenter,
+                    snoozeScheduler = NoOpSnoozeScheduler,
+                    clockEpochMs = { nowMs },
+                    zoneId = ZoneOffset.UTC,
+                    notificationPolicy = fakeNotificationPolicy(clockEpochMs = { nowMs }),
+                ),
+        )
 
     @Test
     fun `SharedPreferencesRetentionPreferencesRepository round-trips settings`() {
@@ -76,7 +92,7 @@ class AutoPrunerTest {
             )
             repo.save(RetentionPreferences(enabled = false, maxAgeDays = 1, maxCount = 0))
 
-            val pruner = AutoPruner(dao, repo, clockEpochMs = { TimeUnit.DAYS.toMillis(10) })
+            val pruner = prunerAt(TimeUnit.DAYS.toMillis(10))
             assertEquals(0, pruner.prune())
             assertEquals(1, dao.observeFilteredNewestFirst("", false, emptyList(), null).first().size)
         }
@@ -142,7 +158,7 @@ class AutoPrunerTest {
             // ("Recent Read 2"), so "Recent Read 1" is archived as well.
             repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = 2))
 
-            val pruner = AutoPruner(dao, repo, clockEpochMs = { nowMs })
+            val pruner = prunerAt(nowMs)
             val pruned = pruner.prune()
             assertEquals(2, pruned)
 
@@ -168,7 +184,7 @@ class AutoPrunerTest {
                     snoozeScheduler = scheduler,
                     clockEpochMs = { nowMs },
                     zoneId = ZoneOffset.UTC,
-                    notificationPolicy = NotificationPolicy(clockEpochMs = { nowMs }, zoneId = ZoneOffset.UTC),
+                    notificationPolicy = fakeNotificationPolicy(clockEpochMs = { nowMs }, zoneId = ZoneOffset.UTC),
                 )
             val oldReadId =
                 dao.insert(
@@ -201,7 +217,7 @@ class AutoPrunerTest {
             scheduler.schedule(oldUnreadId, nowMs + 120_000L)
             repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = null))
 
-            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).prune()
+            val pruned = prunerAt(nowMs).prune()
 
             assertEquals(1, pruned)
             assertTrue(dao.getById(oldReadId)?.archived == true)
@@ -259,7 +275,7 @@ class AutoPrunerTest {
 
             repo.save(RetentionPreferences(enabled = false, maxAgeDays = 10, maxCount = null))
 
-            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).prune()
+            val pruned = prunerAt(nowMs).prune()
             assertEquals(1, pruned)
 
             assertNull(dao.getById(oldArchivedId))
@@ -299,7 +315,7 @@ class AutoPrunerTest {
 
             repo.save(RetentionPreferences(enabled = true, maxAgeDays = 10, maxCount = null))
 
-            val pruned = AutoPruner(dao, repo, clockEpochMs = { nowMs }).prune()
+            val pruned = prunerAt(nowMs).prune()
             assertEquals(1, pruned)
 
             assertTrue(dao.getById(oldReadId)?.archived == true)
