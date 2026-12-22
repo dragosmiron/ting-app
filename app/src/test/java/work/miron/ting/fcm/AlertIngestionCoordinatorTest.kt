@@ -685,4 +685,253 @@ class AlertIngestionCoordinatorTest {
             assertEquals("neo2-new", stored.label)
             assertEquals(1, stored.updateCount)
         }
+
+    @Test
+    fun `stores topic from FCM sender and updates it on dedupe, clear leaves it`() =
+        runTest {
+            var now = 1_700_000_000_000L
+            val coordinator = ingestionCoordinator(db.alertDao(), fakePresenter, clockEpochMs = { now })
+
+            val initial =
+                coordinator.ingest(
+                    mapOf("title" to "First", "dedupe_key" to "topic-key"),
+                    from = "/topics/alerts",
+                )!!
+            assertEquals("alerts", initial.topic)
+
+            now += 1_000L
+            val updated =
+                coordinator.ingest(
+                    mapOf("title" to "Second", "dedupe_key" to "topic-key"),
+                    from = "/topics/test",
+                )!!
+            assertEquals("test", updated.topic)
+
+            now += 1_000L
+            val cleared =
+                coordinator.ingest(
+                    mapOf("dedupe_key" to "topic-key", "clear" to "true"),
+                    from = "/topics/other",
+                )!!
+            assertEquals("test", cleared.topic)
+            assertTrue(cleared.isResolved)
+        }
+
+    @Test
+    fun `ignores non-topic FCM sender`() =
+        runTest {
+            val coordinator = ingestionCoordinator(db.alertDao(), fakePresenter, clockEpochMs = { 1_700_000_000_000L })
+
+            val saved = coordinator.ingest(mapOf("title" to "Direct"), from = "1234567890")!!
+
+            assertEquals("", saved.topic)
+        }
+
+    @Test
+    fun `parses urgent priority`() =
+        runTest {
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { 999L },
+                )
+
+            val saved = coordinator.ingest(mapOf("title" to "Critical", "priority" to "urgent"))
+
+            assertEquals("urgent", saved!!.priority)
+            assertEquals("urgent", saved.alertPriority.wireValue)
+            assertEquals(listOf(saved), fakePresenter.presented)
+        }
+
+    @Test
+    fun `allows urgent priority to bypass quiet hours only when bypass is enabled`() =
+        runTest {
+            val quietRepo =
+                InMemoryQuietHoursRepository(
+                    QuietHoursConfig(
+                        enabled = true,
+                        startMinuteOfDay = 22 * 60,
+                        endMinuteOfDay = 7 * 60,
+                        allowUrgentBypass = false,
+                    ),
+                )
+            val now = Instant.parse("2026-01-10T23:30:00Z").toEpochMilli()
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    quietHoursRepository = quietRepo,
+                    zoneId = ZoneOffset.UTC,
+                    clockEpochMs = { now },
+                )
+
+            coordinator.ingest(mapOf("title" to "Suppressed urgent", "priority" to "urgent"))
+            assertEquals(
+                1,
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
+                    .first()
+                    .size,
+            )
+            assertEquals(emptyList<AlertEntity>(), fakePresenter.presented)
+
+            quietRepo.save(quietRepo.load().copy(allowUrgentBypass = true))
+            val bypassed = coordinator.ingest(mapOf("title" to "Bypassed urgent", "priority" to "urgent"))
+            assertEquals(
+                2,
+                db
+                    .alertDao()
+                    .observeFilteredNewestFirst("", false, emptyList(), null)
+                    .first()
+                    .size,
+            )
+            assertEquals(listOf(bypassed), fakePresenter.presented)
+        }
+
+    @Test
+    fun `stores sent instant from FCM metadata and ignores non-positive values`() =
+        runTest {
+            val clock = 1_700_000_100_000L
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { clock },
+                )
+
+            val withSent =
+                coordinator.ingest(
+                    data = mapOf("title" to "From FCM"),
+                    from = "/topics/alerts",
+                    fcmSentAtEpochMs = 1_700_000_000_000L,
+                )!!
+            val withZero =
+                coordinator.ingest(
+                    data = mapOf("title" to "Zero sent"),
+                    fcmSentAtEpochMs = 0L,
+                )!!
+            val withNegative =
+                coordinator.ingest(
+                    data = mapOf("title" to "Negative sent"),
+                    fcmSentAtEpochMs = -42L,
+                )!!
+            val withAbsent =
+                coordinator.ingest(
+                    data = mapOf("title" to "Absent sent"),
+                )!!
+
+            assertEquals(1_700_000_000_000L, withSent.sentAtEpochMs)
+            assertEquals(clock, withSent.receivedAtEpochMs)
+            assertNull(withZero.sentAtEpochMs)
+            assertNull(withNegative.sentAtEpochMs)
+            assertNull(withAbsent.sentAtEpochMs)
+        }
+
+    @Test
+    fun `timestamp payload overrides FCM metadata in epoch seconds epoch millis and ISO-8601`() =
+        runTest {
+            val clock = 1_770_000_000_000L
+            val fcmSent = 1_769_000_000_000L
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { clock },
+                )
+
+            val fromSeconds =
+                coordinator.ingest(
+                    data = mapOf("title" to "Seconds", "timestamp" to "1767225600"),
+                    fcmSentAtEpochMs = fcmSent,
+                )!!
+            val fromMillis =
+                coordinator.ingest(
+                    data = mapOf("title" to "Millis", "timestamp" to "1767225600123"),
+                    fcmSentAtEpochMs = fcmSent,
+                )!!
+            val fromIso =
+                coordinator.ingest(
+                    data = mapOf("title" to "ISO", "timestamp" to "2026-01-01T00:00:00Z"),
+                    fcmSentAtEpochMs = fcmSent,
+                )!!
+
+            assertEquals(1_767_225_600_000L, fromSeconds.sentAtEpochMs)
+            assertEquals(1_767_225_600_123L, fromMillis.sentAtEpochMs)
+            assertEquals(1_767_225_600_000L, fromIso.sentAtEpochMs)
+            assertEquals(clock, fromSeconds.receivedAtEpochMs)
+            assertEquals(clock, fromMillis.receivedAtEpochMs)
+            assertEquals(clock, fromIso.receivedAtEpochMs)
+        }
+
+    @Test
+    fun `malformed timestamp falls back to FCM metadata rather than device clock`() =
+        runTest {
+            val clock = 1_770_000_000_000L
+            val fcmSent = 1_769_000_000_000L
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { clock },
+                )
+
+            val withMetadata =
+                coordinator.ingest(
+                    data = mapOf("title" to "Bad ts with fcm", "timestamp" to "not-a-timestamp"),
+                    fcmSentAtEpochMs = fcmSent,
+                )!!
+            val withoutMetadata =
+                coordinator.ingest(
+                    data = mapOf("title" to "Bad ts no fcm", "timestamp" to "not-a-timestamp"),
+                    fcmSentAtEpochMs = null,
+                )!!
+
+            assertEquals(fcmSent, withMetadata.sentAtEpochMs)
+            assertEquals(clock, withMetadata.receivedAtEpochMs)
+            assertNull(withoutMetadata.sentAtEpochMs)
+            assertEquals(clock, withoutMetadata.receivedAtEpochMs)
+
+            val zeroTs =
+                coordinator.ingest(
+                    data = mapOf("title" to "Zero ts", "timestamp" to "0"),
+                    fcmSentAtEpochMs = fcmSent,
+                )!!
+            val negativeTs =
+                coordinator.ingest(
+                    data = mapOf("title" to "Negative ts", "timestamp" to "-5"),
+                    fcmSentAtEpochMs = null,
+                )!!
+            assertEquals(fcmSent, zeroTs.sentAtEpochMs)
+            assertNull(negativeTs.sentAtEpochMs)
+        }
+
+    @Test
+    fun `receivedAtEpochMs is always device clock regardless of payload fields`() =
+        runTest {
+            val clock = 1_770_000_000_000L
+            val coordinator =
+                ingestionCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = fakePresenter,
+                    clockEpochMs = { clock },
+                )
+
+            val saved =
+                coordinator.ingest(
+                    data =
+                        mapOf(
+                            "title" to "Spoofed fields",
+                            "timestamp" to "1700000000",
+                            "received_at" to "1600000000000",
+                            "receivedAtEpochMs" to "1600000000000",
+                            "sent_at" to "1500000000000",
+                        ),
+                    fcmSentAtEpochMs = 1_700_000_005_000L,
+                )!!
+
+            assertEquals(clock, saved.receivedAtEpochMs)
+            assertEquals(1_700_000_000_000L, saved.sentAtEpochMs)
+        }
 }

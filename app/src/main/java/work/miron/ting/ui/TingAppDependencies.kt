@@ -30,7 +30,11 @@ data class TingAppDependencies(
             alertDao = alertDao,
             notificationPresenter = notificationPresenter,
             snoozeScheduler = NoOpSnoozeScheduler,
-            notificationPolicy = NotificationPolicy(),
+            notificationPolicy =
+                NotificationPolicy(
+                    mutedSourceDao = mutedSourceDao,
+                    quietHoursRepository = quietHoursRepository,
+                ),
         ),
     val autoPruner: AutoPruner? = null,
 )

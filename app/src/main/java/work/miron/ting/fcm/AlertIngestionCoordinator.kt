@@ -8,13 +8,13 @@ import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.AutoPruner
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 /**
  * Persists an inbound FCM data payload to Room immediately and presents an OS notification
  * unless suppressed by per-Source Mute or scheduled Quiet Hours.
  */
 private const val EPOCH_MILLIS_THRESHOLD = 1_000_000_000_000L
-private const val MILLIS_PER_SECOND = 1000L
 private const val TOPIC_PREFIX = "/topics/"
 
 @Suppress("LongParameterList")
@@ -134,7 +134,7 @@ class AlertIngestionCoordinator(
         val numeric = trimmed.toLongOrNull()
         val epochMs =
             if (numeric != null) {
-                if (numeric < EPOCH_MILLIS_THRESHOLD) numeric * MILLIS_PER_SECOND else numeric
+                if (numeric < EPOCH_MILLIS_THRESHOLD) TimeUnit.SECONDS.toMillis(numeric) else numeric
             } else {
                 runCatching { Instant.parse(trimmed).toEpochMilli() }.getOrNull()
             }
