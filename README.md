@@ -39,7 +39,6 @@ Pair with [ting-server](https://github.com/dragosmiron/ting-server) to receive r
 Requires JDK 17 and `ANDROID_HOME` pointing at an installed Android SDK.
 
 ```bash
-gradle ktlintCheck detekt testDebugUnitTest lintDebug --no-daemon
-gradle assembleDebug --no-daemon
+./gradlew ktlintCheck detekt testDebugUnitTest lintDebug --no-daemon
+./gradlew assembleDebug --no-daemon
 ```
-*(Or `./gradlew` once the Gradle wrapper is generated.)*
