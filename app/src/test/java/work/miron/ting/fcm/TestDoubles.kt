@@ -35,6 +35,7 @@ internal fun NotificationPresenter.present(alert: AlertEntity) {
 internal class FakeNotificationPresenter : NotificationPresenter {
     val presented = mutableListOf<AlertEntity>()
     val cancelled = mutableListOf<Long>()
+    val heartbeatWarnings = mutableListOf<Pair<String, Long>>()
 
     override fun ensureChannels() = Unit
 
@@ -43,6 +44,13 @@ internal class FakeNotificationPresenter : NotificationPresenter {
         decision: NotificationDecision,
     ) {
         presented.add(alert)
+    }
+
+    override fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) {
+        heartbeatWarnings.add(serverId to hoursSinceLast)
     }
 
     override fun cancel(alertId: Long) {

@@ -1,7 +1,6 @@
 package work.miron.ting.data
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -22,6 +21,7 @@ import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.TrackingNotificationPresenter
 import work.miron.ting.fcm.TrackingSnoozeScheduler
+import work.miron.ting.fcm.inMemoryTingDatabase
 import work.miron.ting.fcm.present
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
@@ -35,11 +35,7 @@ class AutoPrunerTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         dao = db.alertDao()
         val prefs = context.getSharedPreferences("test_retention_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()

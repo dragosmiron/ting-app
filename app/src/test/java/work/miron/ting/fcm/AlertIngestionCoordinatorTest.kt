@@ -24,13 +24,13 @@ import java.time.ZoneOffset
 class AlertIngestionCoordinatorTest {
     private lateinit var db: TingDatabase
     private lateinit var fakePresenter: FakeNotificationPresenter
-    private lateinit var fakeScheduler: FakeSnoozeScheduler
+    private lateinit var fakeScheduler: TrackingSnoozeScheduler
 
     @Before
     fun setUp() {
         db = inMemoryTingDatabase()
         fakePresenter = FakeNotificationPresenter()
-        fakeScheduler = FakeSnoozeScheduler()
+        fakeScheduler = TrackingSnoozeScheduler()
     }
 
     @After
@@ -685,20 +685,4 @@ class AlertIngestionCoordinatorTest {
             assertEquals("neo2-new", stored.label)
             assertEquals(1, stored.updateCount)
         }
-
-    private class FakeSnoozeScheduler : SnoozeScheduler {
-        val scheduled = mutableListOf<Pair<Long, Long>>()
-        val cancelled = mutableListOf<Long>()
-
-        override fun schedule(
-            alertId: Long,
-            triggerAtEpochMs: Long,
-        ) {
-            scheduled.add(alertId to triggerAtEpochMs)
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelled.add(alertId)
-        }
-    }
 }
