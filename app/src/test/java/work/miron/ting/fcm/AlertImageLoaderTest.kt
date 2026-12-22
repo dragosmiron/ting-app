@@ -2,7 +2,10 @@ package work.miron.ting.fcm
 
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class AlertImageLoaderTest {
     @Test
     fun `loadAlertBitmap rejects non-HTTPS schemes without crashing`() {
