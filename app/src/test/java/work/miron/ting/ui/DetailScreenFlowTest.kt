@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
@@ -415,5 +416,52 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("detail_cancel_snooze_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("detail_snoozed_badge"), timeoutMillis = 5_000)
         assertTrue(scheduler.cancelled.contains(1L))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `back from detail keeps inbox scroll position`() {
+        val idsByTitle = mutableMapOf<String, Long>()
+        runBlocking {
+            db.alertDao().deleteAll()
+            for (i in 1..25) {
+                val id =
+                    db.alertDao().insert(
+                        AlertEntity(
+                            title = "Alert $i",
+                            body = "Body $i",
+                            priority = "normal",
+                            source = "gatus",
+                            url = "",
+                            receivedAtEpochMs = i * 1_000L,
+                        ),
+                    )
+                idsByTitle["Alert $i"] = id
+            }
+        }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Alert 25"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("alerts_list").performScrollToIndex(15)
+        composeRule.waitUntilDoesNotExist(hasText("Alert 25"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("alert_item_${idsByTitle.getValue("Alert 10")}").performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("detail_body"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("detail_back_button").performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Alert 10").assertIsDisplayed()
+        composeRule.onNodeWithText("Alert 25").assertDoesNotExist()
     }
 }

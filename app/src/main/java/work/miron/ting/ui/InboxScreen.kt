@@ -208,9 +208,14 @@ fun InboxScreen(
         }
     }
 
+    // Skip the first composition so returning from Detail keeps the restored scroll position.
+    var filtersInitialized by remember { mutableStateOf(false) }
     LaunchedEffect(searchQuery, unreadOnly, selectedPriorities, selectedSource) {
-        filterHeaderOffsetPx = 0f
-        listState.scrollToItem(0)
+        if (filtersInitialized) {
+            filterHeaderOffsetPx = 0f
+            listState.scrollToItem(0)
+        }
+        filtersInitialized = true
     }
 
     muteDialogSource?.let { sourceToMute ->
