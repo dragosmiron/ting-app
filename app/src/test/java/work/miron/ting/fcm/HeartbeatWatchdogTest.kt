@@ -1,7 +1,5 @@
 package work.miron.ting.fcm
 
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -10,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import work.miron.ting.data.TingDatabase
 
 private class InMemoryHeartbeatStore : HeartbeatStore {
     private val heartbeats = linkedMapOf<String, Long>()
@@ -47,28 +44,6 @@ private class InMemoryHeartbeatStore : HeartbeatStore {
     override fun baselineEpochMs(): Long = baseline
 }
 
-private class RecordingHeartbeatPresenter : NotificationPresenter {
-    val warnings = mutableListOf<Pair<String, Long>>()
-
-    override fun ensureChannels() = Unit
-
-    override fun present(
-        alert: work.miron.ting.data.AlertEntity,
-        decision: NotificationDecision,
-    ) = Unit
-
-    override fun presentHeartbeatWarning(
-        serverId: String,
-        hoursSinceLast: Long,
-    ) {
-        warnings.add(serverId to hoursSinceLast)
-    }
-
-    override fun cancel(alertId: Long) = Unit
-
-    override fun cancelAll() = Unit
-}
-
 @RunWith(RobolectricTestRunner::class)
 class HeartbeatWatchdogTest {
     private val hourMs = 3_600_000L
@@ -76,7 +51,7 @@ class HeartbeatWatchdogTest {
     @Test
     fun baselinePreventsAlertBeforeFirstHeartbeat() {
         val store = InMemoryHeartbeatStore()
-        val presenter = RecordingHeartbeatPresenter()
+        val presenter = FakeNotificationPresenter()
         val start = 1_700_000_000_000L
 
         assertEquals(
@@ -84,19 +59,19 @@ class HeartbeatWatchdogTest {
             HeartbeatWatchdog.checkAndNotify(store, presenter, start),
         )
         assertEquals(start, store.baselineEpochMs())
-        assertTrue(presenter.warnings.isEmpty())
+        assertTrue(presenter.heartbeatWarnings.isEmpty())
 
         assertEquals(
             listOf(HeartbeatCheckResult.Ok(HeartbeatWatchdog.DEFAULT_SERVER_ID)),
             HeartbeatWatchdog.checkAndNotify(store, presenter, start + 35 * hourMs),
         )
-        assertTrue(presenter.warnings.isEmpty())
+        assertTrue(presenter.heartbeatWarnings.isEmpty())
     }
 
     @Test
     fun tracksMultipleServersIndependentlyAndRespectsCooldown() {
         val store = InMemoryHeartbeatStore()
-        val presenter = RecordingHeartbeatPresenter()
+        val presenter = FakeNotificationPresenter()
         val start = 1_700_000_000_000L
 
         store.ensureBaseline(start)
@@ -112,7 +87,7 @@ class HeartbeatWatchdogTest {
             ),
             results,
         )
-        assertEquals(listOf("neo2" to 36L), presenter.warnings)
+        assertEquals(listOf("neo2" to 36L), presenter.heartbeatWarnings)
 
         // 12h later: neo2 is in cooldown, nas is still fresh.
         val cooldownResults = HeartbeatWatchdog.checkAndNotify(store, presenter, start + 60 * hourMs)
@@ -123,7 +98,7 @@ class HeartbeatWatchdogTest {
             ),
             cooldownResults,
         )
-        assertEquals(listOf("neo2" to 36L), presenter.warnings)
+        assertEquals(listOf("neo2" to 36L), presenter.heartbeatWarnings)
 
         // 24h after warning: neo2 re-alerts, nas is 32h (still fresh).
         val realertResults = HeartbeatWatchdog.checkAndNotify(store, presenter, start + 72 * hourMs)
@@ -134,7 +109,7 @@ class HeartbeatWatchdogTest {
             ),
             realertResults,
         )
-        assertEquals(listOf("neo2" to 36L, "neo2" to 60L), presenter.warnings)
+        assertEquals(listOf("neo2" to 36L, "neo2" to 60L), presenter.heartbeatWarnings)
 
         // Forgetting neo2 stops tracking it.
         store.forgetServer("neo2")
@@ -144,14 +119,10 @@ class HeartbeatWatchdogTest {
     @Test
     fun ingestionCoordinatorRecordsHeartbeatByServerIdWithoutStoringAlert() =
         runTest {
-            val db =
-                Room
-                    .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), TingDatabase::class.java)
-                    .allowMainThreadQueries()
-                    .build()
+            val db = inMemoryTingDatabase()
             try {
                 val store = InMemoryHeartbeatStore()
-                val presenter = RecordingHeartbeatPresenter()
+                val presenter = FakeNotificationPresenter()
                 val now = 1_700_000_123_000L
                 val coordinator =
                     AlertIngestionCoordinator(
@@ -184,7 +155,7 @@ class HeartbeatWatchdogTest {
                         .first()
                         .isEmpty(),
                 )
-                assertTrue(presenter.warnings.isEmpty())
+                assertTrue(presenter.heartbeatWarnings.isEmpty())
             } finally {
                 db.close()
             }

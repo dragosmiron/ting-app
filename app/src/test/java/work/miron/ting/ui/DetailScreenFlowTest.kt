@@ -37,6 +37,7 @@ import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NotificationPolicy
+import work.miron.ting.fcm.TrackingSnoozeScheduler
 import work.miron.ting.ui.theme.TingTheme
 
 @RunWith(RobolectricTestRunner::class)
@@ -380,7 +381,7 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `snoozes alert from detail screen and cancels snooze`() {
-        val scheduler = FakeSnoozeScheduler()
+        val scheduler = TrackingSnoozeScheduler()
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(

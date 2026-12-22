@@ -24,7 +24,7 @@ import java.time.ZoneOffset
 class NotificationActionReceiverTest {
     private lateinit var app: Application
     private lateinit var db: TingDatabase
-    private lateinit var scheduler: RecordingSnoozeScheduler
+    private lateinit var scheduler: TrackingSnoozeScheduler
     private lateinit var presenter: AndroidNotificationPresenter
     private lateinit var transitions: AlertTransitionsCoordinator
 
@@ -33,7 +33,7 @@ class NotificationActionReceiverTest {
         app = ApplicationProvider.getApplicationContext()
         Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         db = inMemoryTingDatabase()
-        scheduler = RecordingSnoozeScheduler()
+        scheduler = TrackingSnoozeScheduler()
         presenter = AndroidNotificationPresenter(app)
         transitions =
             AlertTransitionsCoordinator(
@@ -90,7 +90,7 @@ class NotificationActionReceiverTest {
                     ),
                 ),
             )
-            assertEquals(listOf(alertId), scheduler.cancelledIds)
+            assertEquals(listOf(alertId), scheduler.cancelled)
             assertNull(Shadows.shadowOf(app).nextStartedActivity)
         }
 
@@ -148,21 +148,5 @@ class NotificationActionReceiverTest {
             },
         )
         assertNull(Shadows.shadowOf(app).nextStartedActivity)
-    }
-
-    private class RecordingSnoozeScheduler : SnoozeScheduler {
-        val scheduled = mutableListOf<Pair<Long, Long>>()
-        val cancelledIds = mutableListOf<Long>()
-
-        override fun schedule(
-            alertId: Long,
-            triggerAtEpochMs: Long,
-        ) {
-            scheduled += alertId to triggerAtEpochMs
-        }
-
-        override fun cancel(alertId: Long) {
-            cancelledIds += alertId
-        }
     }
 }

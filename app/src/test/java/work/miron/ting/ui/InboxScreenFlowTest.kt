@@ -33,6 +33,7 @@ import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.fcm.AlertTransitionsCoordinator
 import work.miron.ting.fcm.NotificationPolicy
+import work.miron.ting.fcm.TrackingSnoozeScheduler
 import work.miron.ting.ui.theme.TingTheme
 
 @Suppress("LargeClass")
@@ -642,7 +643,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `snoozes alert from inbox showing presets dismissing notification and rendering snoozed badge`() {
-        val scheduler = FakeSnoozeScheduler()
+        val scheduler = TrackingSnoozeScheduler()
         composeRule.setContent {
             TingTheme {
                 TingAppRoot(

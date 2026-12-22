@@ -1,8 +1,5 @@
 package work.miron.ting.data
 
-import android.content.Context
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -14,6 +11,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import work.miron.ting.fcm.inMemoryTingDatabase
 
 @RunWith(RobolectricTestRunner::class)
 class AlertDaoFilterAndPruneTest {
@@ -22,12 +20,7 @@ class AlertDaoFilterAndPruneTest {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         dao = db.alertDao()
     }
 

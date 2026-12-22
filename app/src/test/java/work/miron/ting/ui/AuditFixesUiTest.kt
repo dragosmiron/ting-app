@@ -1,6 +1,5 @@
 package work.miron.ting.ui
 
-import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -13,8 +12,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -27,12 +24,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import work.miron.ting.config.FirebaseConfig
-import work.miron.ting.config.FirebaseConfigRepository
-import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.TingDatabase
+import work.miron.ting.fcm.inMemoryTingDatabase
 import work.miron.ting.ui.theme.TingTheme
 
 @OptIn(ExperimentalTestApi::class)
@@ -43,18 +39,13 @@ class AuditFixesUiTest {
 
     private lateinit var db: TingDatabase
     private lateinit var configRepo: InMemoryConfigRepo
-    private lateinit var initializer: NoOpFirebaseInit
+    private lateinit var initializer: FakeFirebaseInitializer
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         configRepo = InMemoryConfigRepo(FirebaseConfig("proj", "1:1:android:1", "key", "1"))
-        initializer = NoOpFirebaseInit()
+        initializer = FakeFirebaseInitializer()
     }
 
     @After
@@ -373,29 +364,5 @@ class AuditFixesUiTest {
                     .isRead,
             )
         }
-    }
-
-    private class InMemoryConfigRepo(
-        private var cfg: FirebaseConfig?,
-    ) : FirebaseConfigRepository {
-        override fun load(): FirebaseConfig? = cfg
-
-        override fun save(config: FirebaseConfig) {
-            cfg = config
-        }
-
-        override fun clear() {
-            cfg = null
-        }
-    }
-
-    private class NoOpFirebaseInit : FirebaseInitializer {
-        override fun initialize(config: FirebaseConfig) = Unit
-
-        override fun reinitialize(config: FirebaseConfig) = Unit
-
-        override fun retryTopicSubscription() = Unit
-
-        override fun retryFailedTopicSubscription() = Unit
     }
 }

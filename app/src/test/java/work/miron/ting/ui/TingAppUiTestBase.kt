@@ -1,6 +1,5 @@
 package work.miron.ting.ui
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,8 +19,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.room.Room
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -36,7 +33,6 @@ import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.FirebaseConfigRepository
 import work.miron.ting.config.FirebaseInitializer
 import work.miron.ting.config.InMemoryTingPreferencesRepository
-import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
 import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.config.TingPreferences
@@ -56,7 +52,7 @@ import work.miron.ting.fcm.NoOpSnoozeScheduler
 import work.miron.ting.fcm.NotificationPolicy
 import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.ServerHeartbeatStatus
-import work.miron.ting.fcm.SnoozeScheduler
+import work.miron.ting.fcm.inMemoryTingDatabase
 import work.miron.ting.ui.theme.TingTheme
 
 abstract class TingAppUiTestBase {
@@ -82,12 +78,7 @@ abstract class TingAppUiTestBase {
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        db =
-            Room
-                .inMemoryDatabaseBuilder(context, TingDatabase::class.java)
-                .allowMainThreadQueries()
-                .build()
+        db = inMemoryTingDatabase()
         configRepo =
             InMemoryConfigRepo(
                 FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1"),
@@ -202,35 +193,6 @@ class InMemoryRetentionRepo(
 
     override fun save(preferences: work.miron.ting.config.RetentionPreferences) {
         prefs = preferences
-    }
-}
-
-class InMemoryQuietHoursRepository(
-    initial: QuietHoursConfig = QuietHoursConfig(),
-) : QuietHoursRepository {
-    private val state = MutableStateFlow(initial)
-    override val config: StateFlow<QuietHoursConfig> = state
-
-    override fun load(): QuietHoursConfig = state.value
-
-    override fun save(config: QuietHoursConfig) {
-        state.value = config
-    }
-}
-
-class FakeSnoozeScheduler : SnoozeScheduler {
-    val scheduled = mutableListOf<Pair<Long, Long>>()
-    val cancelled = mutableListOf<Long>()
-
-    override fun schedule(
-        alertId: Long,
-        triggerAtEpochMs: Long,
-    ) {
-        scheduled.add(alertId to triggerAtEpochMs)
-    }
-
-    override fun cancel(alertId: Long) {
-        cancelled.add(alertId)
     }
 }
 
