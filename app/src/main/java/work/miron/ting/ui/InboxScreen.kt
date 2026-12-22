@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -584,26 +583,17 @@ fun InboxScreen(
                                     .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.Start,
                         ) {
-                            val compactPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             if (isSelectedMuted) {
                                 TextButton(
                                     onClick = { onUnmuteSource(activeSource) },
-                                    contentPadding = compactPadding,
-                                    modifier =
-                                        Modifier
-                                            .height(32.dp)
-                                            .testTag("unmute_source_button"),
+                                    modifier = Modifier.testTag("unmute_source_button"),
                                 ) {
                                     Text("Unmute $activeSource")
                                 }
                             } else {
                                 TextButton(
                                     onClick = { muteDialogSource = activeSource },
-                                    contentPadding = compactPadding,
-                                    modifier =
-                                        Modifier
-                                            .height(32.dp)
-                                            .testTag("mute_source_button"),
+                                    modifier = Modifier.testTag("mute_source_button"),
                                 ) {
                                     Text("Mute $activeSource")
                                 }
