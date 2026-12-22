@@ -346,4 +346,35 @@ class InboxScreenTest {
         composeRule.onNodeWithTag("multi_select_mark_read_button").performClick()
         assertEquals(listOf(1L), markedReadIds)
     }
+
+    @Test
+    fun `empty state with source and selected priorities shows no matching alerts`() {
+        composeRule.setContent {
+            TingTheme {
+                InboxScreen(
+                    alerts = emptyList(),
+                    sources = listOf("cron"),
+                    selectedSource = "cron",
+                    onSelectSource = {},
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    unreadOnly = false,
+                    onToggleUnreadOnly = {},
+                    selectedPriorities = setOf(AlertPriority.HIGH, AlertPriority.URGENT),
+                    onTogglePriority = {},
+                    onClearFilters = {},
+                    onOpenAlert = {},
+                    onToggleRead = {},
+                    onDeleteAlert = {},
+                    onMarkAllRead = {},
+                    onArchiveAll = {},
+                    onDeleteAlerts = {},
+                    onRestoreAlerts = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No matching alerts").assertIsDisplayed()
+    }
 }

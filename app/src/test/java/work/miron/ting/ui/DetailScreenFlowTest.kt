@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,8 +26,10 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -464,5 +467,123 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Alert 10").assertIsDisplayed()
         composeRule.onNodeWithText("Alert 25").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `mark all read then open detail and mark unread sticks on first tap`() {
+        val alertId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Router Down",
+                        body = "Lost ping",
+                        priority = "high",
+                        source = "gatus",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        isRead = false,
+                    ),
+                )
+            }
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Router Down"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("inbox_overflow_button").performClick()
+        composeRule.onNodeWithTag("mark_all_read_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { db.alertDao().getById(alertId)?.isRead == true }
+        }
+
+        composeRule.onNodeWithTag("alert_item_$alertId").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Lost ping"), timeoutMillis = 5_000)
+
+        composeRule.onNodeWithTag("detail_mark_unread_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { db.alertDao().getById(alertId)?.isRead == false }
+        }
+        composeRule.waitForIdle()
+        runBlocking {
+            assertFalse(db.alertDao().getById(alertId)!!.isRead)
+        }
+        // Still on DetailScreen
+        composeRule.onNodeWithText("Lost ping").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `detail keeps alert unread after state restoration`() {
+        val alertId =
+            runBlocking {
+                db.alertDao().insert(
+                    AlertEntity(
+                        title = "Disk Alert",
+                        body = "95% full",
+                        priority = "high",
+                        source = "nas",
+                        url = "",
+                        receivedAtEpochMs = 5_000L,
+                        isRead = false,
+                    ),
+                )
+            }
+        val restorationTester = StateRestorationTester(composeRule)
+        var pendingDeepLink: Long? = alertId
+
+        restorationTester.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    deepLinkAlertId = pendingDeepLink,
+                    onDeepLinkConsumed = { pendingDeepLink = null },
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasText("Disk Alert"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking {
+                db
+                    .alertDao()
+                    .observeById(alertId)
+                    .first()
+                    ?.isRead == true
+            }
+        }
+        composeRule.onNodeWithTag("detail_mark_unread_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking {
+                db
+                    .alertDao()
+                    .observeById(alertId)
+                    .first()
+                    ?.isRead == false
+            }
+        }
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        runBlocking {
+            assertFalse(
+                db
+                    .alertDao()
+                    .observeById(alertId)
+                    .first()!!
+                    .isRead,
+            )
+        }
     }
 }

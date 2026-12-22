@@ -214,4 +214,35 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithText("Retry subscription").performClick()
         assertEquals(1, initializer.retryCalls)
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `onboarding completion invokes heartbeat callback`() {
+        configRepo.clear()
+        var completed = false
+
+        composeRule.setContent {
+            TingTheme {
+                TingAppRoot(
+                    alertDao = db.alertDao(),
+                    configRepository = configRepo,
+                    firebaseInitializer = initializer,
+                    preferencesRepository = InMemoryTingPreferencesRepository(),
+                    onOnboardingComplete = { completed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("toggle_manual_entry_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("Project ID").performScrollTo().performTextInput("proj")
+        composeRule
+            .onNodeWithText("Application ID (mobilesdk_app_id)")
+            .performScrollTo()
+            .performTextInput("1:1:android:1")
+        composeRule.onNodeWithText("API key (current_key)").performScrollTo().performTextInput("key")
+        composeRule.onNodeWithText("GCM Sender ID (project_number)").performScrollTo().performTextInput("1")
+        composeRule.onNodeWithTag("save_manual_config_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
+        assertTrue(completed)
+    }
 }

@@ -934,4 +934,65 @@ class AlertIngestionCoordinatorTest {
             assertEquals(clock, saved.receivedAtEpochMs)
             assertEquals(1_700_000_000_000L, saved.sentAtEpochMs)
         }
+
+    @Test
+    fun `suppressed dedupe updates cancel stale notification`() =
+        runTest {
+            val cancelled = mutableListOf<Long>()
+            val presenter =
+                object : NotificationPresenter {
+                    override fun ensureChannels() = Unit
+
+                    override fun present(
+                        alert: AlertEntity,
+                        decision: NotificationDecision,
+                    ) = Unit
+
+                    override fun cancel(alertId: Long) {
+                        cancelled.add(alertId)
+                    }
+
+                    override fun cancelAll() = Unit
+                }
+            val transitions =
+                AlertTransitionsCoordinator(
+                    alertDao = db.alertDao(),
+                    notificationPresenter = presenter,
+                    snoozeScheduler = NoOpSnoozeScheduler,
+                    notificationPolicy = NotificationPolicy(),
+                )
+            val coordinator =
+                AlertIngestionCoordinator(
+                    alertDao = db.alertDao(),
+                    alertTransitions = transitions,
+                    notificationPresenter = presenter,
+                    notificationPolicy = NotificationPolicy(mutedSourceDao = db.mutedSourceDao()),
+                )
+
+            val first =
+                coordinator.ingest(
+                    mapOf("title" to "API Down", "priority" to "high", "source" to "gatus", "dedupe_key" to "k1"),
+                )!!
+            assertTrue(cancelled.isEmpty())
+
+            // Downgrade to info suppresses posting and cancels stale notification.
+            coordinator.ingest(
+                mapOf("title" to "API Info", "priority" to "info", "source" to "gatus", "dedupe_key" to "k1"),
+            )
+            assertEquals(listOf(first.id), cancelled)
+
+            // Muted source suppresses posting and cancels stale notification.
+            db.mutedSourceDao().upsert(MutedSourceEntity(source = "gatus", mutedUntilEpochMs = null))
+            coordinator.ingest(
+                mapOf("title" to "API Down Again", "priority" to "high", "source" to "gatus", "dedupe_key" to "k1"),
+            )
+            assertEquals(listOf(first.id, first.id), cancelled)
+
+            // Non-deduped suppressed insert does not trigger cancel.
+            val beforeCount = cancelled.size
+            coordinator.ingest(
+                mapOf("title" to "New Info", "priority" to "info", "source" to "other"),
+            )
+            assertEquals(beforeCount, cancelled.size)
+        }
 }
