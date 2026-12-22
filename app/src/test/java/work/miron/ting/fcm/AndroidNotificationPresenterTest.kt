@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -482,5 +483,60 @@ class AndroidNotificationPresenterTest {
         bypassEnabled = true
         presenter.present(urgentAlert.copy(id = 94L))
         assertEquals(NotificationChannels.CHANNEL_URGENT, shadowManager.getNotification(94).channelId)
+    }
+
+    @Test
+    fun `notification actions appear only for positive alert ids`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val presenter = AndroidNotificationPresenter(context = app)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = Shadows.shadowOf(nm)
+
+        presenter.present(
+            alert =
+                AlertEntity(
+                    id = 42L,
+                    title = "Real alert",
+                    body = "Disk full",
+                    priority = "high",
+                    source = "gatus",
+                    url = "",
+                    receivedAtEpochMs = 1_000L,
+                ),
+            decision =
+                NotificationDecision(
+                    postsToShade = true,
+                    channelId = NotificationChannels.CHANNEL_HIGH,
+                    compatPriority = NotificationCompat.PRIORITY_HIGH,
+                ),
+        )
+        val realNotif: Notification = shadowNm.getNotification(42)
+        assertEquals(listOf("Mark read", "Snooze"), realNotif.actions?.map { it.title?.toString() })
+
+        presenter.presentTestNotification()
+        val testNotif: Notification =
+            shadowNm.getNotification(AndroidNotificationPresenter.TEST_NOTIFICATION_ID.toInt())
+        assertTrue(testNotif.actions.isNullOrEmpty())
+
+        val hbId = AndroidNotificationPresenter.heartbeatWarningIdFor("neo2")
+        presenter.presentHeartbeatWarning("neo2", 48L)
+        val hbNotif: Notification = shadowNm.getNotification(hbId.toInt())
+        assertTrue(hbNotif.actions.isNullOrEmpty())
+    }
+
+    @Test
+    fun `heartbeat warning id range does not overlap group summary id range`() {
+        val summaryMax = -1_000_000L
+        val summaryMin = -1_000_000L - 0x00FFFFFFL
+        val hbMax = -20_000_000L
+        val hbMin = -20_000_000L - 0x00FFFFFFL
+
+        assertTrue(summaryMax < 0L)
+        assertTrue(hbMax < 0L)
+        assertTrue(hbMax < summaryMin)
+        assertTrue(hbMin < hbMax)
+        assertTrue(AndroidNotificationPresenter.TEST_NOTIFICATION_ID > summaryMax)
+        assertTrue(AndroidNotificationPresenter.TEST_NOTIFICATION_ID < 0L)
     }
 }

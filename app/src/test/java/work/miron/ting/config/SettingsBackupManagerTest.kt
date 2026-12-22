@@ -202,4 +202,32 @@ class SettingsBackupManagerTest {
             )
         assertTrue(floatEnd.isFailure)
     }
+
+    @Test
+    fun `settings backup rejects overflowing integers for quiet hours and retention`() {
+        val overflowRetention =
+            """{"version":1,"retention":{"enabled":true,"maxAgeDays":4294967297}}"""
+        assertTrue(SettingsBackupManager.parse(overflowRetention).isFailure)
+
+        val negativeOverflowRetention =
+            """{"version":1,"retention":{"enabled":true,"maxCount":-4294967297}}"""
+        assertTrue(SettingsBackupManager.parse(negativeOverflowRetention).isFailure)
+
+        val overflowQuietStart =
+            """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":4294967296,"endMinuteOfDay":420}}"""
+        assertTrue(SettingsBackupManager.parse(overflowQuietStart).isFailure)
+
+        val overflowQuietEnd =
+            """{"version":1,"quietHours":{"enabled":true,"startMinuteOfDay":60,"endMinuteOfDay":-4294967296}}"""
+        assertTrue(SettingsBackupManager.parse(overflowQuietEnd).isFailure)
+
+        val legacyArchiveIgnored =
+            """{"version":1,"retention":{"enabled":true,"archiveMaxAgeDays":0}}"""
+        assertTrue(
+            SettingsBackupManager
+                .parse(legacyArchiveIgnored)
+                .getOrThrow()
+                .retention.enabled,
+        )
+    }
 }

@@ -3,6 +3,7 @@ package work.miron.ting.config
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,5 +123,77 @@ class FirebaseInitializerTest {
         failed = true
         initializer.retryFailedTopicSubscription()
         assertEquals(listOf(false), resubscribeCalls)
+    }
+
+    @Test
+    fun `stale topic callback after reinitialize cannot overwrite new project state`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pendingSuccess = mutableListOf<Pair<String, () -> Unit>>()
+        val pendingFailure = mutableListOf<Pair<String, (Exception) -> Unit>>()
+        val client =
+            object : TopicSubscriptionClient {
+                override fun isFirebaseInitialized(): Boolean = true
+
+                override fun initializeApp(config: FirebaseConfig) = Unit
+
+                override fun deleteApps() = Unit
+
+                override fun subscribeToTopic(
+                    topic: String,
+                    onSuccess: () -> Unit,
+                    onFailure: (Exception) -> Unit,
+                ) {
+                    pendingSuccess.add(topic to onSuccess)
+                    pendingFailure.add(topic to onFailure)
+                }
+
+                override fun unsubscribeFromTopic(
+                    topic: String,
+                    onSuccess: () -> Unit,
+                    onFailure: (Exception) -> Unit,
+                ) = Unit
+            }
+        val prefsRepo =
+            InMemoryTingPreferencesRepository(
+                initial = TingPreferences(subscribedTopics = listOf("alerts")),
+            )
+        val topicsManager =
+            DefaultTopicsManager(
+                preferencesRepository = prefsRepo,
+                client = client,
+            )
+        val initializer =
+            AndroidFirebaseInitializer(
+                context = context,
+                client = client,
+                onResubscribeTopics = { reset -> topicsManager.resubscribeAll(reset) },
+                hasFailedTopics = { topicsManager.state.value.overallState == TopicSubscriptionState.FAILED },
+            )
+        val cfg1 = FirebaseConfig("proj-1", "1:1:android:1", "key-1", "1")
+        val cfg2 = FirebaseConfig("proj-2", "1:2:android:2", "key-2", "2")
+
+        initializer.initialize(cfg1)
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
+        assertEquals(
+            listOf("alerts", HeartbeatWatchdog.HEARTBEAT_TOPIC),
+            pendingSuccess.map { it.first },
+        )
+        assertFalse(HeartbeatWatchdog.HEARTBEAT_TOPIC in topicsManager.state.value.topicStates)
+
+        initializer.reinitialize(cfg2)
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
+        val alertSuccesses = pendingSuccess.filter { it.first == "alerts" }.map { it.second }
+        val alertFailures = pendingFailure.filter { it.first == "alerts" }.map { it.second }
+
+        // Late callbacks from cfg1 must be ignored.
+        alertSuccesses[0].invoke()
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
+        alertFailures[0].invoke(RuntimeException("late error"))
+        assertEquals(TopicSubscriptionState.PENDING, topicsManager.state.value.topicStates["alerts"])
+
+        // Active callback from cfg2 succeeds.
+        alertSuccesses[1].invoke()
+        assertEquals(TopicSubscriptionState.SUBSCRIBED, topicsManager.state.value.topicStates["alerts"])
+        assertFalse(topicsManager.state.value.overallState == TopicSubscriptionState.FAILED)
     }
 }

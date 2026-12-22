@@ -14,5 +14,6 @@ class AlertImageLoaderTest {
         assertNull(loadAlertBitmap("file:///etc/passwd"))
         assertNull(loadAlertBitmap("ftp://example.com/image.png"))
         assertNull(loadAlertBitmap("not a url"))
+        assertNull(loadAlertBitmap(""))
     }
 }
