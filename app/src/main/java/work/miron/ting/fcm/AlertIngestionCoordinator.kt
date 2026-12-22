@@ -23,9 +23,9 @@ class AlertIngestionCoordinator(
     private val alertTransitions: AlertTransitionsCoordinator,
     private val notificationPresenter: NotificationPresenter,
     private val notificationPolicy: NotificationPolicy,
+    private val autoPruner: AutoPruner,
+    private val heartbeatStore: HeartbeatStore,
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
-    private val autoPruner: AutoPruner? = null,
-    private val heartbeatStore: HeartbeatStore? = null,
     private val imageLoader: suspend (String) -> Bitmap? = { url ->
         withContext(Dispatchers.IO) { loadAlertBitmap(url) }
     },
@@ -38,7 +38,7 @@ class AlertIngestionCoordinator(
         val nowEpochMs = clockEpochMs()
         if (data["heartbeat"]?.trim()?.equals("true", ignoreCase = true) == true) {
             val serverId = data["server_id"]?.trim()?.takeIf { it.isNotEmpty() } ?: HeartbeatWatchdog.DEFAULT_SERVER_ID
-            heartbeatStore?.recordHeartbeat(serverId, nowEpochMs)
+            heartbeatStore.recordHeartbeat(serverId, nowEpochMs)
             return null
         }
         val dedupeKey = data["dedupe_key"]?.trim()?.takeIf { it.isNotEmpty() }
@@ -59,7 +59,7 @@ class AlertIngestionCoordinator(
             } else if (existing != null) {
                 notificationPresenter.cancel(persisted.id)
             }
-            autoPruner?.prune()
+            autoPruner.prune()
             persisted
         }
     }

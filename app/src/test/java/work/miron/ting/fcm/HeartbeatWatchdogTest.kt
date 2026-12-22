@@ -8,41 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-
-private class InMemoryHeartbeatStore : HeartbeatStore {
-    private val heartbeats = linkedMapOf<String, Long>()
-    private val warnings = linkedMapOf<String, Long>()
-    private var baseline = 0L
-
-    override fun ensureBaseline(nowEpochMs: Long) {
-        if (baseline == 0L) baseline = nowEpochMs
-    }
-
-    override fun recordHeartbeat(
-        serverId: String,
-        nowEpochMs: Long,
-    ) {
-        heartbeats[serverId] = nowEpochMs
-    }
-
-    override fun recordWarning(
-        serverId: String,
-        nowEpochMs: Long,
-    ) {
-        warnings[serverId] = nowEpochMs
-    }
-
-    override fun forgetServer(serverId: String) {
-        heartbeats.remove(serverId)
-        warnings.remove(serverId)
-    }
-
-    override fun serverHeartbeats(): Map<String, Long> = heartbeats.toMap()
-
-    override fun serverWarnings(): Map<String, Long> = warnings.toMap()
-
-    override fun baselineEpochMs(): Long = baseline
-}
+import work.miron.ting.data.AutoPruner
 
 @RunWith(RobolectricTestRunner::class)
 class HeartbeatWatchdogTest {
@@ -124,14 +90,20 @@ class HeartbeatWatchdogTest {
                 val store = InMemoryHeartbeatStore()
                 val presenter = FakeNotificationPresenter()
                 val now = 1_700_000_123_000L
+                val transitions = transitionsCoordinator(db, presenter, TrackingSnoozeScheduler(), now)
                 val coordinator =
                     AlertIngestionCoordinator(
                         alertDao = db.alertDao(),
-                        alertTransitions = transitionsCoordinator(db, presenter, TrackingSnoozeScheduler(), now),
+                        alertTransitions = transitions,
                         notificationPresenter = presenter,
-                        notificationPolicy = NotificationPolicy(clockEpochMs = { now }),
-                        clockEpochMs = { now },
+                        notificationPolicy = fakeNotificationPolicy(clockEpochMs = { now }),
+                        autoPruner =
+                            AutoPruner(
+                                preferencesRepository = InMemoryRetentionPreferencesRepository(),
+                                alertTransitions = transitions,
+                            ),
                         heartbeatStore = store,
+                        clockEpochMs = { now },
                     )
 
                 val result =

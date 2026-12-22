@@ -3,14 +3,19 @@ package work.miron.ting.fcm
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.QuietHoursRepository
+import work.miron.ting.config.RetentionPreferences
+import work.miron.ting.config.RetentionPreferencesRepository
 import work.miron.ting.data.AlertDao
 import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AutoPruner
 import work.miron.ting.data.MutedSourceDao
+import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.data.TingDatabase
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -27,6 +32,88 @@ internal class InMemoryQuietHoursRepository(
         state.value = config
     }
 }
+
+internal class FakeMutedSourceDao : MutedSourceDao {
+    private val entries = MutableStateFlow<Map<String, MutedSourceEntity>>(emptyMap())
+
+    override fun observeAll(): Flow<List<MutedSourceEntity>> = entries.map { map -> map.values.sortedBy { it.source } }
+
+    override suspend fun getBySource(source: String): MutedSourceEntity? = entries.value[source]
+
+    override suspend fun upsert(mutedSource: MutedSourceEntity) {
+        entries.value = entries.value + (mutedSource.source to mutedSource)
+    }
+
+    override suspend fun deleteBySource(source: String) {
+        entries.value = entries.value - source
+    }
+
+    override suspend fun deleteAll() {
+        entries.value = emptyMap()
+    }
+}
+
+internal class InMemoryRetentionPreferencesRepository(
+    initial: RetentionPreferences = RetentionPreferences(),
+) : RetentionPreferencesRepository {
+    private var current: RetentionPreferences = initial
+
+    override fun load(): RetentionPreferences = current
+
+    override fun save(preferences: RetentionPreferences) {
+        current = preferences
+    }
+}
+
+internal class InMemoryHeartbeatStore : HeartbeatStore {
+    private val heartbeats = linkedMapOf<String, Long>()
+    private val warnings = linkedMapOf<String, Long>()
+    private var baseline = 0L
+
+    override fun ensureBaseline(nowEpochMs: Long) {
+        if (baseline == 0L) baseline = nowEpochMs
+    }
+
+    override fun recordHeartbeat(
+        serverId: String,
+        nowEpochMs: Long,
+    ) {
+        heartbeats[serverId] = nowEpochMs
+    }
+
+    override fun recordWarning(
+        serverId: String,
+        nowEpochMs: Long,
+    ) {
+        warnings[serverId] = nowEpochMs
+    }
+
+    override fun forgetServer(serverId: String) {
+        heartbeats.remove(serverId)
+        warnings.remove(serverId)
+    }
+
+    override fun serverHeartbeats(): Map<String, Long> = heartbeats.toMap()
+
+    override fun serverWarnings(): Map<String, Long> = warnings.toMap()
+
+    override fun baselineEpochMs(): Long = baseline
+}
+
+internal fun fakeNotificationPolicy(
+    mutedSourceDao: MutedSourceDao = FakeMutedSourceDao(),
+    quietHoursRepository: QuietHoursRepository = InMemoryQuietHoursRepository(),
+    zoneId: ZoneId = ZoneOffset.UTC,
+    clockEpochMs: () -> Long = { System.currentTimeMillis() },
+    insistentUrgentProvider: () -> Boolean = { false },
+): NotificationPolicy =
+    NotificationPolicy(
+        mutedSourceDao = mutedSourceDao,
+        quietHoursRepository = quietHoursRepository,
+        zoneId = zoneId,
+        clockEpochMs = clockEpochMs,
+        insistentUrgentProvider = insistentUrgentProvider,
+    )
 
 internal fun NotificationPresenter.present(alert: AlertEntity) {
     present(alert, NotificationPolicy.decisionForPost(alert))
@@ -53,6 +140,8 @@ internal class FakeNotificationPresenter : NotificationPresenter {
         heartbeatWarnings.add(serverId to hoursSinceLast)
     }
 
+    override fun presentTestNotification() = Unit
+
     override fun cancel(alertId: Long) {
         cancelled.add(alertId)
     }
@@ -76,6 +165,13 @@ internal class TrackingNotificationPresenter : NotificationPresenter {
         presented.add(alert)
         active.add(alert.id)
     }
+
+    override fun presentTestNotification() = Unit
+
+    override fun presentHeartbeatWarning(
+        serverId: String,
+        hoursSinceLast: Long,
+    ) = Unit
 
     override fun cancel(alertId: Long) {
         cancelled.add(alertId)
@@ -120,7 +216,12 @@ internal fun transitionsCoordinator(
     notificationPresenter: NotificationPresenter,
     snoozeScheduler: SnoozeScheduler,
     nowEpochMs: Long,
-    notificationPolicy: NotificationPolicy = NotificationPolicy(clockEpochMs = { nowEpochMs }, zoneId = ZoneOffset.UTC),
+    notificationPolicy: NotificationPolicy =
+        fakeNotificationPolicy(
+            mutedSourceDao = db.mutedSourceDao(),
+            clockEpochMs = { nowEpochMs },
+            zoneId = ZoneOffset.UTC,
+        ),
 ): AlertTransitionsCoordinator =
     AlertTransitionsCoordinator(
         alertDao = db.alertDao(),
@@ -135,11 +236,12 @@ internal fun transitionsCoordinator(
 internal fun ingestionCoordinator(
     alertDao: AlertDao,
     notificationPresenter: NotificationPresenter,
-    mutedSourceDao: MutedSourceDao? = null,
-    quietHoursRepository: QuietHoursRepository? = null,
+    mutedSourceDao: MutedSourceDao = FakeMutedSourceDao(),
+    quietHoursRepository: QuietHoursRepository = InMemoryQuietHoursRepository(),
     zoneId: ZoneId = ZoneId.systemDefault(),
     clockEpochMs: () -> Long = { System.currentTimeMillis() },
     autoPruner: AutoPruner? = null,
+    heartbeatStore: HeartbeatStore = InMemoryHeartbeatStore(),
     snoozeScheduler: SnoozeScheduler = NoOpSnoozeScheduler,
 ): AlertIngestionCoordinator {
     val policy =
@@ -149,20 +251,27 @@ internal fun ingestionCoordinator(
             zoneId = zoneId,
             clockEpochMs = clockEpochMs,
         )
+    val transitions =
+        AlertTransitionsCoordinator(
+            alertDao = alertDao,
+            notificationPresenter = notificationPresenter,
+            snoozeScheduler = snoozeScheduler,
+            clockEpochMs = clockEpochMs,
+            zoneId = zoneId,
+            notificationPolicy = policy,
+        )
     return AlertIngestionCoordinator(
         alertDao = alertDao,
-        alertTransitions =
-            AlertTransitionsCoordinator(
-                alertDao = alertDao,
-                notificationPresenter = notificationPresenter,
-                snoozeScheduler = snoozeScheduler,
-                clockEpochMs = clockEpochMs,
-                zoneId = zoneId,
-                notificationPolicy = policy,
-            ),
+        alertTransitions = transitions,
         notificationPresenter = notificationPresenter,
         notificationPolicy = policy,
+        autoPruner =
+            autoPruner
+                ?: AutoPruner(
+                    preferencesRepository = InMemoryRetentionPreferencesRepository(),
+                    alertTransitions = transitions,
+                ),
+        heartbeatStore = heartbeatStore,
         clockEpochMs = clockEpochMs,
-        autoPruner = autoPruner,
     )
 }

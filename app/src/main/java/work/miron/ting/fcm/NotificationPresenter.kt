@@ -40,12 +40,12 @@ interface NotificationPresenter {
         image: Bitmap?,
     ) = present(alert, decision)
 
-    fun presentTestNotification() {}
+    fun presentTestNotification()
 
     fun presentHeartbeatWarning(
         serverId: String,
         hoursSinceLast: Long,
-    ) {}
+    )
 
     fun cancel(alertId: Long)
 

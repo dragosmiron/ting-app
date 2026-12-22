@@ -74,7 +74,6 @@ class TingApplication : Application() {
 
     val autoPruner: AutoPruner by lazy {
         AutoPruner(
-            alertDao = database.alertDao(),
             preferencesRepository = retentionPreferencesRepository,
             alertTransitions = alertTransitions,
         )
