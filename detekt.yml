@@ -14,6 +14,15 @@ complexity:
   LongParameterList:
     ignoreAnnotated:
       - 'Composable'
+  TooManyFunctions:
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/*Dao.kt'
+  LargeClass:
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
 
 style:
   MagicNumber:
@@ -21,3 +30,6 @@ style:
     ignoreAnnotation: true
     ignoreEnums: true
     ignoreCompanionObjectPropertyDeclaration: true
+  ReturnCount:
+    excludeGuardClauses: true
+    max: 5

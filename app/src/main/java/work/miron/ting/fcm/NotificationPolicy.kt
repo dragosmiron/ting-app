@@ -7,8 +7,7 @@ import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.MutedSourceDao
 import java.time.Instant
 import java.time.ZoneId
-
-private const val MINUTES_PER_HOUR = 60
+import java.util.concurrent.TimeUnit
 
 object NotificationChannels {
     const val CHANNEL_LOW = "ting_alerts_low"
@@ -35,38 +34,30 @@ class NotificationPolicy(
 ) {
     suspend fun evaluate(alert: AlertEntity): NotificationDecision {
         val nowEpochMs = clockEpochMs()
-        var decision: NotificationDecision? = null
         if (alert.source.isNotEmpty()) {
             val dao = mutedSourceDao
             val mute = dao?.getBySource(alert.source)
             if (mute != null) {
                 if (mute.isActiveAt(nowEpochMs)) {
-                    decision = NotificationDecision(false, "muted")
-                } else {
-                    dao.deleteBySource(alert.source)
+                    return NotificationDecision(false, "muted")
                 }
+                dao.deleteBySource(alert.source)
             }
         }
-        if (decision == null && alert.alertPriority == AlertPriority.INFO) {
-            decision = NotificationDecision(false, "info")
+        if (alert.alertPriority == AlertPriority.INFO) {
+            return NotificationDecision(false, "info")
         }
-        if (decision == null) {
-            val quietHours = quietHoursRepository?.load()
-            if (quietHours != null) {
-                val localTime = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
-                val minuteOfDay = localTime.hour * MINUTES_PER_HOUR + localTime.minute
-                val quiet = quietHours.isQuietAt(minuteOfDay)
-                val bypass = alert.alertPriority == AlertPriority.URGENT && quietHours.allowUrgentBypass
-                if (quiet && !bypass) {
-                    decision = NotificationDecision(false, "quietHours")
-                }
+        val quietHours = quietHoursRepository?.load()
+        if (quietHours != null) {
+            val localTime = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalTime()
+            val minuteOfDay = localTime.hour * TimeUnit.HOURS.toMinutes(1).toInt() + localTime.minute
+            val bypass = alert.alertPriority == AlertPriority.URGENT && quietHours.allowUrgentBypass
+            if (quietHours.isQuietAt(minuteOfDay) && !bypass) {
+                return NotificationDecision(false, "quietHours")
             }
         }
-        if (decision == null) {
-            val insistent = alert.alertPriority == AlertPriority.URGENT && insistentUrgentProvider()
-            decision = decisionForPost(alert, insistent)
-        }
-        return decision
+        val insistent = alert.alertPriority == AlertPriority.URGENT && insistentUrgentProvider()
+        return decisionForPost(alert, insistent)
     }
 
     companion object {

@@ -7,13 +7,13 @@ import android.content.Intent
 import android.os.Build
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
-private const val MS_PER_MINUTE = 60_000L
-private const val MINUTES_15_MS = 15 * MS_PER_MINUTE
-private const val HOURS_1_MS = 60 * MS_PER_MINUTE
-private const val HOURS_3_MS = 3 * HOURS_1_MS
 private const val TOMORROW_HOUR = 9
 private const val TOMORROW_MINUTE = 0
+private val FIFTEEN_MINUTES_MS = TimeUnit.MINUTES.toMillis(15)
+private val ONE_HOUR_MS = TimeUnit.HOURS.toMillis(1)
+private val THREE_HOURS_MS = TimeUnit.HOURS.toMillis(3)
 
 enum class SnoozePreset(
     val label: String,
@@ -29,9 +29,9 @@ enum class SnoozePreset(
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long =
         when (this) {
-            MINUTES_15 -> nowEpochMs + MINUTES_15_MS
-            HOURS_1 -> nowEpochMs + HOURS_1_MS
-            HOURS_3 -> nowEpochMs + HOURS_3_MS
+            MINUTES_15 -> nowEpochMs + FIFTEEN_MINUTES_MS
+            HOURS_1 -> nowEpochMs + ONE_HOUR_MS
+            HOURS_3 -> nowEpochMs + THREE_HOURS_MS
             TOMORROW ->
                 Instant
                     .ofEpochMilli(nowEpochMs)

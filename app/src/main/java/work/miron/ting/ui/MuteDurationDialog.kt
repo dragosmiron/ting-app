@@ -11,9 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.TimeUnit
 
-private const val ONE_HOUR_MS = 3_600_000L
-private const val EIGHT_HOURS_MS = 8 * ONE_HOUR_MS
+private val ONE_HOUR_MS = TimeUnit.HOURS.toMillis(1)
+private val EIGHT_HOURS_MS = TimeUnit.HOURS.toMillis(8)
 
 internal data class DurationOption<T>(
     val label: String,

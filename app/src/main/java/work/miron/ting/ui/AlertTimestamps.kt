@@ -3,10 +3,11 @@ package work.miron.ting.ui
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
 
-private const val MS_PER_MINUTE = 60_000L
-private const val MS_PER_HOUR = 3_600_000L
-private const val MS_PER_DAY = 86_400_000L
+private val MS_PER_MINUTE = TimeUnit.MINUTES.toMillis(1)
+private val MS_PER_HOUR = TimeUnit.HOURS.toMillis(1)
+private val MS_PER_DAY = TimeUnit.DAYS.toMillis(1)
 
 private val timestampFormatter: DateTimeFormatter =
     DateTimeFormatter
