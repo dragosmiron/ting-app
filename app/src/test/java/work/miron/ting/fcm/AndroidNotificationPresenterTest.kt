@@ -116,7 +116,7 @@ class AndroidNotificationPresenterTest {
         val posted = shadowManager.getNotification(51)
         assertNotNull(posted)
         val actions = posted.actions ?: emptyArray()
-        assertEquals(listOf("Mark read", "Snooze"), actions.map { it.title.toString() })
+        assertEquals(listOf("Mark read", "Snooze 1h"), actions.map { it.title.toString() })
 
         val markReadIntent = Shadows.shadowOf(actions[0].actionIntent).savedIntent
         assertEquals(NotificationActionReceiver.ACTION_MARK_READ, markReadIntent.action)
@@ -150,7 +150,7 @@ class AndroidNotificationPresenterTest {
         val posted = shadowManager.getNotification(52)
         assertNotNull(posted)
         val actions = posted.actions ?: emptyArray()
-        assertEquals(listOf("Mark read", "Snooze", "Open URL"), actions.map { it.title.toString() })
+        assertEquals(listOf("Mark read", "Snooze 1h", "Open URL"), actions.map { it.title.toString() })
 
         val openUrlIntent = Shadows.shadowOf(actions[2].actionIntent).savedIntent
         assertEquals(Intent.ACTION_VIEW, openUrlIntent.action)
@@ -512,7 +512,7 @@ class AndroidNotificationPresenterTest {
                 ),
         )
         val realNotif: Notification = shadowNm.getNotification(42)
-        assertEquals(listOf("Mark read", "Snooze"), realNotif.actions?.map { it.title?.toString() })
+        assertEquals(listOf("Mark read", "Snooze 1h"), realNotif.actions?.map { it.title?.toString() })
 
         presenter.presentTestNotification()
         val testNotif: Notification =

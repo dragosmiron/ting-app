@@ -273,7 +273,7 @@ class AndroidNotificationPresenter(
                     )
                     addAction(
                         0,
-                        "Snooze",
+                        "Snooze 1h",
                         actionBroadcastPendingIntent(
                             alertId = alert.id,
                             action = NotificationActionReceiver.ACTION_SNOOZE,
