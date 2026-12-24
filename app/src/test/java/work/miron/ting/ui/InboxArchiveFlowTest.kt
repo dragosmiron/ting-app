@@ -129,11 +129,12 @@ class InboxArchiveFlowTest : TingAppUiTestBase() {
         }
 
         // Permanent delete removes remaining archived alert.
+        composeRule.waitUntilExactlyOneExists(hasTestTag("delete_archived_$id2"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("delete_archived_$id2").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("No archived alerts"), timeoutMillis = 5_000)
-        runBlocking {
-            assertEquals(null, db.alertDao().getById(id2))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runBlocking { db.alertDao().getById(id2) == null }
         }
+        composeRule.waitUntilExactlyOneExists(hasText("No archived alerts"), timeoutMillis = 5_000)
     }
 
     @Test
