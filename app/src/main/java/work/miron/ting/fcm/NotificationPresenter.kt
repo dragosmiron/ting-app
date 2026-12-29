@@ -165,6 +165,13 @@ class AndroidNotificationPresenter(
         alert: AlertEntity,
         decision: NotificationDecision,
         image: Bitmap?,
+    ) = presentInternal(alert, decision, image, openPendingIntent(alert))
+
+    private fun presentInternal(
+        alert: AlertEntity,
+        decision: NotificationDecision,
+        image: Bitmap?,
+        pendingIntent: PendingIntent,
     ) {
         val currentPolicyAccess = notificationPolicyAccessProvider()
         if (channelsEnsuredForPolicyAccess != currentPolicyAccess) {
@@ -191,7 +198,7 @@ class AndroidNotificationPresenter(
                 alert = alert,
                 channelId = channelId,
                 compatPriority = compatPriority,
-                pendingIntent = openPendingIntent(alert),
+                pendingIntent = pendingIntent,
                 groupKey = groupKey,
             ).setStyle(contentStyle(alert, alert.title.ifBlank { "Ting alert" }, image))
         addOpenUrlAction(builder, alert)
@@ -230,6 +237,20 @@ class AndroidNotificationPresenter(
         return PendingIntent.getActivity(
             context,
             requestCodeFor(alert.id, REQUEST_OFFSET_OPEN_CONTENT),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun settingsPendingIntent(notificationId: Long): PendingIntent {
+        val intent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
+            }
+        return PendingIntent.getActivity(
+            context,
+            requestCodeFor(notificationId, REQUEST_OFFSET_OPEN_CONTENT),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -405,6 +426,35 @@ class AndroidNotificationPresenter(
         )
     }
 
+    override fun presentSchemaMismatch(
+        serverId: String,
+        mismatch: SchemaMismatch,
+        observedVersionKey: String,
+    ) {
+        val alert =
+            AlertEntity(
+                id = schemaMismatchIdFor(serverId),
+                title = schemaMismatchTitle(serverId, mismatch),
+                body = schemaMismatchBody(serverId, mismatch, observedVersionKey),
+                priority = AlertPriority.HIGH.wireValue,
+                source = "system/schema",
+                url = "",
+                receivedAtEpochMs = System.currentTimeMillis(),
+            )
+        presentInternal(
+            alert = alert,
+            decision =
+                NotificationDecision(
+                    postsToShade = true,
+                    channelId = CHANNEL_SYSTEM_HEALTH,
+                    compatPriority = NotificationCompat.PRIORITY_HIGH,
+                    insistent = false,
+                ),
+            image = null,
+            pendingIntent = settingsPendingIntent(alert.id),
+        )
+    }
+
     override fun cancel(alertId: Long) {
         val compat = NotificationManagerCompat.from(context)
         val activeNotifications = notificationManager?.activeNotifications
@@ -454,6 +504,7 @@ class AndroidNotificationPresenter(
         private val URGENT_VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500)
         const val TEST_NOTIFICATION_ID = -100L
         private const val HEARTBEAT_WARNING_ID_BASE = -20_000_000L
+        private const val SCHEMA_MISMATCH_ID_BASE = -50_000_000L
         private const val HEARTBEAT_HASH_MASK = 0x00FFFFFF
         const val DEFAULT_GROUP_NAME = "Alerts"
         private const val GROUP_KEY_PREFIX = "ting_source_"
@@ -470,6 +521,30 @@ class AndroidNotificationPresenter(
             val hash = serverId.hashCode() and HEARTBEAT_HASH_MASK
             return HEARTBEAT_WARNING_ID_BASE - hash
         }
+
+        fun schemaMismatchIdFor(serverId: String): Long {
+            val hash = serverId.hashCode() and HEARTBEAT_HASH_MASK
+            return SCHEMA_MISMATCH_ID_BASE - hash
+        }
+
+        private fun schemaMismatchTitle(
+            serverId: String,
+            mismatch: SchemaMismatch,
+        ): String = "${mismatch.updateInstruction()} for $serverId"
+
+        private fun schemaMismatchBody(
+            serverId: String,
+            mismatch: SchemaMismatch,
+            observedVersionKey: String,
+        ): String =
+            when (mismatch) {
+                SchemaMismatch.UPDATE_APP ->
+                    "$serverId is running schema_version $observedVersionKey, newer than this app " +
+                        "supports. ${mismatch.updateInstruction()}."
+                SchemaMismatch.UPDATE_SERVER ->
+                    "$serverId sent an unsupported schema_version ($observedVersionKey). " +
+                        "${mismatch.updateInstruction()}."
+            }
 
         fun isSafeHttpUrl(raw: String): Boolean {
             val trimmed = raw.trim()

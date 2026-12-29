@@ -21,12 +21,19 @@ import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.ui.TingAppRoot
 import work.miron.ting.ui.theme.TingTheme
 
+@Suppress("TooManyFunctions")
 class MainActivity : ComponentActivity() {
     private var deepLinkAlertId by mutableStateOf<Long?>(null)
+    private var openSettingsRequest by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
     private var hasExactAlarmPermission by mutableStateOf(true)
     private var serverHeartbeats by mutableStateOf<List<ServerHeartbeatStatus>>(emptyList())
     private var heartbeatBaselineStale by mutableStateOf(false)
+    private val heartbeatChangeListener: () -> Unit = {
+        runOnUiThread {
+            if (!isDestroyed) refreshHeartbeatStatus(application as TingApplication)
+        }
+    }
 
     private val requestNotificationPermission =
         registerForActivityResult(
@@ -39,10 +46,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLinkAlertId = extractAlertId(intent)
+        openSettingsRequest = extractOpenSettings(intent)
         hasNotificationPermission = checkNotificationPermission()
         hasExactAlarmPermission = checkExactAlarmPermission()
 
         val app = application as TingApplication
+        app.heartbeatStore.addListener(heartbeatChangeListener)
         refreshHeartbeatStatus(app)
         setContent {
             TingTheme {
@@ -50,6 +59,8 @@ class MainActivity : ComponentActivity() {
                     deps = app.uiDependencies,
                     deepLinkAlertId = deepLinkAlertId,
                     onDeepLinkConsumed = { deepLinkAlertId = null },
+                    openSettingsRequest = openSettingsRequest,
+                    onOpenSettingsConsumed = { openSettingsRequest = false },
                     hasNotificationPermission = hasNotificationPermission,
                     onRequestNotificationPermission = { requestNotificationPermissionIfNeeded() },
                     hasExactAlarmPermission = hasExactAlarmPermission,
@@ -90,6 +101,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkAlertId = extractAlertId(intent)
+        openSettingsRequest = extractOpenSettings(intent)
+    }
+
+    override fun onDestroy() {
+        (application as TingApplication).heartbeatStore.removeListener(heartbeatChangeListener)
+        super.onDestroy()
     }
 
     private fun extractAlertId(intent: Intent?): Long? {
@@ -97,6 +114,8 @@ class MainActivity : ComponentActivity() {
         val id = intent.getLongExtra(EXTRA_ALERT_ID, -1L)
         return id.takeIf { it > 0L }
     }
+
+    private fun extractOpenSettings(intent: Intent?): Boolean = intent?.extras?.getBoolean(EXTRA_OPEN_SETTINGS) == true
 
     private fun checkNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -132,5 +151,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ALERT_ID = "extra_alert_id"
+        const val EXTRA_OPEN_SETTINGS = "extra_open_settings"
     }
 }

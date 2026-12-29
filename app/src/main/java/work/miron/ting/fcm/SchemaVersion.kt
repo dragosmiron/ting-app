@@ -11,6 +11,12 @@ enum class SchemaMismatch {
     UPDATE_SERVER,
 }
 
+fun SchemaMismatch.updateInstruction(): String =
+    when (this) {
+        SchemaMismatch.UPDATE_APP -> "Update ting-app"
+        SchemaMismatch.UPDATE_SERVER -> "Update ting-server"
+    }
+
 data class SchemaWarningCooldown(
     val versionKey: String,
     val lastWarnedMs: Long,

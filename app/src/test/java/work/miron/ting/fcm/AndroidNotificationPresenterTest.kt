@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import work.miron.ting.MainActivity
 import work.miron.ting.data.AlertEntity
 
 @RunWith(RobolectricTestRunner::class)
@@ -523,6 +524,79 @@ class AndroidNotificationPresenterTest {
         presenter.presentHeartbeatWarning("neo2", 48L)
         val hbNotif: Notification = shadowNm.getNotification(hbId.toInt())
         assertTrue(hbNotif.actions.isNullOrEmpty())
+    }
+
+    @Test
+    fun `schema mismatch notification uses dedicated id channel and opens settings without alert id`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.presentSchemaMismatch("neo2", SchemaMismatch.UPDATE_APP, "2")
+
+        val schemaId = AndroidNotificationPresenter.schemaMismatchIdFor("neo2")
+        val posted = shadowManager.getNotification(schemaId.toInt())
+        assertNotNull(posted)
+        assertEquals(AndroidNotificationPresenter.CHANNEL_SYSTEM_HEALTH, posted.channelId)
+        assertTrue(posted.actions.isNullOrEmpty())
+        assertNull(shadowManager.getNotification(AndroidNotificationPresenter.heartbeatWarningIdFor("neo2").toInt()))
+
+        val intent = Shadows.shadowOf(posted.contentIntent).savedIntent
+        assertTrue(intent.getBooleanExtra(MainActivity.EXTRA_OPEN_SETTINGS, false))
+        assertFalse(intent.hasExtra(MainActivity.EXTRA_ALERT_ID))
+    }
+
+    @Test
+    fun `schema mismatch wording tells user whether to update app or server`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowManager = Shadows.shadowOf(manager)
+
+        val presenter = AndroidNotificationPresenter(app)
+        presenter.presentSchemaMismatch("neo2", SchemaMismatch.UPDATE_APP, "2")
+        val updateAppId = AndroidNotificationPresenter.schemaMismatchIdFor("neo2").toInt()
+        val updateApp = shadowManager.getNotification(updateAppId)
+        assertNotNull(updateApp)
+        val appTitle = updateApp.extras.getString(Notification.EXTRA_TITLE)
+        val appBody = updateApp.extras.getString(Notification.EXTRA_TEXT)
+        val appText = "$appTitle $appBody"
+        assertTrue(appText.contains("neo2"))
+        assertTrue(appText.contains("ting-app"))
+        assertFalse(appText.contains("Update ting-server"))
+
+        presenter.presentSchemaMismatch("nas", SchemaMismatch.UPDATE_SERVER, "missing")
+        val updateServerId = AndroidNotificationPresenter.schemaMismatchIdFor("nas").toInt()
+        val updateServer = shadowManager.getNotification(updateServerId)
+        assertNotNull(updateServer)
+        val serverText =
+            "${updateServer.extras.getString(Notification.EXTRA_TITLE)} " +
+                updateServer.extras.getString(Notification.EXTRA_TEXT)
+        assertTrue(serverText.contains("nas"))
+        assertTrue(serverText.contains("ting-server"))
+        assertFalse(serverText.contains("Update ting-app"))
+    }
+
+    @Test
+    fun `schema mismatch id range is disjoint from heartbeat warnings summaries and test id`() {
+        val heartbeatMin = -20_000_000L - 0x00FFFFFFL
+        val summaryMin = -1_000_000L - 0x00FFFFFFL
+        val serverIds = listOf("neo2", "nas", "ting-server", "", "a-very-long-server-id-12345")
+
+        serverIds.forEach { serverId ->
+            val schemaId = AndroidNotificationPresenter.schemaMismatchIdFor(serverId)
+            assertTrue(schemaId < 0L)
+            assertTrue("Expected $schemaId below heartbeat range $heartbeatMin", schemaId < heartbeatMin)
+            val heartbeatId = AndroidNotificationPresenter.heartbeatWarningIdFor(serverId)
+            assertTrue(heartbeatId < summaryMin)
+            assertTrue(heartbeatId >= heartbeatMin)
+            assertTrue(schemaId < heartbeatMin)
+            assertTrue(schemaId != heartbeatId)
+            assertTrue(schemaId != AndroidNotificationPresenter.summaryIdFor(serverId).toLong())
+            assertTrue(schemaId != AndroidNotificationPresenter.TEST_NOTIFICATION_ID)
+        }
     }
 
     @Test
