@@ -539,4 +539,32 @@ class AndroidNotificationPresenterTest {
         assertTrue(AndroidNotificationPresenter.TEST_NOTIFICATION_ID > summaryMax)
         assertTrue(AndroidNotificationPresenter.TEST_NOTIFICATION_ID < 0L)
     }
+
+    @Test
+    fun `keeps launcher notification badges enabled on all channels`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val presenter =
+            AndroidNotificationPresenter(
+                app,
+                notificationPolicyAccessProvider = { true },
+            )
+        presenter.ensureChannels()
+
+        val channelIds =
+            listOf(
+                NotificationChannels.CHANNEL_LOW,
+                NotificationChannels.CHANNEL_NORMAL,
+                NotificationChannels.CHANNEL_HIGH,
+                NotificationChannels.CHANNEL_URGENT,
+                NotificationChannels.CHANNEL_URGENT_NO_DND,
+                AndroidNotificationPresenter.CHANNEL_SYSTEM_HEALTH,
+            )
+        channelIds.forEach { channelId ->
+            val channel = manager.getNotificationChannel(channelId)
+            assertNotNull("Expected channel $channelId", channel)
+            assertTrue("Expected badge enabled on $channelId", channel.canShowBadge())
+        }
+    }
 }
