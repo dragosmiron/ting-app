@@ -135,6 +135,7 @@ class SchemaIngestionTest {
             assertTrue(store.schemaMismatches().isEmpty())
             assertEquals(mapOf("neo2" to SchemaWarningCooldown("5", start)), store.schemaWarningCooldowns())
             assertEquals(1, presenter.schemaMismatchWarnings.size)
+            assertEquals(listOf(AndroidNotificationPresenter.schemaMismatchIdFor("neo2")), presenter.cancelled)
 
             // Same version key after compatible within 24h: mismatch returns but warning stays suppressed.
             now += 60_000L

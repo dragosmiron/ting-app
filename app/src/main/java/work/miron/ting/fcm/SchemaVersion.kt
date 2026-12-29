@@ -38,6 +38,9 @@ fun evaluateSchemaVersion(
 ): SchemaEvaluation {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, "missing")
+    if (!trimmed.all { it in '0'..'9' }) {
+        return SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, "invalid")
+    }
     val version =
         trimmed.toLongOrNull()?.takeIf { it > 0L }
             ?: return SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, "invalid")

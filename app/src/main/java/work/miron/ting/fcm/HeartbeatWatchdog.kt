@@ -133,6 +133,7 @@ class SharedPreferencesHeartbeatStore(
     }
 
     override fun clearSchemaMismatch(serverId: String) {
+        // Cooldown is kept until forgetServer or expiry so flapping servers do not re-warn.
         val changed =
             synchronized(lock) {
                 val mismatches = readMismatchMap().toMutableMap()

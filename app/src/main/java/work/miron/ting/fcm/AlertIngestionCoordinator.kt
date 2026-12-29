@@ -38,7 +38,11 @@ class AlertIngestionCoordinator(
         val nowEpochMs = clockEpochMs()
         val serverId = resolveServerId(data["server_id"])
         when (val evaluation = evaluateSchemaVersion(data["schema_version"])) {
-            SchemaEvaluation.Compatible -> heartbeatStore.clearSchemaMismatch(serverId)
+            SchemaEvaluation.Compatible ->
+                if (serverId in heartbeatStore.schemaMismatches()) {
+                    heartbeatStore.clearSchemaMismatch(serverId)
+                    notificationPresenter.cancel(AndroidNotificationPresenter.schemaMismatchIdFor(serverId))
+                }
             is SchemaEvaluation.Mismatch -> {
                 val shouldWarn =
                     heartbeatStore.recordSchemaMismatch(

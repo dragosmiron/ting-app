@@ -16,6 +16,7 @@ class SchemaVersionTest {
         assertEquals(invalid, evaluateSchemaVersion("1.5"))
         assertEquals(invalid, evaluateSchemaVersion("0"))
         assertEquals(invalid, evaluateSchemaVersion("-2"))
+        assertEquals(invalid, evaluateSchemaVersion("+2"))
     }
 
     @Test

@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import work.miron.ting.fcm.AndroidNotificationPresenter
 import work.miron.ting.fcm.HeartbeatWatchdog
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.ui.TingAppRoot
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     heartbeatBaselineStale = heartbeatBaselineStale,
                     onForgetHeartbeatServer = { serverId ->
                         app.heartbeatStore.forgetServer(serverId)
+                        app.notificationPresenter.cancel(AndroidNotificationPresenter.schemaMismatchIdFor(serverId))
                         refreshHeartbeatStatus(app)
                     },
                     onOnboardingComplete = {
