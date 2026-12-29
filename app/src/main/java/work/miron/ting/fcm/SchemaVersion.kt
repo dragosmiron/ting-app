@@ -39,11 +39,11 @@ fun evaluateSchemaVersion(
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, "missing")
     val version =
-        trimmed.toIntOrNull()?.takeIf { it > 0 }
+        trimmed.toLongOrNull()?.takeIf { it > 0L }
             ?: return SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, "invalid")
     return when {
-        version > current -> SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_APP, version.toString())
-        version < minSupported -> SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, version.toString())
+        version > current.toLong() -> SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_APP, version.toString())
+        version < minSupported.toLong() -> SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_SERVER, version.toString())
         else -> SchemaEvaluation.Compatible
     }
 }

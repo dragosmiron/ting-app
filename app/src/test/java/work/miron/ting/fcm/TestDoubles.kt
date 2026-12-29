@@ -121,9 +121,7 @@ internal class InMemoryHeartbeatStore : HeartbeatStore {
     }
 
     override fun clearSchemaMismatch(serverId: String) {
-        val removedMismatch = mismatches.remove(serverId) != null
-        val removedCooldown = cooldowns.remove(serverId) != null
-        if (removedMismatch || removedCooldown) notifyListeners()
+        if (mismatches.remove(serverId) != null) notifyListeners()
     }
 
     override fun forgetServer(serverId: String) {

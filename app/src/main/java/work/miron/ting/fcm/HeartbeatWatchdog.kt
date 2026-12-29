@@ -136,16 +136,9 @@ class SharedPreferencesHeartbeatStore(
         val changed =
             synchronized(lock) {
                 val mismatches = readMismatchMap().toMutableMap()
-                val cooldowns = readCooldownMap().toMutableMap()
-                val removedMismatch = mismatches.remove(serverId) != null
-                val removedCooldown = cooldowns.remove(serverId) != null
-                val removed = removedMismatch || removedCooldown
+                val removed = mismatches.remove(serverId) != null
                 if (removed) {
-                    prefs
-                        .edit()
-                        .putString(KEY_SCHEMA_MISMATCHES_JSON, encodeMismatchMap(mismatches))
-                        .putString(KEY_SCHEMA_COOLDOWNS_JSON, encodeCooldownMap(cooldowns))
-                        .commit()
+                    prefs.edit().putString(KEY_SCHEMA_MISMATCHES_JSON, encodeMismatchMap(mismatches)).commit()
                 }
                 removed
             }

@@ -133,7 +133,7 @@ class HeartbeatWatchdogTest {
 
         store.clearSchemaMismatch("neo2")
         assertTrue(store.schemaMismatches().isEmpty())
-        assertTrue(store.schemaWarningCooldowns().isEmpty())
+        assertEquals(mapOf("neo2" to SchemaWarningCooldown("2", 30_000L)), store.schemaWarningCooldowns())
         assertEquals(mapOf("neo2" to 10_000L), store.serverHeartbeats())
 
         store.recordSchemaMismatch("neo2", SchemaMismatch.UPDATE_SERVER, "missing", 50_000L)

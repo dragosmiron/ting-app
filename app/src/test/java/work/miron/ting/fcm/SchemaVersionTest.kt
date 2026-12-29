@@ -49,6 +49,18 @@ class SchemaVersionTest {
     }
 
     @Test
+    fun `classifies positive versions wider than Int as update app with parsed key`() {
+        assertEquals(
+            SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_APP, "2147483648"),
+            evaluateSchemaVersion("2147483648"),
+        )
+        assertEquals(
+            SchemaEvaluation.Mismatch(SchemaMismatch.UPDATE_APP, "9223372036854775807"),
+            evaluateSchemaVersion(" 9223372036854775807 "),
+        )
+    }
+
+    @Test
     fun `resolves server id from trimmed payload falling back to default`() {
         assertEquals("neo2", resolveServerId("  neo2  "))
         assertEquals(HeartbeatWatchdog.DEFAULT_SERVER_ID, resolveServerId(null))

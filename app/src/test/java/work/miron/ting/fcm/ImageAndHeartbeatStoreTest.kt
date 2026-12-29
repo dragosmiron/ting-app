@@ -83,7 +83,7 @@ class SharedPreferencesHeartbeatStoreTest {
     }
 
     @Test
-    fun `persists schema mismatches and cooldowns, clears on compatible, and forgets server`() {
+    fun `persists schema mismatches and cooldowns, retains cooldown on compatible clear, and forgets server`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("test_hb_schema_${System.nanoTime()}", Context.MODE_PRIVATE)
         val store = SharedPreferencesHeartbeatStore(prefs)
@@ -109,7 +109,10 @@ class SharedPreferencesHeartbeatStoreTest {
         store.recordWarning("neo2", t0)
         store.clearSchemaMismatch("neo2")
         assertTrue(store.schemaMismatches().isEmpty())
-        assertTrue(store.schemaWarningCooldowns().isEmpty())
+        assertEquals(
+            mapOf("neo2" to SchemaWarningCooldown("3", t0 + 60_000L)),
+            store.schemaWarningCooldowns(),
+        )
         assertEquals(mapOf("neo2" to t0), store.serverHeartbeats())
         assertEquals(mapOf("neo2" to t0), store.serverWarnings())
 
@@ -134,6 +137,11 @@ class SharedPreferencesHeartbeatStoreTest {
         store.recordWarning("a", 20_000L)
         store.recordSchemaMismatch("a", SchemaMismatch.UPDATE_SERVER, "missing", 30_000L)
         store.clearSchemaMismatch("a")
+        assertEquals(4, count)
+        // Clearing an absent mismatch or an already-cleared server does not notify.
+        store.clearSchemaMismatch("a")
+        store.clearSchemaMismatch("unknown")
+        assertEquals(4, count)
         store.forgetServer("a")
         assertEquals(5, count)
 

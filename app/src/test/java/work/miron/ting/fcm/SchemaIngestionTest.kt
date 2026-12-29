@@ -115,23 +115,51 @@ class SchemaIngestionTest {
         }
 
     @Test
-    fun `compatible schema_version clears stored mismatch and cooldown without warning`() =
+    fun `compatible schema_version clears mismatch but retains cooldown so flapping does not re-warn`() =
         runTest {
-            val now = 1_700_000_000_000L
+            var now = 1_700_000_000_000L
+            val start = now
+            val hourMs = 3_600_000L
             val coordinator = coordinator { now }
             coordinator.ingest(
                 mapOf("title" to "Old", "schema_version" to "5", "server_id" to "neo2"),
             )
             assertEquals(mapOf("neo2" to SchemaMismatch.UPDATE_APP), store.schemaMismatches())
-            val warningsBefore = presenter.schemaMismatchWarnings.size
+            assertEquals(mapOf("neo2" to SchemaWarningCooldown("5", start)), store.schemaWarningCooldowns())
+            assertEquals(1, presenter.schemaMismatchWarnings.size)
 
+            now += 60_000L
             coordinator.ingest(
                 mapOf("title" to "Fixed", "schema_version" to "1", "server_id" to "neo2"),
             )
-
             assertTrue(store.schemaMismatches().isEmpty())
-            assertTrue(store.schemaWarningCooldowns().isEmpty())
-            assertEquals(warningsBefore, presenter.schemaMismatchWarnings.size)
+            assertEquals(mapOf("neo2" to SchemaWarningCooldown("5", start)), store.schemaWarningCooldowns())
+            assertEquals(1, presenter.schemaMismatchWarnings.size)
+
+            // Same version key after compatible within 24h: mismatch returns but warning stays suppressed.
+            now += 60_000L
+            coordinator.ingest(
+                mapOf("title" to "Flap", "schema_version" to "5", "server_id" to "neo2"),
+            )
+            assertEquals(mapOf("neo2" to SchemaMismatch.UPDATE_APP), store.schemaMismatches())
+            assertEquals(1, presenter.schemaMismatchWarnings.size)
+            assertEquals(mapOf("neo2" to SchemaWarningCooldown("5", start)), store.schemaWarningCooldowns())
+
+            // Changed version key warns immediately.
+            now += 60_000L
+            coordinator.ingest(
+                mapOf("title" to "Flap 2", "schema_version" to "6", "server_id" to "neo2"),
+            )
+            assertEquals(2, presenter.schemaMismatchWarnings.size)
+            assertEquals(SchemaWarningCooldown("6", now), store.schemaWarningCooldowns()["neo2"])
+
+            // After 24h from the last warning, the same version key warns again.
+            now += 24 * hourMs
+            coordinator.ingest(
+                mapOf("title" to "Flap 3", "schema_version" to "6", "server_id" to "neo2"),
+            )
+            assertEquals(3, presenter.schemaMismatchWarnings.size)
+            assertEquals(SchemaWarningCooldown("6", now), store.schemaWarningCooldowns()["neo2"])
         }
 
     @Test
