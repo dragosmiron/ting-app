@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.fcm.ServerHeartbeatStatus
+import work.miron.ting.fcm.updateInstruction
 
 private enum class HealthItemStatus {
     OK,
@@ -167,10 +168,13 @@ fun SetupHealthChecklist(
                 } else {
                     serverHeartbeats.forEach { server ->
                         val (statusText, status) =
-                            if (server.isStale) {
-                                heartbeatStaleLabel(server.lastHeartbeatEpochMs) to HealthItemStatus.WARN
-                            } else {
-                                formatRelativeAge(server.lastHeartbeatEpochMs) to HealthItemStatus.OK
+                            when {
+                                server.lastHeartbeatEpochMs == 0L ->
+                                    "Waiting (no heartbeat yet)" to HealthItemStatus.PENDING
+                                server.isStale ->
+                                    heartbeatStaleLabel(server.lastHeartbeatEpochMs) to HealthItemStatus.WARN
+                                else ->
+                                    formatRelativeAge(server.lastHeartbeatEpochMs) to HealthItemStatus.OK
                             }
                         HealthChecklistRow(
                             label = "Heartbeat (${server.serverId})",
@@ -180,6 +184,14 @@ fun SetupHealthChecklist(
                             onAction = onForgetHeartbeatServer?.let { { pendingForgetServerId = server.serverId } },
                             testTag = "health_item_heartbeat_${server.serverId}",
                         )
+                        server.schemaStatus?.let { mismatch ->
+                            HealthChecklistRow(
+                                label = "Schema (${server.serverId})",
+                                statusText = mismatch.updateInstruction(),
+                                status = HealthItemStatus.WARN,
+                                testTag = "health_item_schema_${server.serverId}",
+                            )
+                        }
                     }
                 }
             }

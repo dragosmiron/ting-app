@@ -38,6 +38,8 @@ fun TingAppRoot(
     deps: TingAppDependencies,
     deepLinkAlertId: Long? = null,
     onDeepLinkConsumed: () -> Unit = {},
+    openSettingsRequest: Boolean = false,
+    onOpenSettingsConsumed: () -> Unit = {},
     hasNotificationPermission: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
     hasExactAlarmPermission: Boolean = true,
@@ -213,6 +215,13 @@ fun TingAppRoot(
                 }
             }
             onDeepLinkConsumed()
+        }
+    }
+
+    LaunchedEffect(openSettingsRequest, currentConfig) {
+        if (openSettingsRequest && currentConfig != null) {
+            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+            onOpenSettingsConsumed()
         }
     }
 

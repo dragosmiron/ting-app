@@ -89,6 +89,7 @@ import work.miron.ting.data.AlertEntity
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.SnoozePreset
+import work.miron.ting.fcm.updateInstruction
 import work.miron.ting.ui.theme.priorityColors
 import kotlin.math.roundToInt
 
@@ -406,6 +407,23 @@ fun InboxScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
         ) {
+            val schemaMismatches =
+                serverHeartbeats.mapNotNull { server ->
+                    server.schemaStatus?.let { mismatch -> server.serverId to mismatch }
+                }
+            if (schemaMismatches.isNotEmpty()) {
+                val summary =
+                    schemaMismatches.joinToString("; ") { (serverId, mismatch) ->
+                        "$serverId: ${mismatch.updateInstruction()}"
+                    }
+                InboxWarningBanner(
+                    message = "Schema mismatch — $summary",
+                    actionLabel = "Open settings",
+                    onAction = onOpenSettings,
+                    testTag = "schema_warning_banner",
+                    actionTestTag = "schema_warning_banner_action",
+                )
+            }
             if (!hasNotificationPermission) {
                 InboxWarningBanner(
                     message = "Notifications are disabled. Grant permission to receive alert popups.",
@@ -1165,6 +1183,7 @@ private fun InboxWarningBanner(
     actionLabel: String,
     onAction: () -> Unit,
     testTag: String,
+    actionTestTag: String? = null,
 ) {
     Card(
         colors =
@@ -1191,7 +1210,10 @@ private fun InboxWarningBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onAction) {
+            TextButton(
+                onClick = onAction,
+                modifier = actionTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+            ) {
                 Text(actionLabel)
             }
         }
