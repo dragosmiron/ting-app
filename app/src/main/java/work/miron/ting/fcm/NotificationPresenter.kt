@@ -200,7 +200,7 @@ class AndroidNotificationPresenter(
                 compatPriority = compatPriority,
                 pendingIntent = pendingIntent,
                 groupKey = groupKey,
-            ).setStyle(contentStyle(alert, alert.title.ifBlank { "Ting alert" }, image))
+            ).setStyle(contentStyle(alert, alert.title.ifBlank { DEFAULT_ALERT_TITLE }, image))
         addOpenUrlAction(builder, alert)
         applyVisibility(builder, redactLockScreen, channelId)
 
@@ -283,7 +283,7 @@ class AndroidNotificationPresenter(
         NotificationCompat
             .Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(alert.title.ifBlank { "Ting alert" })
+            .setContentTitle(alert.title.ifBlank { DEFAULT_ALERT_TITLE })
             .setContentText(alert.body)
             .setPriority(compatPriority)
             .setSubText(alert.source.takeIf { it.isNotBlank() })
@@ -348,7 +348,7 @@ class AndroidNotificationPresenter(
         NotificationCompat
             .Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Ting")
+            .setContentTitle("ting")
             .setContentText("New alert received")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
@@ -361,7 +361,7 @@ class AndroidNotificationPresenter(
         redactLockScreen: Boolean,
     ): Notification {
         val groupName = groupNameFor(alert.source)
-        val title = alert.title.ifBlank { "Ting alert" }
+        val title = alert.title.ifBlank { DEFAULT_ALERT_TITLE }
         val summaryBuilder =
             NotificationCompat
                 .Builder(context, channelId)
@@ -382,8 +382,8 @@ class AndroidNotificationPresenter(
         val alert =
             AlertEntity(
                 id = TEST_NOTIFICATION_ID,
-                title = "Ting test notification",
-                body = "Local test notification. Tap to open Ting.",
+                title = "ting test notification",
+                body = "Local test notification. Tap to open ting.",
                 priority = AlertPriority.HIGH.wireValue,
                 source = "diagnostics",
                 url = "",
@@ -507,6 +507,7 @@ class AndroidNotificationPresenter(
         private const val SCHEMA_MISMATCH_ID_BASE = -50_000_000L
         private const val HEARTBEAT_HASH_MASK = 0x00FFFFFF
         const val DEFAULT_GROUP_NAME = "Alerts"
+        private const val DEFAULT_ALERT_TITLE = "ting alert"
         private const val GROUP_KEY_PREFIX = "ting_source_"
         private const val SUMMARY_ID_BASE = -1_000_000
         private const val REQUEST_OFFSET_OPEN_CONTENT = 0

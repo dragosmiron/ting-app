@@ -78,6 +78,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +91,7 @@ import work.miron.ting.data.AlertPriority
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.SnoozePreset
 import work.miron.ting.fcm.updateInstruction
+import work.miron.ting.ui.theme.appendTingBrand
 import work.miron.ting.ui.theme.priorityColors
 import kotlin.math.roundToInt
 
@@ -309,7 +311,7 @@ fun InboxScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Ting")
+                            Text(buildAnnotatedString { appendTingBrand() })
                             if (unreadCount > 0) {
                                 Badge(
                                     modifier = Modifier.testTag("unread_count_pill"),

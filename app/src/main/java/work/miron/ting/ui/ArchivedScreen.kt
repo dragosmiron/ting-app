@@ -34,9 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.RetentionPreferences
 import work.miron.ting.data.AlertEntity
+import work.miron.ting.ui.theme.appendTingBrand
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -215,7 +218,15 @@ fun ArchivedScreen(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = alert.title.ifBlank { "Ting alert" },
+                                        text =
+                                            if (alert.title.isBlank()) {
+                                                buildAnnotatedString {
+                                                    appendTingBrand()
+                                                    append(" alert")
+                                                }
+                                            } else {
+                                                AnnotatedString(alert.title)
+                                            },
                                         style = MaterialTheme.typography.titleSmall,
                                     )
                                     if (alert.body.isNotBlank()) {

@@ -26,11 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.TingPreferences
 import work.miron.ting.config.TopicSubscriptionState
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.updateInstruction
+import work.miron.ting.ui.theme.appendTingBrand
 
 private enum class HealthItemStatus {
     OK,
@@ -65,9 +67,14 @@ fun SetupHealthChecklist(
             title = { Text("Forget heartbeat for '$serverId'?") },
             text = {
                 Text(
-                    "Use this when a server has been retired or renamed. Stops tracking this server " +
-                        "and clears its stale heartbeat warnings. If it sends a heartbeat again, " +
-                        "Ting will automatically track it again.",
+                    buildAnnotatedString {
+                        append(
+                            "Use this when a server has been retired or renamed. Stops tracking this server " +
+                                "and clears its stale heartbeat warnings. If it sends a heartbeat again, ",
+                        )
+                        appendTingBrand()
+                        append(" will automatically track it again.")
+                    },
                 )
             },
             confirmButton = {
@@ -197,8 +204,14 @@ fun SetupHealthChecklist(
             }
             Text(
                 text =
-                    "Note: Force-stopping Ting in Android Settings stops both push delivery " +
-                        "and local heartbeat checks until reopened.",
+                    buildAnnotatedString {
+                        append("Note: Force-stopping ")
+                        appendTingBrand()
+                        append(
+                            " in Android Settings stops both push delivery " +
+                                "and local heartbeat checks until reopened.",
+                        )
+                    },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),

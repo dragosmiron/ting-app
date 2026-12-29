@@ -21,10 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.GoogleServicesParser
 import work.miron.ting.config.SettingsBackup
+import work.miron.ting.ui.theme.appendTingBrand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +61,16 @@ fun OnboardingScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Set up Ting") })
+            TopAppBar(
+                title = {
+                    Text(
+                        buildAnnotatedString {
+                            append("Set up ")
+                            appendTingBrand()
+                        },
+                    )
+                },
+            )
         },
     ) { innerPadding ->
         Column(

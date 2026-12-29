@@ -73,7 +73,7 @@ class AndroidNotificationPresenterTest {
         assertEquals(Notification.VISIBILITY_PRIVATE, posted.visibility)
         val publicVersion = posted.publicVersion
         assertNotNull(publicVersion)
-        assertEquals("Ting", publicVersion!!.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("ting", publicVersion!!.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("New alert received", publicVersion.extras.getString(Notification.EXTRA_TEXT))
     }
 

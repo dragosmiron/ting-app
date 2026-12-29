@@ -11,7 +11,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import work.miron.ting.data.AlertPriority
+
+fun AnnotatedString.Builder.appendTingBrand() {
+    withStyle(
+        SpanStyle(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+        ),
+    ) {
+        append("ting")
+    }
+}
 
 private val NeutralLightColors =
     lightColorScheme(
