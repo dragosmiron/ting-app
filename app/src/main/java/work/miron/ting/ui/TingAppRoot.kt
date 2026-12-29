@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import work.miron.ting.config.FirebaseConfig
 import work.miron.ting.config.QuietHoursConfig
 import work.miron.ting.config.RetentionPreferences
+import work.miron.ting.config.SettingsBackup
 import work.miron.ting.data.AlertPriority
 import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.fcm.ServerHeartbeatStatus
@@ -225,6 +226,30 @@ fun TingAppRoot(
         }
     }
 
+    val completeOnboarding: () -> Unit = {
+        onOnboardingComplete()
+        onRequestNotificationPermission()
+        navController.navigate(ROUTE_INBOX) {
+            popUpTo(ROUTE_ONBOARDING) { inclusive = true }
+        }
+    }
+    val restoreSettingsBackup: suspend (SettingsBackup) -> Unit = { backup ->
+        val restoredConfig = backup.firebaseConfig
+        if (restoredConfig != null) {
+            configRepository.save(restoredConfig)
+            firebaseInitializer.reinitialize(restoredConfig)
+            currentConfig = restoredConfig
+        }
+        topicsManager.replaceAll(backup.preferences.subscribedTopics)
+        preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
+        preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
+        preferencesRepository.setUrgentBypassesDnd(backup.preferences.urgentBypassesDnd)
+        retentionPreferencesRepository?.save(backup.retention)
+        retentionPrefs = backup.retention
+        quietHoursRepository?.save(backup.quietHours)
+        mutedSourceDao?.replaceAll(backup.mutedSources)
+    }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -235,10 +260,12 @@ fun TingAppRoot(
                     configRepository.save(config)
                     firebaseInitializer.reinitialize(config)
                     currentConfig = config
-                    onOnboardingComplete()
-                    onRequestNotificationPermission()
-                    navController.navigate(ROUTE_INBOX) {
-                        popUpTo(ROUTE_ONBOARDING) { inclusive = true }
+                    completeOnboarding()
+                },
+                onRestoreBackup = { backup ->
+                    restoreSettingsBackup(backup)
+                    if (backup.firebaseConfig != null) {
+                        completeOnboarding()
                     }
                 },
             )
@@ -482,22 +509,7 @@ fun TingAppRoot(
                 backup =
                     SettingsBackupState(
                         onLoadAllAlerts = { alertDao.getAllIncludingArchivedNewestFirst() },
-                        onRestoreBackup = { backup ->
-                            val restoredConfig = backup.firebaseConfig
-                            if (restoredConfig != null) {
-                                configRepository.save(restoredConfig)
-                                firebaseInitializer.reinitialize(restoredConfig)
-                                currentConfig = restoredConfig
-                            }
-                            topicsManager.replaceAll(backup.preferences.subscribedTopics)
-                            preferencesRepository.setRedactLockScreen(backup.preferences.redactLockScreen)
-                            preferencesRepository.setInsistentUrgent(backup.preferences.insistentUrgent)
-                            preferencesRepository.setUrgentBypassesDnd(backup.preferences.urgentBypassesDnd)
-                            retentionPreferencesRepository?.save(backup.retention)
-                            retentionPrefs = backup.retention
-                            quietHoursRepository?.save(backup.quietHours)
-                            mutedSourceDao?.replaceAll(backup.mutedSources)
-                        },
+                        onRestoreBackup = restoreSettingsBackup,
                     ),
                 onBack = { navController.popBackStack() },
             )

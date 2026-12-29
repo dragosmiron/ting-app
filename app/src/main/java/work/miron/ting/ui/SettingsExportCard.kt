@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,44 +120,22 @@ internal fun SettingsExportCard(
         }
 
     val restoreBackupLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocument(),
-        ) { uri: Uri? ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                val rawResult =
-                    withContext(Dispatchers.IO) {
-                        readTextWithLimit(context, uri, MAX_BACKUP_BYTES)
+        rememberRestoreBackupLauncher(
+            onRestoreSettingsBackup = onRestoreSettingsBackup,
+            onRestored = { backup ->
+                exportBackupError = null
+                exportBackupStatus =
+                    if (backup.firebaseConfig != null) {
+                        "Settings and Firebase Config restored from backup."
+                    } else {
+                        "Settings restored from backup."
                     }
-                val rawJson =
-                    rawResult.getOrElse { err ->
-                        exportBackupStatus = null
-                        exportBackupError = err.message ?: "Unable to read the selected backup file."
-                        return@launch
-                    }
-
-                val parsedResult = withContext(Dispatchers.IO) { SettingsBackupManager.parse(rawJson) }
-                parsedResult
-                    .onSuccess { backup ->
-                        runCatching { onRestoreSettingsBackup(backup) }
-                            .onSuccess {
-                                exportBackupError = null
-                                exportBackupStatus =
-                                    if (backup.firebaseConfig != null) {
-                                        "Settings and Firebase Config restored from backup."
-                                    } else {
-                                        "Settings restored from backup."
-                                    }
-                            }.onFailure { err ->
-                                exportBackupStatus = null
-                                exportBackupError = err.message ?: "Failed to restore settings backup."
-                            }
-                    }.onFailure { err ->
-                        exportBackupStatus = null
-                        exportBackupError = err.message ?: "Invalid settings backup file."
-                    }
-            }
-        }
+            },
+            onError = { msg ->
+                exportBackupStatus = null
+                exportBackupError = msg
+            },
+        )
 
     Card(
         modifier =
@@ -264,6 +243,47 @@ internal fun SettingsExportCard(
                     Text("Restore settings")
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun rememberRestoreBackupLauncher(
+    onRestoreSettingsBackup: suspend (SettingsBackup) -> Unit,
+    onRestored: (SettingsBackup) -> Unit,
+    onError: (String) -> Unit,
+    onStart: () -> Unit = {},
+): ManagedActivityResultLauncher<Array<String>, Uri?> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        onStart()
+        scope.launch {
+            val rawResult =
+                withContext(Dispatchers.IO) {
+                    readTextWithLimit(context, uri, MAX_BACKUP_BYTES)
+                }
+            val rawJson =
+                rawResult.getOrElse { err ->
+                    onError(err.message ?: "Unable to read the selected backup file.")
+                    return@launch
+                }
+
+            val parsedResult = withContext(Dispatchers.IO) { SettingsBackupManager.parse(rawJson) }
+            parsedResult
+                .onSuccess { backup ->
+                    runCatching { onRestoreSettingsBackup(backup) }
+                        .onSuccess { onRestored(backup) }
+                        .onFailure { err ->
+                            if (err is CancellationException) throw err
+                            onError(err.message ?: "Failed to restore settings backup.")
+                        }
+                }.onFailure { err ->
+                    onError(err.message ?: "Invalid settings backup file.")
+                }
         }
     }
 }

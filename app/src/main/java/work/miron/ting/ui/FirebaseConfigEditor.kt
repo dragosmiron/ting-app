@@ -88,42 +88,19 @@ fun FirebaseConfigEditor(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         errorMessage?.let { err ->
-            Card(
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag(errorTag),
-            ) {
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
+            FeedbackBannerCard(
+                message = err,
+                isError = true,
+                tag = errorTag,
+            )
         }
 
         if (errorMessage == null && statusMessage != null) {
-            Card(
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .let { if (statusTag != null) it.testTag(statusTag) else it },
-            ) {
-                Text(
-                    text = statusMessage,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
+            FeedbackBannerCard(
+                message = statusMessage,
+                isError = false,
+                tag = statusTag,
+            )
         }
 
         Button(
@@ -199,5 +176,31 @@ fun FirebaseConfigEditor(
                 Text(manualSaveLabel)
             }
         }
+    }
+}
+
+@Composable
+internal fun FeedbackBannerCard(
+    message: String,
+    isError: Boolean,
+    tag: String? = null,
+) {
+    val containerColor =
+        if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val contentColor =
+        if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    Card(
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .let { if (tag != null) it.testTag(tag) else it },
+    ) {
+        Text(
+            text = message,
+            color = contentColor,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(12.dp),
+        )
     }
 }

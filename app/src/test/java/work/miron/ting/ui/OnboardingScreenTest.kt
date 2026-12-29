@@ -52,6 +52,8 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("import_google_services_button").assertIsDisplayed()
         composeRule.onNodeWithTag("toggle_manual_entry_button").assertIsDisplayed()
         composeRule.onNodeWithText("Enter manually").assertIsDisplayed()
+        composeRule.onNodeWithText("Restoring an existing setup?").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -245,4 +247,181 @@ class OnboardingScreenTest : TingAppUiTestBase() {
         composeRule.waitUntilExactlyOneExists(hasTestTag("alerts_list"), timeoutMillis = 5_000)
         assertTrue(completed)
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `onboarding restore backup with firebase config exits to inbox`() {
+        configRepo.clear()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File.createTempFile("ting-backup-full", ".json", context.cacheDir)
+        backupFile.deleteOnExit()
+        backupFile.writeText(
+            """
+            {
+              "version": 1,
+              "subscribedTopics": ["homelab-alerts"],
+              "redactLockScreen": true,
+              "firebaseConfig": {
+                "projectId": "backup-proj",
+                "applicationId": "1:555:android:xyz",
+                "apiKey": "AIzaSyBackupKey",
+                "gcmSenderId": "555"
+              }
+            }
+            """.trimIndent(),
+        )
+        val registryOwner = fakeOpenDocumentRegistry { Uri.fromFile(backupFile) }
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        val topicsManager = FakeTopicsManager()
+        var completed = false
+        var permissionRequested = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer,
+                        preferencesRepository = prefsRepo,
+                        topicsManager = topicsManager,
+                        hasNotificationPermission = false,
+                        onRequestNotificationPermission = { permissionRequested = true },
+                        onOnboardingComplete = { completed = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Gatus Down"), timeoutMillis = 5_000)
+        assertTrue(completed)
+        assertTrue(permissionRequested)
+        assertEquals(1, initializer.reinitCalls)
+        assertEquals("backup-proj", configRepo.load()?.projectId)
+        assertEquals(listOf(listOf("homelab-alerts")), topicsManager.replacedTopics)
+        assertTrue(prefsRepo.load().redactLockScreen)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `onboarding restore backup without firebase config applies settings and stays`() {
+        configRepo.clear()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File.createTempFile("ting-backup-partial", ".json", context.cacheDir)
+        backupFile.deleteOnExit()
+        backupFile.writeText(
+            """
+            {
+              "version": 1,
+              "subscribedTopics": ["partial-topic"],
+              "redactLockScreen": true
+            }
+            """.trimIndent(),
+        )
+        val registryOwner = fakeOpenDocumentRegistry { Uri.fromFile(backupFile) }
+        val prefsRepo = InMemoryTingPreferencesRepository()
+        val topicsManager = FakeTopicsManager()
+        var completed = false
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer,
+                        preferencesRepository = prefsRepo,
+                        topicsManager = topicsManager,
+                        onOnboardingComplete = { completed = true },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("onboarding_backup_status"), timeoutMillis = 5_000)
+        composeRule
+            .onNodeWithText("Settings restored from backup. Add your Firebase Config to continue.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().assertIsDisplayed()
+        assertEquals(null, configRepo.load())
+        assertEquals(0, initializer.reinitCalls)
+        assertEquals(false, completed)
+        assertEquals(listOf(listOf("partial-topic")), topicsManager.replacedTopics)
+        assertTrue(prefsRepo.load().redactLockScreen)
+
+        // Re-importing another backup before finishing onboarding overwrites settings cleanly
+        backupFile.writeText(
+            """
+            {
+              "version": 1,
+              "subscribedTopics": ["second-topic"],
+              "redactLockScreen": false
+            }
+            """.trimIndent(),
+        )
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("onboarding_backup_status"), timeoutMillis = 5_000)
+        assertEquals(listOf(listOf("partial-topic"), listOf("second-topic")), topicsManager.replacedTopics)
+        assertEquals(false, prefsRepo.load().redactLockScreen)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `onboarding restore invalid backup shows inline error and stays`() {
+        configRepo.clear()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupFile = File.createTempFile("ting-backup-invalid", ".json", context.cacheDir)
+        backupFile.deleteOnExit()
+        backupFile.writeText("""{"version": 99}""")
+        var returnedUri: Uri? = Uri.fromFile(backupFile)
+        val registryOwner = fakeOpenDocumentRegistry { returnedUri }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                TingTheme {
+                    TingAppRoot(
+                        alertDao = db.alertDao(),
+                        configRepository = configRepo,
+                        firebaseInitializer = initializer,
+                        preferencesRepository = InMemoryTingPreferencesRepository(),
+                    )
+                }
+            }
+        }
+
+        // Canceling picker leaves screen unchanged with no error
+        returnedUri = null
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.onNodeWithText("Bring Your Own Firebase").assertIsDisplayed()
+
+        // Invalid backup shows inline error
+        returnedUri = Uri.fromFile(backupFile)
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag("onboarding_backup_error"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("onboarding_backup_error").performScrollTo().assertIsDisplayed()
+        assertEquals(null, configRepo.load())
+
+        // Canceling picker after an error keeps that error visible
+        returnedUri = null
+        composeRule.onNodeWithTag("onboarding_restore_backup_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("onboarding_backup_error").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun fakeOpenDocumentRegistry(resultProvider: () -> Uri?): ActivityResultRegistryOwner =
+        object : ActivityResultRegistryOwner {
+            override val activityResultRegistry =
+                object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(
+                        requestCode: Int,
+                        contract: ActivityResultContract<I, O>,
+                        input: I,
+                        options: ActivityOptionsCompat?,
+                    ) {
+                        dispatchResult(requestCode, resultProvider())
+                    }
+                }
+        }
 }
