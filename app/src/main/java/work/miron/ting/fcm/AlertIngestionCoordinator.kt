@@ -36,8 +36,27 @@ class AlertIngestionCoordinator(
         fcmSentAtEpochMs: Long? = null,
     ): AlertEntity? {
         val nowEpochMs = clockEpochMs()
+        val serverId = resolveServerId(data["server_id"])
+        when (val evaluation = evaluateSchemaVersion(data["schema_version"])) {
+            SchemaEvaluation.Compatible -> heartbeatStore.clearSchemaMismatch(serverId)
+            is SchemaEvaluation.Mismatch -> {
+                val shouldWarn =
+                    heartbeatStore.recordSchemaMismatch(
+                        serverId = serverId,
+                        mismatch = evaluation.mismatch,
+                        versionKey = evaluation.versionKey,
+                        nowEpochMs = nowEpochMs,
+                    )
+                if (shouldWarn) {
+                    notificationPresenter.presentSchemaMismatch(
+                        serverId = serverId,
+                        mismatch = evaluation.mismatch,
+                        observedVersionKey = evaluation.versionKey,
+                    )
+                }
+            }
+        }
         if (data["heartbeat"]?.trim()?.equals("true", ignoreCase = true) == true) {
-            val serverId = data["server_id"]?.trim()?.takeIf { it.isNotEmpty() } ?: HeartbeatWatchdog.DEFAULT_SERVER_ID
             heartbeatStore.recordHeartbeat(serverId, nowEpochMs)
             return null
         }

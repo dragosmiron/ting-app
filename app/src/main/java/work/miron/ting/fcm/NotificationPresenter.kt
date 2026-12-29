@@ -47,6 +47,16 @@ interface NotificationPresenter {
         hoursSinceLast: Long,
     )
 
+    /**
+     * Local OS warning for an incompatible FCM `schema_version`; a real implementation lands in the
+     * UI/notification ticket, so the default stays a no-op for existing fakes.
+     */
+    fun presentSchemaMismatch(
+        serverId: String,
+        mismatch: SchemaMismatch,
+        observedVersionKey: String,
+    ) = Unit
+
     fun cancel(alertId: Long)
 
     fun cancelAll()

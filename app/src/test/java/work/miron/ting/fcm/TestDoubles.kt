@@ -68,7 +68,22 @@ internal class InMemoryRetentionPreferencesRepository(
 internal class InMemoryHeartbeatStore : HeartbeatStore {
     private val heartbeats = linkedMapOf<String, Long>()
     private val warnings = linkedMapOf<String, Long>()
+    private val mismatches = linkedMapOf<String, SchemaMismatch>()
+    private val cooldowns = linkedMapOf<String, SchemaWarningCooldown>()
+    private val listeners = mutableListOf<() -> Unit>()
     private var baseline = 0L
+
+    override fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
+    }
+
+    override fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
+
+    private fun notifyListeners() {
+        listeners.forEach { it() }
+    }
 
     override fun ensureBaseline(nowEpochMs: Long) {
         if (baseline == 0L) baseline = nowEpochMs
@@ -79,6 +94,7 @@ internal class InMemoryHeartbeatStore : HeartbeatStore {
         nowEpochMs: Long,
     ) {
         heartbeats[serverId] = nowEpochMs
+        notifyListeners()
     }
 
     override fun recordWarning(
@@ -86,16 +102,45 @@ internal class InMemoryHeartbeatStore : HeartbeatStore {
         nowEpochMs: Long,
     ) {
         warnings[serverId] = nowEpochMs
+        notifyListeners()
+    }
+
+    override fun recordSchemaMismatch(
+        serverId: String,
+        mismatch: SchemaMismatch,
+        versionKey: String,
+        nowEpochMs: Long,
+    ): Boolean {
+        mismatches[serverId] = mismatch
+        val shouldWarn = shouldWarnSchemaMismatch(cooldowns[serverId], versionKey, nowEpochMs)
+        if (shouldWarn) {
+            cooldowns[serverId] = SchemaWarningCooldown(versionKey, nowEpochMs)
+        }
+        notifyListeners()
+        return shouldWarn
+    }
+
+    override fun clearSchemaMismatch(serverId: String) {
+        val removedMismatch = mismatches.remove(serverId) != null
+        val removedCooldown = cooldowns.remove(serverId) != null
+        if (removedMismatch || removedCooldown) notifyListeners()
     }
 
     override fun forgetServer(serverId: String) {
         heartbeats.remove(serverId)
         warnings.remove(serverId)
+        mismatches.remove(serverId)
+        cooldowns.remove(serverId)
+        notifyListeners()
     }
 
     override fun serverHeartbeats(): Map<String, Long> = heartbeats.toMap()
 
     override fun serverWarnings(): Map<String, Long> = warnings.toMap()
+
+    override fun schemaMismatches(): Map<String, SchemaMismatch> = mismatches.toMap()
+
+    override fun schemaWarningCooldowns(): Map<String, SchemaWarningCooldown> = cooldowns.toMap()
 
     override fun baselineEpochMs(): Long = baseline
 }
@@ -123,6 +168,7 @@ internal class FakeNotificationPresenter : NotificationPresenter {
     val presented = mutableListOf<AlertEntity>()
     val cancelled = mutableListOf<Long>()
     val heartbeatWarnings = mutableListOf<Pair<String, Long>>()
+    val schemaMismatchWarnings = mutableListOf<Triple<String, SchemaMismatch, String>>()
 
     override fun ensureChannels() = Unit
 
@@ -138,6 +184,14 @@ internal class FakeNotificationPresenter : NotificationPresenter {
         hoursSinceLast: Long,
     ) {
         heartbeatWarnings.add(serverId to hoursSinceLast)
+    }
+
+    override fun presentSchemaMismatch(
+        serverId: String,
+        mismatch: SchemaMismatch,
+        observedVersionKey: String,
+    ) {
+        schemaMismatchWarnings.add(Triple(serverId, mismatch, observedVersionKey))
     }
 
     override fun presentTestNotification() = Unit
