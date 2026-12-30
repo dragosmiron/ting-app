@@ -414,11 +414,15 @@ class DetailScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("snooze_duration_1h").performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag("detail_snoozed_badge"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            presenter.cancelledIds.contains(1L) && scheduler.scheduled.size == 1
+        }
         assertTrue(presenter.cancelledIds.contains(1L))
         assertEquals(1, scheduler.scheduled.size)
 
         composeRule.onNodeWithTag("detail_cancel_snooze_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("detail_snoozed_badge"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { scheduler.cancelled.contains(1L) }
         assertTrue(scheduler.cancelled.contains(1L))
     }
 

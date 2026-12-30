@@ -19,6 +19,8 @@ import work.miron.ting.data.MutedSourceEntity
 import work.miron.ting.data.TingDatabase
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 internal class InMemoryQuietHoursRepository(
     initial: QuietHoursConfig = QuietHoursConfig(),
@@ -237,9 +239,9 @@ internal class TrackingNotificationPresenter : NotificationPresenter {
 }
 
 internal class TrackingSnoozeScheduler : SnoozeScheduler {
-    val pending = mutableMapOf<Long, Long>()
-    val scheduled = mutableListOf<Pair<Long, Long>>()
-    val cancelled = mutableListOf<Long>()
+    val pending = ConcurrentHashMap<Long, Long>()
+    val scheduled = CopyOnWriteArrayList<Pair<Long, Long>>()
+    val cancelled = CopyOnWriteArrayList<Long>()
 
     override fun schedule(
         alertId: Long,

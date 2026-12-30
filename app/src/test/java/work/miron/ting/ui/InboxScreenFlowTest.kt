@@ -203,6 +203,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("alert_item_1").performTouchInput { swipeLeft() }
 
         composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.contains(1L) }
         assertTrue(presenter.cancelledIds.contains(1L))
 
         composeRule.waitUntilExactlyOneExists(hasText("Undo"), timeoutMillis = 5_000)
@@ -409,6 +410,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("detail_delete_button").performClick()
 
         composeRule.waitUntilDoesNotExist(hasText("Gatus Down"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.contains(1L) }
         assertEquals(true, presenter.cancelledIds.contains(1L))
 
         composeRule.onNodeWithTag("inbox_overflow_button").performClick()
@@ -443,6 +445,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
             composeRule.onAllNodesWithTag("unread_dot_1", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.contains(1L) }
         assertTrue(presenter.cancelledIds.contains(1L))
         assertEquals(true, runBlocking { db.alertDao().getById(1L)?.isRead })
 
@@ -485,6 +488,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("multi_select_mark_read_button").performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasTestTag("unread_count_pill"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.containsAll(listOf(1L, 2L)) }
         assertTrue(presenter.cancelledIds.containsAll(listOf(1L, 2L)))
 
         // Long-press again, Select All, and Bulk Mark Unread
@@ -530,6 +534,7 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
 
         composeRule.waitUntilDoesNotExist(hasTestTag("multi_select_top_bar"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasTestTag("empty_inbox"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) { presenter.cancelledIds.containsAll(listOf(1L, 2L)) }
         assertTrue(presenter.cancelledIds.containsAll(listOf(1L, 2L)))
 
         composeRule.waitUntilExactlyOneExists(hasText("Undo"), timeoutMillis = 5_000)
@@ -682,6 +687,9 @@ class InboxScreenFlowTest : TingAppUiTestBase() {
                 .size == 1
         }
         composeRule.onNodeWithTag("alert_snoozed_badge_1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            presenter.cancelledIds.contains(1L) && scheduler.scheduled.size == 1
+        }
         assertTrue(presenter.cancelledIds.contains(1L))
         assertEquals(1, scheduler.scheduled.size)
         assertEquals(1L, scheduler.scheduled[0].first)

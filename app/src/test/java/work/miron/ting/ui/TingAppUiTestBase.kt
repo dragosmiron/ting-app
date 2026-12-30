@@ -56,6 +56,8 @@ import work.miron.ting.fcm.NotificationPresenter
 import work.miron.ting.fcm.ServerHeartbeatStatus
 import work.miron.ting.fcm.inMemoryTingDatabase
 import work.miron.ting.ui.theme.TingTheme
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class TingAppUiTestBase {
     protected val composeRule = createComposeRule()
@@ -274,9 +276,13 @@ class FakeTopicsManager(
 }
 
 class FakeNotificationPresenter : NotificationPresenter {
-    val cancelledIds = mutableListOf<Long>()
-    var cancelAllCalls = 0
-    var testNotificationCalls = 0
+    val cancelledIds = CopyOnWriteArrayList<Long>()
+    private val cancelAllCounter = AtomicInteger(0)
+    val cancelAllCalls: Int
+        get() = cancelAllCounter.get()
+    private val testNotificationCounter = AtomicInteger(0)
+    val testNotificationCalls: Int
+        get() = testNotificationCounter.get()
 
     override fun ensureChannels() = Unit
 
@@ -286,7 +292,7 @@ class FakeNotificationPresenter : NotificationPresenter {
     ) = Unit
 
     override fun presentTestNotification() {
-        testNotificationCalls++
+        testNotificationCounter.incrementAndGet()
     }
 
     override fun presentHeartbeatWarning(
@@ -299,7 +305,7 @@ class FakeNotificationPresenter : NotificationPresenter {
     }
 
     override fun cancelAll() {
-        cancelAllCalls++
+        cancelAllCounter.incrementAndGet()
     }
 }
 

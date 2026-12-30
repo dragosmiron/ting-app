@@ -50,7 +50,8 @@ class InboxArchiveFlowTest : TingAppUiTestBase() {
         composeRule.onNodeWithTag("confirm_archive_all_button").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            runBlocking { db.alertDao().getById(1L)?.archived == true }
+            runBlocking { db.alertDao().getById(1L)?.archived == true } &&
+                presenter.cancelledIds.contains(1L)
         }
         assertEquals(true, runBlocking { db.alertDao().getById(1L)?.archived })
         assertEquals(false, runBlocking { db.alertDao().getById(2L)?.archived })
