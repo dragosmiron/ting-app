@@ -1,3 +1,5 @@
+![ting](.github/banner.png)
+
 # ting-app
 
 Native Android push Alert inbox for homelab and server monitoring, built with Kotlin, Jetpack Compose, Room, and **Bring-Your-Own-Firebase (BYOF)**.
