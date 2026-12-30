@@ -2,13 +2,28 @@
 
 > **Work in progress:** This project is under active early development.
 
-Native Android push alert inbox for homelab and server monitoring. Pair it with [ting-server](https://github.com/dragosmiron/ting-server) to receive reliable alerts through your own Firebase project, with full alert history stored locally on your device.
+Native Android push alert inbox for homelab and server monitoring. Pair it with one or more [ting-server](https://github.com/dragosmiron/ting-server) instances to receive alerts from **Gatus**, **ntfy**, **Gotify**, `curl`, and cron jobs through your own Firebase project, with full alert history stored locally on your device.
 
 ## Why ting
 
 - **Private and self-hosted:** You run your own free Firebase project. No developer-held keys or third-party relays sit in the middle.
 - **Doze-reliable, near-zero battery:** Push delivery runs through Google Play Services instead of a persistent foreground service.
 - **Full local inbox:** Complete alert bodies stay on your device, so tapping a notification opens the full message.
+- **Multi-server ready:** Connect multiple `ting-server` instances (for example, homelab and VPS) to the same Firebase project with independent heartbeat monitoring.
+
+## Architecture & DevOps
+
+```text
+Gatus / ntfy / Gotify / curl / cron  ──►  ting-server (Go)  ──►  FCM HTTP v1  ──►  ting (Android)
+```
+
+- **Protocol compatibility:** [ting-server](https://github.com/dragosmiron/ting-server) exposes native `POST /notify`, Gotify-compatible `POST /gotify/message`, and ntfy-compatible `POST`/`PUT /ntfy` (`/ntfy/{topic}`) endpoints.
+- **Multiple servers:** Run as many `ting-server` instances as needed against one Firebase project. Set a distinct `TING_SERVER_ID` on each host so the app's watchdog tracks each server's heartbeat independently.
+- **Scoped auth:** Each caller authenticates with its own bearer token mapped to an explicit allowlist of sources and FCM topics.
+- **Zero inbound ports:** Servers only need outbound HTTPS to `oauth2.googleapis.com` and `fcm.googleapis.com`. No public ingress or TLS certificate is required on a LAN.
+- **Delivery model:** `ting-server` signs RS256 OAuth2 JWTs from your service account and publishes `data`-only FCM HTTP v1 payloads with `android.priority: "high"` (`"normal"` for silent `info` alerts). This wakes the app reliably through Android Doze without battery optimization exemptions.
+
+See [ting-server](https://github.com/dragosmiron/ting-server) for Docker Compose, bare binary + `systemd` setup, and full API/config documentation.
 
 ## Quick start
 
@@ -56,7 +71,7 @@ Open **Settings → FCM topics** to manage subscriptions (`alerts` is the defaul
 - Automatic 30-day archive cleanup and configurable auto-prune for read alerts.
 
 ### Diagnostics, backup, and config management
-- Health checklist for Firebase config, permissions, topic subscriptions, local test notifications, server heartbeat monitoring, and app/server compatibility warnings.
+- Health checklist for Firebase config, permissions, topic subscriptions, local test notifications, per-server heartbeat monitoring, and app/server compatibility warnings.
 - Export alert history to JSON or CSV.
 - Back up and restore app settings (optionally including your Firebase config).
 - Swap Firebase projects at runtime while choosing whether to keep or clear existing alerts.
