@@ -1,6 +1,5 @@
 # ting
 
-> **Work in progress:** This project is under active early development.
 
 Native Android push alert inbox for homelab and server monitoring. Pair it with one or more [ting-server](https://github.com/dragosmiron/ting-server) instances to receive alerts from **Gatus**, **ntfy**, **Gotify**, `curl`, and cron jobs through your own Firebase project, with full alert history stored locally on your device.
 
