@@ -11,7 +11,7 @@ Native Android push alert inbox for homelab and server monitoring. Pair it with 
 - **Full local inbox:** Complete alert bodies stay on your device, so tapping a notification opens the full message.
 - **Multi-server ready:** Connect multiple `ting-server` instances (for example, homelab and VPS) to the same Firebase project with independent heartbeat monitoring.
 
-## Architecture & DevOps
+## Architecture
 
 ```text
 Gatus / ntfy / Gotify / curl / cron  ──►  ting-server (Go)  ──►  FCM HTTP v1  ──►  ting (Android)
